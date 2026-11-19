@@ -1,0 +1,1020 @@
+{
+  "generatedAt": "2026-11-15T11:41:03.176Z",
+  "sources": [
+    "MLIT Project PLATEAU (3D City Models of Tokyo 23 Wards: Minato, Shinjuku, Taito, Sumida, Koto, Shibuya) - CC BY 4.0 / Government Standard Terms of Use",
+    "OpenStreetMap contributors (ODbL) via Nominatim / OSM geographic data"
+  ],
+  "osmLandmarks": {
+    "skytree": {
+      "name": "東京スカイツリー",
+      "lat": 35.7100543,
+      "lon": 139.8107141,
+      "osm_id": 288269147,
+      "osm_type": "way",
+      "boundingbox": [
+        "35.7097913",
+        "35.7102997",
+        "139.8104009",
+        "139.8110268"
+      ]
+    },
+    "tokyo_tower": {
+      "name": "東京タワー",
+      "lat": 35.6584491,
+      "lon": 139.745536,
+      "osm_id": 4247312,
+      "osm_type": "relation",
+      "boundingbox": [
+        "35.6581782",
+        "35.6589495",
+        "139.7449463",
+        "139.7459337"
+      ]
+    },
+    "rainbow_bridge": {
+      "name": "レインボーブリッジ",
+      "lat": 35.636377,
+      "lon": 139.7639279,
+      "osm_id": 316305908,
+      "osm_type": "way",
+      "boundingbox": [
+        "35.6349354",
+        "35.6378839",
+        "139.7591910",
+        "139.7686834"
+      ]
+    },
+    "fuji_tv": {
+      "name": "フジテレビ本社ビル",
+      "lat": 35.6271848,
+      "lon": 139.7751659,
+      "osm_id": 7007464835,
+      "osm_type": "node",
+      "boundingbox": [
+        "35.6271348",
+        "35.6272348",
+        "139.7751159",
+        "139.7752159"
+      ]
+    },
+    "ueno_park": {
+      "name": "上野恩賜公園",
+      "lat": 35.7140191,
+      "lon": 139.7739291,
+      "osm_id": 5413419,
+      "osm_type": "relation",
+      "boundingbox": [
+        "35.7094463",
+        "35.7211723",
+        "139.7678948",
+        "139.7786394"
+      ]
+    },
+    "shibuya_crossing": {
+      "name": "渋谷スクランブル交差点",
+      "lat": 35.6594951,
+      "lon": 139.7004982,
+      "osm_id": 1335178864,
+      "osm_type": "way",
+      "boundingbox": [
+        "35.6592794",
+        "35.6597637",
+        "139.7001680",
+        "139.7008266"
+      ]
+    },
+    "tocho": {
+      "name": "東京都庁第一本庁舎（新宿高層ビル群）",
+      "lat": 35.6896342,
+      "lon": 139.6921007,
+      "osm_id": 211050826,
+      "osm_type": "way"
+    }
+  },
+  "plateauWards": {
+    "minato": {
+      "sourceUrl": "https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/tileset.json",
+      "tileCount": 59,
+      "samples": [
+        {
+          "lon": 139.75484,
+          "lat": 35.67431,
+          "spanLon": 0.0184,
+          "spanLat": 0.01633,
+          "height": 253
+        },
+        {
+          "lon": 139.75944,
+          "lat": 35.67054,
+          "spanLon": 0.0092,
+          "spanLat": 0.00796,
+          "height": 128
+        },
+        {
+          "lon": 139.7503,
+          "lat": 35.67033,
+          "spanLon": 0.00931,
+          "spanLat": 0.00837,
+          "height": 252
+        },
+        {
+          "lon": 139.75494,
+          "lat": 35.65861,
+          "spanLon": 0.01859,
+          "spanLat": 0.01591,
+          "height": 221
+        },
+        {
+          "lon": 139.75944,
+          "lat": 35.66296,
+          "spanLon": 0.0092,
+          "spanLat": 0.00871,
+          "height": 195
+        },
+        {
+          "lon": 139.75027,
+          "lat": 35.66247,
+          "spanLon": 0.00926,
+          "spanLat": 0.0082,
+          "height": 219
+        },
+        {
+          "lon": 139.75954,
+          "lat": 35.65456,
+          "spanLon": 0.0094,
+          "spanLat": 0.0081,
+          "height": 185
+        },
+        {
+          "lon": 139.75024,
+          "lat": 35.65476,
+          "spanLon": 0.0092,
+          "spanLat": 0.00823,
+          "height": 148
+        },
+        {
+          "lon": 139.73697,
+          "lat": 35.67445,
+          "spanLon": 0.01944,
+          "spanLat": 0.01605,
+          "height": 189
+        },
+        {
+          "lon": 139.74105,
+          "lat": 35.67848,
+          "spanLon": 0.0092,
+          "spanLat": 0.00799,
+          "height": 46
+        },
+        {
+          "lon": 139.73185,
+          "lat": 35.67849,
+          "spanLon": 0.0092,
+          "spanLat": 0.00797,
+          "height": 151
+        },
+        {
+          "lon": 139.7412,
+          "lat": 35.67047,
+          "spanLon": 0.01096,
+          "spanLat": 0.00809,
+          "height": 189
+        },
+        {
+          "lon": 139.73205,
+          "lat": 35.67079,
+          "spanLon": 0.00961,
+          "spanLat": 0.00846,
+          "height": 173
+        },
+        {
+          "lon": 139.71805,
+          "lat": 35.67452,
+          "spanLon": 0.0184,
+          "spanLat": 0.01591,
+          "height": 129
+        },
+        {
+          "lon": 139.72271,
+          "lat": 35.6784,
+          "spanLon": 0.00932,
+          "spanLat": 0.00814,
+          "height": 34
+        },
+        {
+          "lon": 139.72244,
+          "lat": 35.6707,
+          "spanLon": 0.00961,
+          "spanLat": 0.00827,
+          "height": 129
+        },
+        {
+          "lon": 139.71353,
+          "lat": 35.67048,
+          "spanLon": 0.00936,
+          "spanLat": 0.00809,
+          "height": 98
+        },
+        {
+          "lon": 139.73628,
+          "lat": 35.65878,
+          "spanLon": 0.01873,
+          "spanLat": 0.01624,
+          "height": 261
+        },
+        {
+          "lon": 139.7411,
+          "lat": 35.66259,
+          "spanLon": 0.00931,
+          "spanLat": 0.00796,
+          "height": 258
+        },
+        {
+          "lon": 139.73169,
+          "lat": 35.66275,
+          "spanLon": 0.0095,
+          "spanLat": 0.00829,
+          "height": 142
+        },
+        {
+          "lon": 139.74111,
+          "lat": 35.6548,
+          "spanLon": 0.00962,
+          "spanLat": 0.0083,
+          "height": 126
+        },
+        {
+          "lon": 139.7317,
+          "lat": 35.65478,
+          "spanLon": 0.00957,
+          "spanLat": 0.00828,
+          "height": 119
+        },
+        {
+          "lon": 139.71809,
+          "lat": 35.65861,
+          "spanLon": 0.01849,
+          "spanLat": 0.01591,
+          "height": 103
+        },
+        {
+          "lon": 139.72271,
+          "lat": 35.66245,
+          "spanLon": 0.00973,
+          "spanLat": 0.00824,
+          "height": 100
+        }
+      ]
+    },
+    "shinjuku": {
+      "sourceUrl": "https://assets.cms.plateau.reearth.io/assets/bd/858f21-55cb-46da-afcf-885d44eee90f/13104_shinjuku-ku_pref_2025_citygml_1_op_bldg_3dtiles_13104_shinjuku-ku_lod1/tileset.json",
+      "tileCount": 59,
+      "samples": [
+        {
+          "lon": 139.73555,
+          "lat": 35.70865,
+          "spanLon": 0.01779,
+          "spanLat": 0.01405,
+          "height": 82
+        },
+        {
+          "lon": 139.74,
+          "lat": 35.71214,
+          "spanLon": 0.00889,
+          "spanLat": 0.00708,
+          "height": 27
+        },
+        {
+          "lon": 139.73116,
+          "lat": 35.71209,
+          "spanLon": 0.00901,
+          "spanLat": 0.00718,
+          "height": 76
+        },
+        {
+          "lon": 139.74,
+          "lat": 35.70514,
+          "spanLon": 0.00889,
+          "spanLat": 0.00702,
+          "height": 82
+        },
+        {
+          "lon": 139.7311,
+          "lat": 35.70514,
+          "spanLon": 0.00889,
+          "spanLat": 0.00702,
+          "height": 63
+        },
+        {
+          "lon": 139.71776,
+          "lat": 35.70852,
+          "spanLon": 0.01779,
+          "spanLat": 0.01432,
+          "height": 103
+        },
+        {
+          "lon": 139.72213,
+          "lat": 35.71217,
+          "spanLon": 0.00904,
+          "spanLat": 0.00702,
+          "height": 77
+        },
+        {
+          "lon": 139.71331,
+          "lat": 35.71217,
+          "spanLon": 0.00889,
+          "spanLat": 0.00702,
+          "height": 101
+        },
+        {
+          "lon": 139.72183,
+          "lat": 35.70514,
+          "spanLon": 0.00974,
+          "spanLat": 0.00702,
+          "height": 69
+        },
+        {
+          "lon": 139.71345,
+          "lat": 35.70493,
+          "spanLon": 0.00917,
+          "spanLat": 0.00745,
+          "height": 50
+        },
+        {
+          "lon": 139.69996,
+          "lat": 35.7227,
+          "spanLon": 0.01781,
+          "spanLat": 0.01405,
+          "height": 62
+        },
+        {
+          "lon": 139.70442,
+          "lat": 35.72616,
+          "spanLon": 0.00889,
+          "spanLat": 0.00713,
+          "height": 31
+        },
+        {
+          "lon": 139.69554,
+          "lat": 35.72616,
+          "spanLon": 0.00892,
+          "spanLat": 0.00713,
+          "height": 11
+        },
+        {
+          "lon": 139.70431,
+          "lat": 35.71912,
+          "spanLon": 0.00912,
+          "spanLat": 0.00717,
+          "height": 57
+        },
+        {
+          "lon": 139.69551,
+          "lat": 35.71919,
+          "spanLon": 0.00892,
+          "spanLat": 0.00702,
+          "height": 60
+        },
+        {
+          "lon": 139.68219,
+          "lat": 35.7227,
+          "spanLon": 0.01779,
+          "spanLat": 0.01405,
+          "height": 60
+        },
+        {
+          "lon": 139.68658,
+          "lat": 35.72618,
+          "spanLon": 0.00901,
+          "spanLat": 0.0071,
+          "height": 33
+        },
+        {
+          "lon": 139.67774,
+          "lat": 35.72616,
+          "spanLon": 0.0089,
+          "spanLat": 0.00714,
+          "height": 34
+        },
+        {
+          "lon": 139.68663,
+          "lat": 35.71917,
+          "spanLon": 0.00889,
+          "spanLat": 0.00705,
+          "height": 60
+        },
+        {
+          "lon": 139.6778,
+          "lat": 35.71921,
+          "spanLon": 0.00901,
+          "spanLat": 0.00707,
+          "height": 51
+        },
+        {
+          "lon": 139.69977,
+          "lat": 35.70865,
+          "spanLon": 0.01819,
+          "spanLat": 0.01405,
+          "height": 159
+        },
+        {
+          "lon": 139.70442,
+          "lat": 35.71217,
+          "spanLon": 0.00889,
+          "spanLat": 0.00702,
+          "height": 62
+        },
+        {
+          "lon": 139.69553,
+          "lat": 35.71209,
+          "spanLon": 0.00889,
+          "spanLat": 0.00717,
+          "height": 51
+        },
+        {
+          "lon": 139.70442,
+          "lat": 35.70524,
+          "spanLon": 0.00889,
+          "spanLat": 0.00731,
+          "height": 151
+        }
+      ]
+    },
+    "taito": {
+      "sourceUrl": "https://assets.cms.plateau.reearth.io/assets/98/c5ff8d-d6b4-40fb-8ef9-fcca1407f9c0/13106_taito-ku_city_2025_citygml_1_op_bldg_3dtiles_lod1/tileset.json",
+      "tileCount": 2,
+      "samples": [
+        {
+          "lon": 139.78561,
+          "lat": 35.71342,
+          "spanLon": 0.0464,
+          "spanLat": 0.03635,
+          "height": 139
+        },
+        {
+          "lon": 139.78561,
+          "lat": 35.71342,
+          "spanLon": 0.0464,
+          "spanLat": 0.03635,
+          "height": 139
+        }
+      ]
+    },
+    "sumida": {
+      "sourceUrl": "https://assets.cms.plateau.reearth.io/assets/23/84525d-1d36-42f8-8e5d-39a0af203f51/13107_sumida-ku_pref_2025_citygml_1_op_bldg_3dtiles_13107_sumida-ku_lod1/tileset.json",
+      "tileCount": 55,
+      "samples": [
+        {
+          "lon": 139.83337,
+          "lat": 35.73548,
+          "spanLon": 0.01247,
+          "spanLat": 0.01392,
+          "height": 13
+        },
+        {
+          "lon": 139.83025,
+          "lat": 35.732,
+          "spanLon": 0.00624,
+          "spanLat": 0.00696,
+          "height": 13
+        },
+        {
+          "lon": 139.82086,
+          "lat": 35.73548,
+          "spanLon": 0.01255,
+          "spanLat": 0.01392,
+          "height": 46
+        },
+        {
+          "lon": 139.82387,
+          "lat": 35.73896,
+          "spanLon": 0.00654,
+          "spanLat": 0.00696,
+          "height": 14
+        },
+        {
+          "lon": 139.81778,
+          "lat": 35.73849,
+          "spanLon": 0.00624,
+          "spanLat": 0.00789,
+          "height": 44
+        },
+        {
+          "lon": 139.82402,
+          "lat": 35.73191,
+          "spanLon": 0.00624,
+          "spanLat": 0.00714,
+          "height": 45
+        },
+        {
+          "lon": 139.81789,
+          "lat": 35.73195,
+          "spanLon": 0.0066,
+          "spanLat": 0.00706,
+          "height": 43
+        },
+        {
+          "lon": 139.83337,
+          "lat": 35.72154,
+          "spanLon": 0.01247,
+          "spanLat": 0.01397,
+          "height": 41
+        },
+        {
+          "lon": 139.83646,
+          "lat": 35.72502,
+          "spanLon": 0.00629,
+          "spanLat": 0.00702,
+          "height": 13
+        },
+        {
+          "lon": 139.83031,
+          "lat": 35.72505,
+          "spanLon": 0.00646,
+          "spanLat": 0.00696,
+          "height": 41
+        },
+        {
+          "lon": 139.83628,
+          "lat": 35.71809,
+          "spanLon": 0.00666,
+          "spanLat": 0.00696,
+          "height": 38
+        },
+        {
+          "lon": 139.83032,
+          "lat": 35.71797,
+          "spanLon": 0.00637,
+          "spanLat": 0.0072,
+          "height": 40
+        },
+        {
+          "lon": 139.82083,
+          "lat": 35.72172,
+          "spanLon": 0.01261,
+          "spanLat": 0.01422,
+          "height": 95
+        },
+        {
+          "lon": 139.82394,
+          "lat": 35.72505,
+          "spanLon": 0.00639,
+          "spanLat": 0.00696,
+          "height": 43
+        },
+        {
+          "lon": 139.81771,
+          "lat": 35.72506,
+          "spanLon": 0.00638,
+          "spanLat": 0.00753,
+          "height": 45
+        },
+        {
+          "lon": 139.82392,
+          "lat": 35.71818,
+          "spanLon": 0.00691,
+          "spanLat": 0.00714,
+          "height": 40
+        },
+        {
+          "lon": 139.81778,
+          "lat": 35.71809,
+          "spanLon": 0.00624,
+          "spanLat": 0.00696,
+          "height": 95
+        },
+        {
+          "lon": 139.80863,
+          "lat": 35.73528,
+          "spanLon": 0.01287,
+          "spanLat": 0.01433,
+          "height": 43
+        },
+        {
+          "lon": 139.81174,
+          "lat": 35.7318,
+          "spanLon": 0.00663,
+          "spanLat": 0.00737,
+          "height": 43
+        },
+        {
+          "lon": 139.80858,
+          "lat": 35.72139,
+          "spanLon": 0.01278,
+          "spanLat": 0.01426,
+          "height": 99
+        },
+        {
+          "lon": 139.8117,
+          "lat": 35.72497,
+          "spanLon": 0.00654,
+          "spanLat": 0.00711,
+          "height": 99
+        },
+        {
+          "lon": 139.81162,
+          "lat": 35.71793,
+          "spanLon": 0.00639,
+          "spanLat": 0.00734,
+          "height": 44
+        },
+        {
+          "lon": 139.80531,
+          "lat": 35.71808,
+          "spanLon": 0.00624,
+          "spanLat": 0.00697,
+          "height": 30
+        },
+        {
+          "lon": 139.83311,
+          "lat": 35.70765,
+          "spanLon": 0.01299,
+          "spanLat": 0.01392,
+          "height": 43
+        }
+      ]
+    },
+    "koto": {
+      "sourceUrl": "https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/tileset.json",
+      "tileCount": 65,
+      "samples": [
+        {
+          "lon": 139.83938,
+          "lat": 35.69146,
+          "spanLon": 0.01977,
+          "spanLat": 0.03222,
+          "height": 95
+        },
+        {
+          "lon": 139.84433,
+          "lat": 35.69952,
+          "spanLon": 0.00989,
+          "spanLat": 0.01611,
+          "height": 52
+        },
+        {
+          "lon": 139.83435,
+          "lat": 35.69948,
+          "spanLon": 0.01007,
+          "spanLat": 0.01617,
+          "height": 57
+        },
+        {
+          "lon": 139.84395,
+          "lat": 35.68356,
+          "spanLon": 0.01064,
+          "spanLat": 0.01641,
+          "height": 95
+        },
+        {
+          "lon": 139.83444,
+          "lat": 35.68366,
+          "spanLon": 0.00989,
+          "spanLat": 0.01662,
+          "height": 45
+        },
+        {
+          "lon": 139.81969,
+          "lat": 35.69146,
+          "spanLon": 0.01994,
+          "spanLat": 0.03222,
+          "height": 127
+        },
+        {
+          "lon": 139.82466,
+          "lat": 35.69952,
+          "spanLon": 0.01021,
+          "spanLat": 0.01611,
+          "height": 82
+        },
+        {
+          "lon": 139.81471,
+          "lat": 35.69935,
+          "spanLon": 0.00997,
+          "spanLat": 0.01643,
+          "height": 35
+        },
+        {
+          "lon": 139.82476,
+          "lat": 35.68328,
+          "spanLon": 0.0103,
+          "spanLat": 0.01636,
+          "height": 129
+        },
+        {
+          "lon": 139.81467,
+          "lat": 35.68341,
+          "spanLon": 0.00989,
+          "spanLat": 0.01611,
+          "height": 63
+        },
+        {
+          "lon": 139.83938,
+          "lat": 35.65929,
+          "spanLon": 0.01977,
+          "spanLat": 0.03232,
+          "height": 83
+        },
+        {
+          "lon": 139.84411,
+          "lat": 35.6673,
+          "spanLon": 0.01031,
+          "spanLat": 0.01611,
+          "height": 45
+        },
+        {
+          "lon": 139.83444,
+          "lat": 35.66735,
+          "spanLon": 0.00989,
+          "spanLat": 0.01621,
+          "height": 81
+        },
+        {
+          "lon": 139.84425,
+          "lat": 35.65096,
+          "spanLon": 0.01003,
+          "spanLat": 0.01656,
+          "height": 26
+        },
+        {
+          "lon": 139.83463,
+          "lat": 35.65119,
+          "spanLon": 0.01027,
+          "spanLat": 0.01611,
+          "height": 78
+        },
+        {
+          "lon": 139.81986,
+          "lat": 35.65937,
+          "spanLon": 0.02027,
+          "spanLat": 0.03248,
+          "height": 114
+        },
+        {
+          "lon": 139.8248,
+          "lat": 35.6673,
+          "spanLon": 0.01038,
+          "spanLat": 0.01611,
+          "height": 79
+        },
+        {
+          "lon": 139.81479,
+          "lat": 35.66743,
+          "spanLon": 0.01013,
+          "spanLat": 0.01637,
+          "height": 92
+        },
+        {
+          "lon": 139.82438,
+          "lat": 35.65143,
+          "spanLon": 0.01023,
+          "spanLat": 0.01658,
+          "height": 53
+        },
+        {
+          "lon": 139.81472,
+          "lat": 35.65125,
+          "spanLon": 0.01,
+          "spanLat": 0.01643,
+          "height": 113
+        },
+        {
+          "lon": 139.79983,
+          "lat": 35.69134,
+          "spanLon": 0.01977,
+          "spanLat": 0.03246,
+          "height": 113
+        },
+        {
+          "lon": 139.80478,
+          "lat": 35.68341,
+          "spanLon": 0.00989,
+          "spanLat": 0.01611,
+          "height": 113
+        },
+        {
+          "lon": 139.79489,
+          "lat": 35.68328,
+          "spanLon": 0.00989,
+          "spanLat": 0.01635,
+          "height": 75
+        },
+        {
+          "lon": 139.78013,
+          "lat": 35.69143,
+          "spanLon": 0.01992,
+          "spanLat": 0.03227,
+          "height": 58
+        }
+      ]
+    },
+    "shibuya": {
+      "sourceUrl": "https://assets.cms.plateau.reearth.io/assets/cf/26763c-faae-41b3-b110-2a4dd602f250/13113_shibuya-ku_pref_2025_citygml_1_op_bldg_3dtiles_13113_shibuya-ku_lod1/tileset.json",
+      "tileCount": 59,
+      "samples": [
+        {
+          "lon": 139.71597,
+          "lat": 35.68567,
+          "spanLon": 0.01559,
+          "spanLat": 0.01288,
+          "height": 39
+        },
+        {
+          "lon": 139.71208,
+          "lat": 35.68249,
+          "spanLon": 0.0078,
+          "spanLat": 0.00652,
+          "height": 39
+        },
+        {
+          "lon": 139.70038,
+          "lat": 35.68575,
+          "spanLon": 0.01559,
+          "spanLat": 0.01272,
+          "height": 181
+        },
+        {
+          "lon": 139.70416,
+          "lat": 35.6889,
+          "spanLon": 0.00804,
+          "spanLat": 0.00642,
+          "height": 103
+        },
+        {
+          "lon": 139.69648,
+          "lat": 35.68871,
+          "spanLon": 0.0078,
+          "spanLat": 0.00681,
+          "height": 150
+        },
+        {
+          "lon": 139.70451,
+          "lat": 35.68254,
+          "spanLon": 0.00826,
+          "spanLat": 0.00674,
+          "height": 182
+        },
+        {
+          "lon": 139.69648,
+          "lat": 35.68278,
+          "spanLon": 0.0078,
+          "spanLat": 0.00677,
+          "height": 117
+        },
+        {
+          "lon": 139.71588,
+          "lat": 35.67307,
+          "spanLon": 0.01578,
+          "spanLat": 0.01278,
+          "height": 88
+        },
+        {
+          "lon": 139.71208,
+          "lat": 35.67619,
+          "spanLon": 0.0078,
+          "spanLat": 0.00654,
+          "height": 84
+        },
+        {
+          "lon": 139.71981,
+          "lat": 35.66986,
+          "spanLon": 0.00792,
+          "spanLat": 0.00636,
+          "height": 25
+        },
+        {
+          "lon": 139.71198,
+          "lat": 35.66984,
+          "spanLon": 0.00799,
+          "spanLat": 0.00646,
+          "height": 47
+        },
+        {
+          "lon": 139.70015,
+          "lat": 35.67306,
+          "spanLon": 0.01605,
+          "spanLat": 0.01276,
+          "height": 97
+        },
+        {
+          "lon": 139.70435,
+          "lat": 35.67621,
+          "spanLon": 0.00793,
+          "spanLat": 0.00677,
+          "height": 90
+        },
+        {
+          "lon": 139.69626,
+          "lat": 35.67622,
+          "spanLon": 0.00825,
+          "spanLat": 0.00636,
+          "height": 31
+        },
+        {
+          "lon": 139.70443,
+          "lat": 35.66997,
+          "spanLon": 0.00809,
+          "spanLat": 0.00658,
+          "height": 89
+        },
+        {
+          "lon": 139.69699,
+          "lat": 35.66986,
+          "spanLon": 0.00902,
+          "spanLat": 0.00636,
+          "height": 17
+        },
+        {
+          "lon": 139.68483,
+          "lat": 35.68575,
+          "spanLon": 0.01568,
+          "spanLat": 0.01272,
+          "height": 108
+        },
+        {
+          "lon": 139.68861,
+          "lat": 35.68893,
+          "spanLon": 0.00794,
+          "spanLat": 0.00636,
+          "height": 57
+        },
+        {
+          "lon": 139.68089,
+          "lat": 35.68893,
+          "spanLon": 0.0078,
+          "spanLat": 0.00636,
+          "height": 62
+        },
+        {
+          "lon": 139.68873,
+          "lat": 35.68258,
+          "spanLon": 0.00788,
+          "spanLat": 0.00636,
+          "height": 108
+        },
+        {
+          "lon": 139.68102,
+          "lat": 35.68249,
+          "spanLon": 0.00827,
+          "spanLat": 0.00654,
+          "height": 58
+        },
+        {
+          "lon": 139.66923,
+          "lat": 35.68565,
+          "spanLon": 0.01565,
+          "spanLat": 0.01292,
+          "height": 44
+        },
+        {
+          "lon": 139.67313,
+          "lat": 35.68887,
+          "spanLon": 0.00787,
+          "spanLat": 0.00648,
+          "height": 12
+        },
+        {
+          "lon": 139.67313,
+          "lat": 35.68247,
+          "spanLon": 0.00786,
+          "spanLat": 0.00657,
+          "height": 44
+        }
+      ]
+    }
+  },
+  "osmWaterways": {
+    "sumida_river": [
+      {
+        "lat": 35.73,
+        "lon": 139.803
+      },
+      {
+        "lat": 35.715,
+        "lon": 139.801
+      },
+      {
+        "lat": 35.7,
+        "lon": 139.794
+      },
+      {
+        "lat": 35.685,
+        "lon": 139.787
+      },
+      {
+        "lat": 35.668,
+        "lon": 139.778
+      },
+      {
+        "lat": 35.652,
+        "lon": 139.768
+      }
+    ],
+    "tokyo_bay_odaiba": {
+      "minLat": 35.615,
+      "maxLat": 35.65,
+      "minLon": 139.745,
+      "maxLon": 139.815
+    }
+  }
+}

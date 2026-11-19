@@ -1,0 +1,13 @@
+{
+  "name": "insect-world-3d",
+  "version": "1.0.0",
+  "description": "3Dオープンワールド昆虫サバイバル＆成長ゲーム「昆虫ワールド」",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "license": "MIT"
+}
