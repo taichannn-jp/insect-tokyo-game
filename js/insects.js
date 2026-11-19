@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import {
   INSECT_SPECIES,
   computeGrowthFromGp,
-  bodyLengthToWorldScale
+  bodyLengthToWorldScale,
+  PREDATION_RATING
 } from './constants.js';
 import { getInsectPhotoTextures } from './textures.js';
 
@@ -431,6 +432,18 @@ export class PlayerInsect {
     this.abilityCooldownTimer = 0;
     this.webTraps = []; // クモが設置した巣トラップ一覧
 
+    // コンボ＆段階評価ステータス（有能感の多面的一撃フィードバック）
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    this.lastEatTime = 0;
+
+    // 成長段階に応じた解放アクション（できることの拡大）
+    this.pounceTimer = 0;     // Stage 3: パウンス（大跳躍）持続タイマー
+    this.pounceCooldown = 0;  // パウンスクールダウン
+    this.isPouncing = false;
+    this.pounceApexY = 0;     // パウンス時のジャンプ高度
+    this.quakeEffectTimer = 0; // Stage 5: メガ地響きエフェクト
+
     // 3Dモデル生成
     const modelData = createInsectModel(speciesId);
     this.mesh = modelData.root;
@@ -504,28 +517,208 @@ export class PlayerInsect {
     return this.stageObj.stage > prevStage;
   }
 
+  // -------------------------------------------------------------
+  // できることの拡大（成長段階ごとの解放アクション）判定・発動
+  // -------------------------------------------------------------
+
+  /**
+   * Stage 2+: 捕食吸引バキューム有効か
+   */
+  hasVacuumChomp() {
+    return this.stageObj.stage >= 2;
+  }
+
+  /**
+   * 成長段階に応じた捕食吸引半径倍率
+   */
+  getVacuumMultiplier() {
+    const s = this.stageObj.stage;
+    if (s <= 1) return 1.0;
+    if (s === 2) return 1.45; // Stage 2: 捕食吸引解禁
+    if (s === 3) return 1.65;
+    if (s === 4) return 1.95;
+    if (s === 5) return 2.30;
+    return 3.0; // Stage 6: カイジュウ・ランページ超巨大吸引
+  }
+
+  /**
+   * Stage 3+: パウンス（大跳躍）を発動可能か
+   */
+  canPounce() {
+    return this.stageObj.stage >= 3 && this.pounceCooldown <= 0 && !this.isPouncing;
+  }
+
+  /**
+   * パウンス（大跳躍）を発動: 前方へ猛スピードで跳び出し、段差や水面を一気に飛び越える
+   */
+  triggerPounce(soundManager, onEventText) {
+    if (!this.canPounce()) return false;
+
+    this.isPouncing = true;
+    this.pounceTimer = 0.48; // 跳躍持続時間
+    this.pounceCooldown = 2.4; // クールダウン
+    this.pounceApexY = Math.max(2.0, this.worldScale * 2.2);
+
+    // 前方へ瞬時に初速加算（大ジャンプ）
+    const scaleFactor = Math.pow(this.worldScale, 0.62);
+    const jumpSpeed = this.spec.moveSpeed * 2.65 * scaleFactor;
+    this.velocity.x = Math.sin(this.yaw) * jumpSpeed;
+    this.velocity.z = Math.cos(this.yaw) * jumpSpeed;
+
+    soundManager?.playPounce();
+    onEventText?.('🦘【パウンス猛跳躍】前方へ大ジャンプ！段差や水面を一気に跳躍！');
+    return true;
+  }
+
+  /**
+   * Stage 4+: 捕食者威嚇オーラ（周囲の人間・小動物が恐慌・立ちすくむ）
+   */
+  hasIntimidationAura() {
+    return this.stageObj.stage >= 4;
+  }
+
+  /**
+   * Stage 5+: メガクエイク地響き（着地や突進時に周囲の車を怯ませる）
+   */
+  hasMegaQuake() {
+    return this.stageObj.stage >= 5;
+  }
+
+  /**
+   * Stage 6: カイジュウ・ランページ（王者の暴走）
+   */
+  hasKaijuRampage() {
+    return this.stageObj.stage >= 6;
+  }
+
+  /**
+   * 捕食・活動の多面的段階評価システム（大きさ・速さ・奇襲・コンボ）
+   * @param {object} ent 捕食された獲物
+   * @param {boolean} isSpecialAttack 固有能力で捕食したか
+   * @param {object} soundManager サウンドマネージャー
+   * @returns {object} 評価結果 { rank, rankObj, comboCount, bonuses, multiplier, totalGp, rawGp }
+   */
+  evaluatePredation(ent, isSpecialAttack = false, soundManager = null) {
+    const now = performance.now() * 0.001;
+
+    // 1. 連続捕食コンボ（4.2秒以内の連鎖判定）
+    if (this.comboTimer > 0) {
+      this.comboCount += 1;
+    } else {
+      this.comboCount = 1;
+    }
+    this.comboTimer = PREDATION_RATING.comboWindow;
+    this.lastEatTime = now;
+
+    let score = 20; // 基本スコア
+    let multiplier = 1.0 + Math.min(1.0, (this.comboCount - 1) * 0.15); // コンボ倍率
+    const bonuses = [];
+
+    // コンボスコア加算
+    score += Math.min(100, (this.comboCount - 1) * 20);
+
+    // 2. 速さ・跳躍評価（SPEED BITE / POUNCE STRIKE）
+    const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+    const speedRatio = horizSpeed / Math.max(1, this.spec.moveSpeed * Math.pow(this.worldScale / 0.46, 0.58));
+    if (this.isPouncing) {
+      bonuses.push(PREDATION_RATING.bonuses.pounceStrike.badge);
+      multiplier += 0.35;
+      score += 45;
+    } else if (this.abilityActiveTimer > 0 || speedRatio > 1.35) {
+      bonuses.push(PREDATION_RATING.bonuses.speedBite.badge);
+      multiplier += 0.25;
+      score += 35;
+    }
+
+    // 3. 奇襲評価（STEALTH AMBUSH）
+    if (ent.isSleeping) {
+      bonuses.push(PREDATION_RATING.bonuses.stealthAmbush.badge);
+      multiplier += 0.30;
+      score += 40;
+    }
+
+    // 4. 技あり特殊評価（TACTICAL STRIKE）
+    if (isSpecialAttack || ent.stunnedTimer > 0 || ent.trappedTimer > 0) {
+      bonuses.push(PREDATION_RATING.bonuses.tacticalStrike.badge);
+      multiplier += 0.25;
+      score += 35;
+    }
+
+    // 5. 大きさ・格上撃破評価（GIANT SLAYER）
+    if (ent.bodyLength >= this.bodyLength * 0.88) {
+      bonuses.push(PREDATION_RATING.bonuses.giantSlayer.badge);
+      multiplier += 0.50;
+      score += 60;
+    }
+
+    // 総合ランク判定（SSS / S / A / B / C / D）
+    let rankObj = PREDATION_RATING.rankTiers[PREDATION_RATING.rankTiers.length - 1];
+    for (const tier of PREDATION_RATING.rankTiers) {
+      if (score >= tier.minScore) {
+        rankObj = tier;
+        break;
+      }
+    }
+
+    const rawGp = ent.gpValue || 20;
+    const totalGp = Math.round(rawGp * multiplier);
+
+    // サウンド即時フィードバック
+    if (soundManager) {
+      soundManager.playCombo(this.comboCount);
+      if (rankObj.rank === 'S' || rankObj.rank === 'SSS' || rankObj.rank === 'A') {
+        soundManager.playRankFanfare(rankObj.rank);
+      }
+    }
+
+    return {
+      rank: rankObj.rank,
+      rankObj,
+      score,
+      comboCount: this.comboCount,
+      bonuses,
+      multiplier,
+      totalGp,
+      rawGp
+    };
+  }
+
   takeDamage(amount, knockbackDir = null) {
-    if (this.invincibleTimer > 0) return false;
-    this.hp = Math.max(0, this.hp - amount);
-    this.invincibleTimer = 1.1;
+    if (this.invincibleTimer > 0) {
+      return { damaged: false, killed: false, actualDamage: 0 };
+    }
+    // 事故死・即死を完全に防止：1発の被ダメージを最大HPの40%に上限制限
+    const cappedDamage = Math.min(this.maxHp * 0.40, amount);
+    this.hp = Math.max(0, this.hp - cappedDamage);
+    this.invincibleTimer = 1.8; // 1.8秒の十分な無敵離脱時間
+
     if (knockbackDir) {
-      const kbStrength = 14 * Math.pow(this.worldScale, 0.55);
+      // 天敵から遠ざかる方向へ強力なノックバック
+      const kbStrength = 24 * Math.pow(this.worldScale, 0.45);
       this.velocity.x += knockbackDir.x * kbStrength;
       this.velocity.z += knockbackDir.z * kbStrength;
+      this.velocity.y += 4.5; // 上方向にポップアップして安全圏へ脱出
     }
-    return true;
+
+    const killed = this.hp <= 0;
+    return {
+      damaged: true,
+      killed,
+      actualDamage: cappedDamage
+    };
   }
 
   /**
    * Spaceキーで固有能力を発動
    */
-  activateAbility(preyManager, onEventText) {
+  activateAbility(preyManager, onEventText, soundManager) {
     if (this.abilityCooldownTimer > 0 || this.abilityActiveTimer > 0) {
       return false;
     }
 
     const ab = this.spec.ability;
     this.abilityCooldownTimer = ab.cooldown;
+    soundManager?.playAbility(this.speciesId);
 
     if (this.speciesId === 'ant') {
       this.abilityActiveTimer = ab.duration;
@@ -615,12 +808,34 @@ export class PlayerInsect {
   update(dt, inputState, cameraYaw, worldManager) {
     if (this.invincibleTimer > 0) {
       this.invincibleTimer = Math.max(0, this.invincibleTimer - dt);
+    } else if (this.hp < this.maxHp) {
+      // 非被弾時の緩やかなHP自然回復（毎秒4HP、プレイヤーを過剰に罰しない設計）
+      this.hp = Math.min(this.maxHp, this.hp + 4.0 * dt);
     }
     if (this.abilityActiveTimer > 0) {
       this.abilityActiveTimer = Math.max(0, this.abilityActiveTimer - dt);
     }
     if (this.abilityCooldownTimer > 0) {
       this.abilityCooldownTimer = Math.max(0, this.abilityCooldownTimer - dt);
+    }
+
+    // コンボタイマーの減衰
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) {
+        this.comboCount = 0;
+      }
+    }
+
+    // パウンス（大跳躍）タイマー・クールダウンの減衰
+    if (this.pounceCooldown > 0) {
+      this.pounceCooldown = Math.max(0, this.pounceCooldown - dt);
+    }
+    if (this.pounceTimer > 0) {
+      this.pounceTimer -= dt;
+      if (this.pounceTimer <= 0) {
+        this.isPouncing = false;
+      }
     }
 
     // クモの巣トラップ寿命更新
@@ -637,7 +852,9 @@ export class PlayerInsect {
     const scaleSpeedFactor = Math.pow(this.worldScale / 0.46, 0.58);
     let maxSpeed = this.spec.moveSpeed * scaleSpeedFactor;
 
-    if (this.speciesId === 'ant' && this.abilityActiveTimer > 0) {
+    if (this.isPouncing) {
+      maxSpeed *= 2.4; // パウンス跳躍ブースト
+    } else if (this.speciesId === 'ant' && this.abilityActiveTimer > 0) {
       maxSpeed *= this.spec.ability.speedMultiplier;
     } else if (this.speciesId === 'beetle' && this.abilityActiveTimer > 0) {
       maxSpeed *= this.spec.ability.chargeSpeedMultiplier;
@@ -694,17 +911,29 @@ export class PlayerInsect {
       this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, 0, frictionLerp);
     }
 
-    // 位置更新と東京ワールド境界・地形高さ追従
-    const nextX = THREE.MathUtils.clamp(this.position.x + this.velocity.x * dt, -178, 178);
-    const nextZ = THREE.MathUtils.clamp(this.position.z + this.velocity.z * dt, -155, 170);
+    // 位置更新と東京ワールド境界（740×690 拡張ワールド）・地形高さ追従
+    const nextX = THREE.MathUtils.clamp(this.position.x + this.velocity.x * dt, -360, 360);
+    const nextZ = THREE.MathUtils.clamp(this.position.z + this.velocity.z * dt, -325, 340);
 
     this.position.x = nextX;
     this.position.z = nextZ;
 
     // 地形の高さ取得（地中トンネルや車の中のスロープ、排水溝なども考慮）
-    const groundY = worldManager
+    let groundY = worldManager
       ? worldManager.getGroundHeightAt(this.position.x, this.position.z, this.position.y, this.worldScale)
       : 0;
+
+    // Stage 3+: 水面浅瀬走破（池や川の浅瀬でも沈まず水面を疾走）
+    if (this.stageObj.stage >= 3 && groundY < 0.05) {
+      groundY = Math.max(groundY, 0.02);
+    }
+
+    // パウンス猛跳躍の放物線高度
+    let pounceHeight = 0;
+    if (this.isPouncing && this.pounceTimer > 0) {
+      const pProgress = 1.0 - (this.pounceTimer / 0.48);
+      pounceHeight = Math.sin(pProgress * Math.PI) * this.pounceApexY;
+    }
 
     // トンボ飛行高度の補間
     const targetFlight = this.isFlying()
@@ -712,8 +941,10 @@ export class PlayerInsect {
       : 0;
     this.flightOffset = THREE.MathUtils.lerp(this.flightOffset, targetFlight, 5.5 * dt);
 
-    const targetY = groundY + this.flightOffset;
-    this.position.y = THREE.MathUtils.lerp(this.position.y, targetY, 12 * dt);
+    const targetY = groundY + this.flightOffset + pounceHeight;
+    // 段差登坂時のスタックを防止（登り段差は素早くステップアップし引っかかりを解消）
+    const yFollowSpeed = targetY > this.position.y ? 20 : 12;
+    this.position.y = THREE.MathUtils.lerp(this.position.y, targetY, yFollowSpeed * dt);
 
     // 脚と羽・武器のアニメーション
     this._animateParts(dt);
