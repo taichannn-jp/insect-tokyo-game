@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>昆虫ワールド (Insect World 3D) - 3Dオープンワールド昆虫サバイバル</title>
+  <link rel="stylesheet" href="./style.css" />
+  <!-- ローカルインストールした Three.js を ES Modules + importmap で読み込み（CDN非依存） -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./node_modules/three/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- メイン3Dキャンバスコンテナ -->
+  <div id="game-canvas-container"></div>
+
+  <!-- 1. 昆虫選択画面 -->
+  <div id="selection-screen" class="screen-overlay">
+    <div class="selection-panel">
+      <header class="selection-header">
+        <h1>🐞 昆虫ワールド <span class="subtitle">INSECT WORLD 3D</span></h1>
+        <p class="lead">
+          5種の肉食昆虫から1匹を選び、周囲の生き物を捕食してGPを獲得！<br />
+          数ミリのミクロな草むらから体長10m超の怪獣サイズまで巨大化し、8つのゾーンを探検しよう！
+        </p>
+      </header>
+
+      <div class="selection-body">
+        <!-- 左：5種の昆虫カード -->
+        <div id="insect-cards" class="insect-cards-grid"></div>
+
+        <!-- 右：3Dモデルプレビュー＆操作説明 -->
+        <aside class="preview-sidebar">
+          <div class="preview-box">
+            <div class="preview-label">3D プロシージャルモデル プレビュー</div>
+            <div id="insect-3d-preview"></div>
+            <div id="preview-species-name" class="preview-title">アリ（クロオオアリ）</div>
+            <div id="preview-species-sub" class="preview-sub">6本脚 / 羽なし</div>
+          </div>
+
+          <div class="controls-box">
+            <h3>🎮 基本操作（全昆虫共通）</h3>
+            <ul>
+              <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>矢印キー</kbd> : 移動</li>
+              <li><kbd>Space</kbd> : 昆虫固有能力を発動</li>
+              <li><kbd>Q</kbd> / <kbd>E</kbd> または <strong>マウスドラッグ</strong> : カメラ回転</li>
+            </ul>
+            <div class="legend-row">
+              <span class="dot green"></span>緑リング：捕食可能
+              <span class="dot yellow"></span>黄リング：スタン/拘束
+              <span class="dot red"></span>赤リング：危険な捕食者
+            </div>
+          </div>
+
+          <button id="start-game-btn" class="primary-start-btn">
+            この昆虫でワールドに出発する ▶
+          </button>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. ゲームプレイ中 HUD -->
+  <div id="hud-overlay" class="hud-container hidden">
+    <!-- 左上：ステータス（体長・成長段階・GPバー・HPバー・能力） -->
+    <section class="hud-card hud-top-left">
+      <div class="hud-row-between">
+        <div>
+          <div class="hud-caption">現在の体長</div>
+          <div id="hud-body-length" class="hud-length-val">8.0 mm</div>
+        </div>
+        <div class="stage-badge-wrap">
+          <div class="hud-caption">成長段階</div>
+          <div id="hud-stage-name" class="hud-stage-badge">Stage 1: 微小昆虫級</div>
+        </div>
+      </div>
+
+      <!-- GPバー -->
+      <div class="bar-group">
+        <div class="bar-label-row">
+          <span>成長ポイント (GP)</span>
+          <span id="hud-gp-text">0 / 100 GP</span>
+        </div>
+        <div class="progress-track">
+          <div id="hud-gp-bar" class="progress-fill gp-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- HPバー -->
+      <div class="bar-group">
+        <div class="bar-label-row">
+          <span>HP（体力）</span>
+          <span id="hud-hp-text">100 / 100</span>
+        </div>
+        <div class="progress-track">
+          <div id="hud-hp-bar" class="progress-fill hp-fill" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <!-- 固有能力バー -->
+      <div class="bar-group">
+        <div class="bar-label-row">
+          <span id="hud-ability-name">[Space] 固有能力</span>
+          <span id="hud-ability-status" class="ability-state ready">READY</span>
+        </div>
+        <div class="progress-track ability-track">
+          <div id="hud-ability-bar" class="progress-fill ability-fill" style="width: 100%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 中央上：現在ゾーン表示＆進化バナー -->
+    <section class="hud-top-center">
+      <div class="zone-indicator-box">
+        <span class="zone-prefix">現在ゾーン:</span>
+        <strong id="hud-zone-name">公園の草むら</strong>
+        <div id="hud-zone-desc" class="zone-subdesc">背の高い草の葉、クローバー、水滴、食べかすが点在する自然公園。</div>
+      </div>
+      <div id="zone-toast" class="zone-toast hidden">📍 エリア進入：公園の草むら</div>
+      <div id="stage-up-banner" class="stage-up-banner hidden"></div>
+    </section>
+
+    <!-- 右上：今食べられる獲物の一覧（未解放は「○○級で解放」と表示）＆ミニマップ -->
+    <section class="hud-card hud-top-right">
+      <div class="prey-panel-title">🍖 今食べられる獲物の一覧</div>
+      <ul id="hud-prey-list" class="prey-unlock-list"></ul>
+
+      <div class="minimap-wrap">
+        <div class="minimap-header">東京ワールドレーダー（全8ゾーン＆ランドマーク）</div>
+        <canvas id="minimap-canvas" width="210" height="165"></canvas>
+        <div class="zone-mini-guide">
+          北:上野公園・地中トンネル(x:-18,z:-48) / 東:隅田川・スカイツリー・コンビニ / 西:新宿都庁・渋谷交差点 / 南:東京タワー・車の中(x:-27,z:24)・お台場
+        </div>
+      </div>
+    </section>
+
+    <!-- 下部：リアルタイムイベントログ＆操作ガイド -->
+    <section class="hud-bottom-bar">
+      <div id="hud-event-log" class="event-log-box">
+        周囲の緑色リングの獲物に触れて捕食しよう！赤色リングの捕食者からは逃げよう！
+      </div>
+      <div class="bottom-controls-hint">
+        <span>[WASD/矢印] 移動</span>
+        <span>[Space] 固有能力</span>
+        <span>[Q/E・ドラッグ] カメラ</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- 画面左下隅：v3 GTA方式チャンクストリーミング計測デバッグ表示（常時またはF3で切替可） -->
+  <div id="streaming-debug-box" class="streaming-debug-box">
+    <div class="debug-title">⚡ GTA Streamer v3 (8×8=64 Chunks)</div>
+    <div id="debug-line-fps">FPS: 60 | DrawCalls: -- | Tris: --</div>
+    <div id="debug-line-chunks">Chunks: Near(LOD0) -- / Mid(LOD1) -- / Far(Culled) --</div>
+    <div id="debug-line-objects">Meshes: -- / 1890 | Prey: -- / -- | Queue: 0</div>
+    <div id="debug-line-radii">Radii: Near 1.6-2.4 / Mid 2.6-3.4 | Lookahead: (3,2)</div>
+  </div>
+
+  <!-- 3. ゲームオーバー／リスポーンモーダル -->
+  <div id="gameover-modal" class="screen-overlay hidden">
+    <div class="gameover-box">
+      <h2>💀 捕食されてしまった！</h2>
+      <p id="gameover-message">格上の天敵に食べられてしまいました。</p>
+      <div class="gameover-actions">
+        <button id="respawn-btn" class="primary-start-btn">現在の成長段階で復活する</button>
+        <button id="reselect-btn" class="secondary-btn">昆虫選択画面へ戻る</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,784 @@
+// js/insects.js
+// 5種の昆虫のプロシージャル3Dモデル生成（将来Blenderモデルへ差し替え可能なファクトリ構造）と
+// プレイヤー昆虫の移動物理・アニメーション・固有能力（Spaceキー）の実装
+
+import * as THREE from 'three';
+import {
+  INSECT_SPECIES,
+  computeGrowthFromGp,
+  bodyLengthToWorldScale
+} from './constants.js';
+import { getInsectPhotoTextures } from './textures.js';
+
+// 将来BlenderのGLTFアセットに差し替えるためのレジストリ（未登録時はプリミティブ生成を使用）
+const customAssetRegistry = new Map();
+
+export function registerCustomInsectAsset(speciesId, prototypeObject3D) {
+  customAssetRegistry.set(speciesId, prototypeObject3D);
+}
+
+/**
+ * Three.jsプリミティブ（球・円柱・円錐・カプセル等）を組み合わせて昆虫の3Dモデルを生成
+ * @param {string} speciesId - 'ant' | 'beetle' | 'mantis' | 'dragonfly' | 'spider'
+ * @param {object} options - 色オーバーライドなど
+ * @returns {{ root: THREE.Group, legs: Array, wings: Array, weapons: Array }}
+ */
+export function createInsectModel(speciesId, options = {}) {
+  const spec = INSECT_SPECIES[speciesId] || INSECT_SPECIES.ant;
+  const root = new THREE.Group();
+  root.name = `insect_${speciesId}`;
+  root.userData.assetKey = `insect:${speciesId}`;
+
+  // カスタムBlenderアセットが登録されていればクローンして返す
+  if (customAssetRegistry.has(speciesId)) {
+    const cloned = customAssetRegistry.get(speciesId).clone(true);
+    root.add(cloned);
+    return { root, legs: [], wings: [], weapons: [] };
+  }
+
+  const primaryColor = options.colorPrimary ?? 0xffffff;
+  const secondaryColor = options.colorSecondary ?? 0xffffff;
+  const accentColor = options.colorAccent ?? spec.colorAccent;
+
+  // v4: 5種それぞれの写真風体表・複眼・翅脈テクスチャ＋バンプマップを適用（単色マテリアルから脱却）
+  const photoTex = getInsectPhotoTextures(speciesId);
+
+  const matPrimary = new THREE.MeshStandardMaterial({
+    map: photoTex.primaryMap,
+    bumpMap: photoTex.bumpMap,
+    bumpScale: speciesId === 'beetle' ? 0.014 : 0.022,
+    color: primaryColor,
+    roughness: speciesId === 'beetle' ? 0.14 : speciesId === 'ant' ? 0.26 : 0.42,
+    metalness: speciesId === 'beetle' ? 0.42 : speciesId === 'ant' ? 0.25 : 0.12
+  });
+  const matSecondary = new THREE.MeshStandardMaterial({
+    map: photoTex.secondaryMap,
+    bumpMap: photoTex.bumpMap,
+    bumpScale: 0.018,
+    color: secondaryColor,
+    roughness: speciesId === 'beetle' ? 0.2 : 0.36,
+    metalness: 0.18
+  });
+  const matAccent = new THREE.MeshStandardMaterial({
+    map: photoTex.secondaryMap,
+    bumpMap: photoTex.bumpMap,
+    bumpScale: 0.012,
+    color: accentColor,
+    roughness: 0.3,
+    metalness: 0.22
+  });
+  const matEye = new THREE.MeshStandardMaterial({
+    map: photoTex.eyeMap,
+    color: 0xffffff,
+    roughness: 0.12,
+    metalness: 0.48
+  });
+  const matWing = new THREE.MeshStandardMaterial({
+    map: photoTex.wingMap,
+    color: 0xffffff,
+    transparent: true,
+    opacity: speciesId === 'dragonfly' ? 0.86 : 0.76,
+    roughness: 0.08,
+    metalness: 0.24,
+    side: THREE.DoubleSide
+  });
+
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const legs = [];
+  const wings = [];
+  const weapons = [];
+
+  // 共通の関節付き脚生成ヘルパー（大腿節＋脛節の2段円柱・円錐）
+  function addArticulatedLeg(attachX, attachY, attachZ, side, angleYaw, femurLen, tibiaLen, thickness) {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(attachX * side, attachY, attachZ);
+    legPivot.rotation.y = angleYaw * side;
+
+    // 大腿節（斜め上外へ伸びる）
+    const femurGeo = new THREE.CylinderGeometry(thickness, thickness * 0.8, femurLen, 8);
+    femurGeo.translate(0, femurLen * 0.5, 0);
+    const femur = new THREE.Mesh(femurGeo, matPrimary);
+    femur.rotation.z = -side * 1.05;
+    femur.castShadow = true;
+    legPivot.add(femur);
+
+    // 脛節（先端から地面へ伸びる円錐）
+    const knee = new THREE.Group();
+    knee.position.set(side * Math.sin(1.05) * femurLen, Math.cos(1.05) * femurLen, 0);
+    const tibiaGeo = new THREE.ConeGeometry(thickness * 0.85, tibiaLen, 8);
+    tibiaGeo.translate(0, -tibiaLen * 0.5, 0);
+    const tibia = new THREE.Mesh(tibiaGeo, matSecondary);
+    tibia.rotation.z = side * 0.28;
+    tibia.castShadow = true;
+    knee.add(tibia);
+    legPivot.add(knee);
+
+    bodyGroup.add(legPivot);
+    legs.push({
+      pivot: legPivot,
+      side,
+      baseYaw: angleYaw * side,
+      index: legs.length
+    });
+  }
+
+  // 種別ごとのプロシージャル造形（進行方向は +Z）
+  if (speciesId === 'ant') {
+    // 頭部・胸部・腹柄節・腹部のくびれ構造
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 12), matPrimary);
+    head.scale.set(1.0, 0.82, 1.15);
+    head.position.set(0, 0.36, 0.62);
+    head.castShadow = true;
+    bodyGroup.add(head);
+
+    const thorax = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.38, 8, 12), matSecondary);
+    thorax.rotation.x = Math.PI * 0.5;
+    thorax.position.set(0, 0.34, 0.08);
+    thorax.castShadow = true;
+    bodyGroup.add(thorax);
+
+    const petiole = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), matPrimary);
+    petiole.position.set(0, 0.32, -0.28);
+    bodyGroup.add(petiole);
+
+    const abdomen = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 14), matPrimary);
+    abdomen.scale.set(0.95, 0.9, 1.32);
+    abdomen.position.set(0, 0.42, -0.78);
+    abdomen.castShadow = true;
+    bodyGroup.add(abdomen);
+
+    // 複眼・大顎・触角
+    for (const s of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), matEye);
+      eye.position.set(s * 0.2, 0.42, 0.72);
+      bodyGroup.add(eye);
+
+      const mandible = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.24, 6), matAccent);
+      mandible.rotation.x = Math.PI * 0.5;
+      mandible.rotation.y = -s * 0.35;
+      mandible.position.set(s * 0.11, 0.28, 0.96);
+      bodyGroup.add(mandible);
+      weapons.push(mandible);
+
+      const antGeo = new THREE.CylinderGeometry(0.018, 0.012, 0.45, 6);
+      const antenna = new THREE.Mesh(antGeo, matSecondary);
+      antenna.position.set(s * 0.14, 0.55, 0.95);
+      antenna.rotation.x = 0.75;
+      antenna.rotation.z = -s * 0.35;
+      bodyGroup.add(antenna);
+    }
+
+    // 6本脚
+    const zOffsets = [0.28, 0.04, -0.2];
+    const yaws = [0.45, 0.0, -0.45];
+    for (let i = 0; i < 3; i++) {
+      addArticulatedLeg(0.16, 0.3, zOffsets[i], -1, yaws[i], 0.38, 0.45, 0.032);
+      addArticulatedLeg(0.16, 0.3, zOffsets[i], 1, yaws[i], 0.38, 0.45, 0.032);
+    }
+  } else if (speciesId === 'beetle') {
+    // カブトムシ：重厚な前胸背板・光沢のある上翅・Y字長角＋小角
+    const abdomen = new THREE.Mesh(new THREE.SphereGeometry(0.56, 18, 14), matPrimary);
+    abdomen.scale.set(1.05, 0.72, 1.35);
+    abdomen.position.set(0, 0.45, -0.32);
+    abdomen.castShadow = true;
+    bodyGroup.add(abdomen);
+
+    const thorax = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), matSecondary);
+    thorax.scale.set(1.05, 0.78, 0.95);
+    thorax.position.set(0, 0.46, 0.36);
+    thorax.castShadow = true;
+    bodyGroup.add(thorax);
+
+    // 胸部小角
+    const smallHorn = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.45, 8), matPrimary);
+    smallHorn.rotation.x = Math.PI * 0.38;
+    smallHorn.position.set(0, 0.68, 0.68);
+    bodyGroup.add(smallHorn);
+
+    // 頭部＆巨大頭角（Y字先端）
+    const hornGroup = new THREE.Group();
+    hornGroup.position.set(0, 0.38, 0.65);
+    const mainHorn = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.11, 0.92, 10), matAccent);
+    mainHorn.rotation.x = Math.PI * 0.32;
+    mainHorn.position.set(0, 0.22, 0.38);
+    hornGroup.add(mainHorn);
+
+    for (const s of [-1, 1]) {
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.22, 6), matAccent);
+      tip.position.set(s * 0.08, 0.48, 0.78);
+      tip.rotation.x = Math.PI * 0.25;
+      tip.rotation.z = -s * 0.4;
+      hornGroup.add(tip);
+
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), matEye);
+      eye.position.set(s * 0.24, 0.06, 0.05);
+      hornGroup.add(eye);
+    }
+    bodyGroup.add(hornGroup);
+    weapons.push(hornGroup);
+
+    // 翅（内羽2枚）
+    for (const s of [-1, 1]) {
+      const wingPivot = new THREE.Group();
+      wingPivot.position.set(s * 0.2, 0.68, 0.08);
+      const wingMesh = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.02, 0.85), matWing);
+      wingMesh.position.set(s * 0.28, 0, -0.35);
+      wingPivot.add(wingMesh);
+      bodyGroup.add(wingPivot);
+      wings.push({ pivot: wingPivot, side: s });
+    }
+
+    // 太く力強い6本脚
+    const zOffsets = [0.42, 0.02, -0.38];
+    const yaws = [0.4, 0.0, -0.42];
+    for (let i = 0; i < 3; i++) {
+      addArticulatedLeg(0.36, 0.32, zOffsets[i], -1, yaws[i], 0.42, 0.48, 0.055);
+      addArticulatedLeg(0.36, 0.32, zOffsets[i], 1, yaws[i], 0.42, 0.48, 0.055);
+    }
+  } else if (speciesId === 'mantis') {
+    // カマキリ：逆三角形の頭部、細長い前胸、2本の巨大な捕脚（鎌）、細長い腹部と羽
+    const abdomen = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.85, 8, 12), matPrimary);
+    abdomen.rotation.x = Math.PI * 0.46;
+    abdomen.position.set(0, 0.42, -0.58);
+    abdomen.castShadow = true;
+    bodyGroup.add(abdomen);
+
+    // 立ち上がった長い前胸
+    const prothorax = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.72, 10), matSecondary);
+    prothorax.rotation.x = -Math.PI * 0.22;
+    prothorax.position.set(0, 0.66, 0.28);
+    prothorax.castShadow = true;
+    bodyGroup.add(prothorax);
+
+    // 逆三角形の頭部＋大きな複眼
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.32, 5), matSecondary);
+    head.rotation.x = Math.PI;
+    head.position.set(0, 0.96, 0.56);
+    bodyGroup.add(head);
+
+    for (const s of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), matEye);
+      eye.position.set(s * 0.19, 1.02, 0.6);
+      bodyGroup.add(eye);
+
+      // 巨大な鎌（前脚）
+      const scythePivot = new THREE.Group();
+      scythePivot.position.set(s * 0.14, 0.78, 0.46);
+      const coxa = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.42, 8), matSecondary);
+      coxa.rotation.x = Math.PI * 0.35;
+      coxa.position.set(0, -0.1, 0.18);
+      scythePivot.add(coxa);
+
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.58, 6), matAccent);
+      blade.rotation.x = Math.PI * 0.68;
+      blade.position.set(0, -0.05, 0.48);
+      scythePivot.add(blade);
+
+      bodyGroup.add(scythePivot);
+      weapons.push(scythePivot);
+
+      // 背中の羽
+      const wingPivot = new THREE.Group();
+      wingPivot.position.set(s * 0.12, 0.58, -0.05);
+      const wingMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 1.05), matWing);
+      wingMesh.position.set(s * 0.1, 0, -0.48);
+      wingPivot.add(wingMesh);
+      bodyGroup.add(wingPivot);
+      wings.push({ pivot: wingPivot, side: s });
+    }
+
+    // 歩行用の中脚・後脚（4本＋捕脚2本＝6本脚）
+    const zOffsets = [-0.05, -0.45];
+    const yaws = [0.15, -0.4];
+    for (let i = 0; i < 2; i++) {
+      addArticulatedLeg(0.18, 0.36, zOffsets[i], -1, yaws[i], 0.52, 0.58, 0.032);
+      addArticulatedLeg(0.18, 0.36, zOffsets[i], 1, yaws[i], 0.52, 0.58, 0.032);
+    }
+  } else if (speciesId === 'dragonfly') {
+    // トンボ（オニヤンマ）：黒と黄色の長い腹部、緑の巨大複眼、4枚の透明な翅
+    const thorax = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), matPrimary);
+    thorax.scale.set(0.9, 0.95, 1.25);
+    thorax.position.set(0, 0.52, 0.25);
+    thorax.castShadow = true;
+    bodyGroup.add(thorax);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 12), matSecondary);
+    head.position.set(0, 0.56, 0.68);
+    bodyGroup.add(head);
+
+    for (const s of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), matEye);
+      eye.position.set(s * 0.14, 0.6, 0.76);
+      bodyGroup.add(eye);
+    }
+
+    // 縞模様の細長い尻尾（腹部）
+    for (let seg = 0; seg < 6; seg++) {
+      const segMat = seg % 2 === 0 ? matPrimary : matSecondary;
+      const segMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.26, 10), segMat);
+      segMesh.rotation.x = Math.PI * 0.5;
+      segMesh.position.set(0, 0.5, -0.15 - seg * 0.24);
+      segMesh.castShadow = true;
+      bodyGroup.add(segMesh);
+    }
+
+    // 4枚の大きな透明翅（前翅2枚・後翅2枚）
+    for (const zWing of [0.35, 0.1]) {
+      for (const s of [-1, 1]) {
+        const wingPivot = new THREE.Group();
+        wingPivot.position.set(s * 0.22, 0.72, zWing);
+        const wingGeo = new THREE.BoxGeometry(1.35, 0.015, 0.24);
+        const wingMesh = new THREE.Mesh(wingGeo, matWing);
+        wingMesh.position.set(s * 0.68, 0, 0);
+        wingPivot.add(wingMesh);
+        bodyGroup.add(wingPivot);
+        wings.push({ pivot: wingPivot, side: s, offset: zWing });
+      }
+    }
+
+    // 6本の脚
+    const zOffsets = [0.42, 0.24, 0.06];
+    const yaws = [0.35, 0.0, -0.35];
+    for (let i = 0; i < 3; i++) {
+      addArticulatedLeg(0.2, 0.34, zOffsets[i], -1, yaws[i], 0.35, 0.42, 0.026);
+      addArticulatedLeg(0.2, 0.34, zOffsets[i], 1, yaws[i], 0.35, 0.42, 0.026);
+    }
+  } else if (speciesId === 'spider') {
+    // クモ（ジョロウグモ）：頭胸部＋鮮やかな縞模様の腹部＋8本の長い脚＋単眼8個＋鋏角
+    const cephalothorax = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 12), matPrimary);
+    cephalothorax.scale.set(1.0, 0.72, 1.1);
+    cephalothorax.position.set(0, 0.38, 0.32);
+    cephalothorax.castShadow = true;
+    bodyGroup.add(cephalothorax);
+
+    const abdomen = new THREE.Mesh(new THREE.SphereGeometry(0.48, 16, 14), matSecondary);
+    abdomen.scale.set(0.92, 0.85, 1.32);
+    abdomen.position.set(0, 0.48, -0.45);
+    abdomen.castShadow = true;
+    bodyGroup.add(abdomen);
+
+    // 腹部の赤・黒アクセント帯
+    const band1 = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.055, 8, 18), matPrimary);
+    band1.position.set(0, 0.48, -0.32);
+    bodyGroup.add(band1);
+    const band2 = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.06, 8, 18), matAccent);
+    band2.position.set(0, 0.48, -0.62);
+    bodyGroup.add(band2);
+
+    // 複数の眼と鋏角
+    for (const s of [-1, 1]) {
+      const eye1 = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), matAccent);
+      eye1.position.set(s * 0.09, 0.46, 0.59);
+      bodyGroup.add(eye1);
+      const eye2 = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), matAccent);
+      eye2.position.set(s * 0.17, 0.45, 0.55);
+      bodyGroup.add(eye2);
+
+      const fang = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.22, 6), matPrimary);
+      fang.rotation.x = Math.PI * 0.72;
+      fang.position.set(s * 0.09, 0.28, 0.62);
+      bodyGroup.add(fang);
+      weapons.push(fang);
+    }
+
+    // クモ特有の8本脚（左右4対）
+    const zOffsets = [0.46, 0.34, 0.20, 0.06];
+    const yaws = [0.62, 0.22, -0.22, -0.65];
+    for (let i = 0; i < 4; i++) {
+      addArticulatedLeg(0.24, 0.36, zOffsets[i], -1, yaws[i], 0.55, 0.64, 0.034);
+      addArticulatedLeg(0.24, 0.36, zOffsets[i], 1, yaws[i], 0.55, 0.64, 0.034);
+    }
+  }
+
+  return { root, legs, wings, weapons };
+}
+
+/**
+ * プレイヤーが操作する昆虫クラス
+ */
+export class PlayerInsect {
+  constructor(scene, speciesId) {
+    this.scene = scene;
+    this.speciesId = speciesId;
+    this.spec = INSECT_SPECIES[speciesId] || INSECT_SPECIES.ant;
+
+    // 成長・ステータス
+    this.gp = 0;
+    this.maxHp = this.spec.maxHp;
+    this.hp = this.maxHp;
+    this.invincibleTimer = 0;
+
+    const initialGrowth = computeGrowthFromGp(0, this.spec.initialBodyLength);
+    this.stageObj = initialGrowth.stageObj;
+    this.bodyLength = initialGrowth.bodyLength;
+    this.worldScale = bodyLengthToWorldScale(this.bodyLength);
+
+    // 位置・速度・向き
+    this.position = new THREE.Vector3(
+      this.spec.spawnPos.x,
+      this.spec.spawnPos.y,
+      this.spec.spawnPos.z
+    );
+    this.velocity = new THREE.Vector3();
+    this.yaw = 0; // +Z方向が0
+    this.flightOffset = 0; // トンボ飛行高度オフセット
+    this.walkCycle = 0;
+
+    // 能力ステータス
+    this.abilityActiveTimer = 0;
+    this.abilityCooldownTimer = 0;
+    this.webTraps = []; // クモが設置した巣トラップ一覧
+
+    // 3Dモデル生成
+    const modelData = createInsectModel(speciesId);
+    this.mesh = modelData.root;
+    this.legs = modelData.legs;
+    this.wings = modelData.wings;
+    this.weapons = modelData.weapons;
+
+    // 能力エフェクト用メッシュ（突進オーラ、スラッシュ波、ダッシュリング）
+    this.effectGroup = new THREE.Group();
+    this.mesh.add(this.effectGroup);
+    this._buildAbilityEffectMeshes();
+
+    this.scene.add(this.mesh);
+    this.syncTransform();
+  }
+
+  _buildAbilityEffectMeshes() {
+    // カブトムシ突進コーンエフェクト
+    const chargeGeo = new THREE.ConeGeometry(0.95, 1.8, 16, 1, true);
+    chargeGeo.rotateX(Math.PI * 0.5);
+    const chargeMat = new THREE.MeshBasicMaterial({
+      color: 0xffaa22,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide
+    });
+    this.chargeEffectMesh = new THREE.Mesh(chargeGeo, chargeMat);
+    this.chargeEffectMesh.position.set(0, 0.5, 1.1);
+    this.chargeEffectMesh.visible = false;
+    this.effectGroup.add(this.chargeEffectMesh);
+
+    // カマキリ鎌スラッシュ三日月エフェクト
+    const slashGeo = new THREE.RingGeometry(0.7, 2.2, 24, 1, -Math.PI * 0.42, Math.PI * 0.84);
+    slashGeo.rotateX(-Math.PI * 0.5);
+    slashGeo.rotateY(Math.PI * 0.5);
+    const slashMat = new THREE.MeshBasicMaterial({
+      color: 0x88ff33,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide
+    });
+    this.slashEffectMesh = new THREE.Mesh(slashGeo, slashMat);
+    this.slashEffectMesh.position.set(0, 0.65, 0.6);
+    this.slashEffectMesh.visible = false;
+    this.effectGroup.add(this.slashEffectMesh);
+
+    // アリ高速ダッシュのオーラリング
+    const dashGeo = new THREE.TorusGeometry(0.85, 0.06, 8, 24);
+    dashGeo.rotateX(Math.PI * 0.5);
+    const dashMat = new THREE.MeshBasicMaterial({
+      color: 0x00e5ff,
+      transparent: true,
+      opacity: 0.65
+    });
+    this.dashEffectMesh = new THREE.Mesh(dashGeo, dashMat);
+    this.dashEffectMesh.position.set(0, 0.4, 0);
+    this.dashEffectMesh.visible = false;
+    this.effectGroup.add(this.dashEffectMesh);
+  }
+
+  addGp(amount) {
+    const prevStage = this.stageObj.stage;
+    this.gp += amount;
+    const growth = computeGrowthFromGp(this.gp, this.spec.initialBodyLength);
+    this.stageObj = growth.stageObj;
+    this.bodyLength = growth.bodyLength;
+    this.worldScale = bodyLengthToWorldScale(this.bodyLength);
+
+    // 捕食で少しHP回復
+    this.hp = Math.min(this.maxHp, this.hp + Math.min(18, Math.max(3, amount * 0.15)));
+    return this.stageObj.stage > prevStage;
+  }
+
+  takeDamage(amount, knockbackDir = null) {
+    if (this.invincibleTimer > 0) return false;
+    this.hp = Math.max(0, this.hp - amount);
+    this.invincibleTimer = 1.1;
+    if (knockbackDir) {
+      const kbStrength = 14 * Math.pow(this.worldScale, 0.55);
+      this.velocity.x += knockbackDir.x * kbStrength;
+      this.velocity.z += knockbackDir.z * kbStrength;
+    }
+    return true;
+  }
+
+  /**
+   * Spaceキーで固有能力を発動
+   */
+  activateAbility(preyManager, onEventText) {
+    if (this.abilityCooldownTimer > 0 || this.abilityActiveTimer > 0) {
+      return false;
+    }
+
+    const ab = this.spec.ability;
+    this.abilityCooldownTimer = ab.cooldown;
+
+    if (this.speciesId === 'ant') {
+      this.abilityActiveTimer = ab.duration;
+      onEventText?.('【高速ダッシュ】フェロモン加速発動！');
+    } else if (this.speciesId === 'beetle') {
+      this.abilityActiveTimer = ab.duration;
+      // 前方へ一気に初速を与える
+      const scaleFactor = Math.pow(this.worldScale, 0.65);
+      const speed = this.spec.moveSpeed * ab.chargeSpeedMultiplier * scaleFactor;
+      this.velocity.x = Math.sin(this.yaw) * speed;
+      this.velocity.z = Math.cos(this.yaw) * speed;
+      onEventText?.('【突進】ホーンチャージ！格上の獲物も怯ませる！');
+    } else if (this.speciesId === 'mantis') {
+      this.abilityActiveTimer = ab.duration;
+      // 前方の獲物を即座にスラッシュ＆捕食判定
+      if (preyManager) {
+        const hitCount = preyManager.performMantisSlash(this, onEventText);
+        if (hitCount > 0) {
+          onEventText?.(`【つかみ＆鎌スラッシュ】${hitCount}匹の獲物を斬り裂き捕食！`);
+        } else {
+          onEventText?.('【つかみ＆鎌スラッシュ】前方を鋭く薙ぎ払った！');
+        }
+      }
+    } else if (this.speciesId === 'dragonfly') {
+      this.abilityActiveTimer = ab.duration;
+      onEventText?.('【飛行】上空へ飛翔！地上の敵を完全回避！');
+    } else if (this.speciesId === 'spider') {
+      this.abilityActiveTimer = 0.4;
+      this._deploySpiderWeb(ab.duration, ab.maxTraps);
+      onEventText?.('【巣トラップ】粘着の巣を展開！触れた獲物を足止め！');
+    }
+    return true;
+  }
+
+  _deploySpiderWeb(duration, maxTraps) {
+    // 最大数を超えたら古い巣を消去
+    while (this.webTraps.length >= maxTraps) {
+      const oldest = this.webTraps.shift();
+      this.scene.remove(oldest.mesh);
+    }
+
+    const radius = Math.max(2.2, this.worldScale * 2.8);
+    const webGroup = new THREE.Group();
+    webGroup.position.set(this.position.x, this.position.y + 0.08, this.position.z);
+
+    const silkMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide
+    });
+
+    // 同心円状の糸
+    for (let r = 0.25; r <= 1.0; r += 0.25) {
+      const ringGeo = new THREE.RingGeometry(radius * (r - 0.025), radius * r, 16);
+      ringGeo.rotateX(-Math.PI * 0.5);
+      webGroup.add(new THREE.Mesh(ringGeo, silkMat));
+    }
+    // 放射状の糸
+    for (let i = 0; i < 8; i++) {
+      const spokeGeo = new THREE.PlaneGeometry(0.06 * Math.max(1, this.worldScale * 0.4), radius * 2);
+      spokeGeo.rotateX(-Math.PI * 0.5);
+      spokeGeo.rotateY((i * Math.PI) / 8);
+      webGroup.add(new THREE.Mesh(spokeGeo, silkMat));
+    }
+
+    this.scene.add(webGroup);
+    this.webTraps.push({
+      mesh: webGroup,
+      position: webGroup.position.clone(),
+      radius,
+      remainingTime: duration
+    });
+  }
+
+  isFlying() {
+    return this.speciesId === 'dragonfly' && this.abilityActiveTimer > 0;
+  }
+
+  isCharging() {
+    return this.speciesId === 'beetle' && this.abilityActiveTimer > 0;
+  }
+
+  /**
+   * 毎フレーム更新
+   */
+  update(dt, inputState, cameraYaw, worldManager) {
+    if (this.invincibleTimer > 0) {
+      this.invincibleTimer = Math.max(0, this.invincibleTimer - dt);
+    }
+    if (this.abilityActiveTimer > 0) {
+      this.abilityActiveTimer = Math.max(0, this.abilityActiveTimer - dt);
+    }
+    if (this.abilityCooldownTimer > 0) {
+      this.abilityCooldownTimer = Math.max(0, this.abilityCooldownTimer - dt);
+    }
+
+    // クモの巣トラップ寿命更新
+    for (let i = this.webTraps.length - 1; i >= 0; i--) {
+      const trap = this.webTraps[i];
+      trap.remainingTime -= dt;
+      if (trap.remainingTime <= 0) {
+        this.scene.remove(trap.mesh);
+        this.webTraps.splice(i, 1);
+      }
+    }
+
+    // スケールに応じた移動速度係数（大きくなっても鈍重にならず快適に探索できるよう調整）
+    const scaleSpeedFactor = Math.pow(this.worldScale / 0.46, 0.58);
+    let maxSpeed = this.spec.moveSpeed * scaleSpeedFactor;
+
+    if (this.speciesId === 'ant' && this.abilityActiveTimer > 0) {
+      maxSpeed *= this.spec.ability.speedMultiplier;
+    } else if (this.speciesId === 'beetle' && this.abilityActiveTimer > 0) {
+      maxSpeed *= this.spec.ability.chargeSpeedMultiplier;
+    } else if (this.speciesId === 'dragonfly' && this.abilityActiveTimer > 0) {
+      maxSpeed *= this.spec.ability.flightSpeedMultiplier;
+    }
+
+    // カメラの向きを基準にした移動ベクトル計算
+    let moveForward = 0;
+    let moveRight = 0;
+    if (inputState.forward) moveForward += 1;
+    if (inputState.backward) moveForward -= 1;
+    if (inputState.right) moveRight += 1;
+    if (inputState.left) moveRight -= 1;
+
+    const hasInput = moveForward !== 0 || moveRight !== 0;
+
+    if (this.isCharging()) {
+      // カブトムシの突進中は向いている方向へ猛進しつつ少しだけ舵が効く
+      if (moveRight !== 0) {
+        this.yaw -= moveRight * this.spec.turnSpeed * 0.45 * dt;
+      }
+      const targetVx = Math.sin(this.yaw) * maxSpeed;
+      const targetVz = Math.cos(this.yaw) * maxSpeed;
+      this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, targetVx, 8 * dt);
+      this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, targetVz, 8 * dt);
+    } else if (hasInput) {
+      const inputAngle = Math.atan2(moveRight, moveForward);
+      // カメラはプレイヤーの後方から見ているため、カメラの前方向は cameraYaw + PI
+      const targetYaw = cameraYaw + Math.PI - inputAngle;
+
+      // 昆虫ごとの旋回性能（turnSpeed）で滑らかに回転
+      let angleDiff = targetYaw - this.yaw;
+      while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+      while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+
+      const maxTurn = this.spec.turnSpeed * dt;
+      if (Math.abs(angleDiff) <= maxTurn) {
+        this.yaw = targetYaw;
+      } else {
+        this.yaw += Math.sign(angleDiff) * maxTurn;
+      }
+
+      // 昆虫ごとの加速度（脚の本数・羽の有無による慣性差）
+      const targetVx = Math.sin(this.yaw) * maxSpeed;
+      const targetVz = Math.cos(this.yaw) * maxSpeed;
+      const accelLerp = Math.min(1, this.spec.acceleration * dt);
+      this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, targetVx, accelLerp);
+      this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, targetVz, accelLerp);
+    } else {
+      // 入力なし時は昆虫ごとの摩擦（慣性）で減速
+      const frictionLerp = Math.min(1, this.spec.friction * dt);
+      this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, 0, frictionLerp);
+      this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, 0, frictionLerp);
+    }
+
+    // 位置更新と東京ワールド境界・地形高さ追従
+    const nextX = THREE.MathUtils.clamp(this.position.x + this.velocity.x * dt, -178, 178);
+    const nextZ = THREE.MathUtils.clamp(this.position.z + this.velocity.z * dt, -155, 170);
+
+    this.position.x = nextX;
+    this.position.z = nextZ;
+
+    // 地形の高さ取得（地中トンネルや車の中のスロープ、排水溝なども考慮）
+    const groundY = worldManager
+      ? worldManager.getGroundHeightAt(this.position.x, this.position.z, this.position.y, this.worldScale)
+      : 0;
+
+    // トンボ飛行高度の補間
+    const targetFlight = this.isFlying()
+      ? Math.max(3.8, this.worldScale * this.spec.ability.flightAltitudeFactor)
+      : 0;
+    this.flightOffset = THREE.MathUtils.lerp(this.flightOffset, targetFlight, 5.5 * dt);
+
+    const targetY = groundY + this.flightOffset;
+    this.position.y = THREE.MathUtils.lerp(this.position.y, targetY, 12 * dt);
+
+    // 脚と羽・武器のアニメーション
+    this._animateParts(dt);
+    this.syncTransform();
+  }
+
+  _animateParts(dt) {
+    const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+    const normSpeed = horizSpeed / Math.max(0.5, this.worldScale);
+    this.walkCycle += (normSpeed * 3.2 + 1.2) * dt;
+
+    // 6本脚（トライポッド歩容）または8本脚（クモのオルタネイト歩容）の関節スイング
+    for (let i = 0; i < this.legs.length; i++) {
+      const leg = this.legs[i];
+      const phaseOffset = (i % 2 === 0 ? 0 : Math.PI) + i * 0.65;
+      const swing = Math.sin(this.walkCycle * 3.5 + phaseOffset) * Math.min(0.38, normSpeed * 0.08);
+      const lift = Math.max(0, Math.cos(this.walkCycle * 3.5 + phaseOffset)) * Math.min(0.25, normSpeed * 0.06);
+      leg.pivot.rotation.y = leg.baseYaw + swing * leg.side;
+      leg.pivot.rotation.z = lift * leg.side;
+    }
+
+    // 羽ばたきアニメーション
+    const isUsingWings =
+      this.speciesId === 'dragonfly' ||
+      this.isFlying() ||
+      this.isCharging() ||
+      normSpeed > 4.0;
+    for (let i = 0; i < this.wings.length; i++) {
+      const w = this.wings[i];
+      if (isUsingWings) {
+        const freq = this.isFlying() ? 48 : 26;
+        const amp = this.isFlying() ? 0.55 : 0.28;
+        w.pivot.rotation.z = Math.sin(performance.now() * 0.001 * freq + i) * amp * w.side;
+      } else {
+        w.pivot.rotation.z = THREE.MathUtils.lerp(w.pivot.rotation.z, 0, 10 * dt);
+      }
+    }
+
+    // カマキリ鎌スラッシュモーション
+    if (this.speciesId === 'mantis') {
+      const slashRatio = this.abilityActiveTimer > 0
+        ? this.abilityActiveTimer / this.spec.ability.duration
+        : 0;
+      for (let i = 0; i < this.weapons.length; i++) {
+        const w = this.weapons[i];
+        w.rotation.x = slashRatio > 0 ? Math.sin(slashRatio * Math.PI * 2) * 0.95 : 0;
+      }
+    }
+
+    // 能力エフェクトの表示切替
+    this.chargeEffectMesh.visible = this.speciesId === 'beetle' && this.abilityActiveTimer > 0;
+    this.slashEffectMesh.visible = this.speciesId === 'mantis' && this.abilityActiveTimer > 0;
+    this.dashEffectMesh.visible = this.speciesId === 'ant' && this.abilityActiveTimer > 0;
+
+    // 被ダメージ時の点滅
+    if (this.invincibleTimer > 0) {
+      this.mesh.visible = Math.floor(this.invincibleTimer * 16) % 2 === 0;
+    } else {
+      this.mesh.visible = true;
+    }
+  }
+
+  syncTransform() {
+    this.mesh.position.copy(this.position);
+    this.mesh.rotation.y = this.yaw;
+    this.mesh.scale.setScalar(this.worldScale);
+  }
+}
