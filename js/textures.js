@@ -490,6 +490,90 @@ export class TextureLibrary {
         interiorCool: '#cbd5e1',
         cols: 4,
         rows: 6
+      },
+      akihabara_neon: {
+        wallBase: '#18181b',
+        wallAccent: '#f59e0b',
+        mullionDark: '#09090b',
+        mullionLight: '#ec4899',
+        glassTop: '#0284c7',
+        glassBot: '#06b6d4',
+        interiorWarm: '#facc15',
+        interiorCool: '#f43f5e',
+        cols: 6,
+        rows: 8
+      },
+      marunouchi_brick: {
+        wallBase: '#881337',
+        wallAccent: '#f1f5f9',
+        mullionDark: '#4c0519',
+        mullionLight: '#ffffff',
+        glassTop: '#0f172a',
+        glassBot: '#334155',
+        interiorWarm: '#fef08a',
+        interiorCool: '#cbd5e1',
+        cols: 6,
+        rows: 8
+      },
+      marunouchi_glass: {
+        wallBase: '#0f172a',
+        wallAccent: '#1e293b',
+        mullionDark: '#020617',
+        mullionLight: '#475569',
+        glassTop: '#172554',
+        glassBot: '#3b82f6',
+        interiorWarm: '#fef9c3',
+        interiorCool: '#93c5fd',
+        cols: 8,
+        rows: 14
+      },
+      asakusa_wood: {
+        wallBase: '#451a03',
+        wallAccent: '#78350f',
+        mullionDark: '#292524',
+        mullionLight: '#d97706',
+        glassTop: '#451a03',
+        glassBot: '#b45309',
+        interiorWarm: '#fef3c7',
+        interiorCool: '#fde68a',
+        cols: 4,
+        rows: 4
+      },
+      roppongi_curved: {
+        wallBase: '#334155',
+        wallAccent: '#94a3b8',
+        mullionDark: '#1e293b',
+        mullionLight: '#cbd5e1',
+        glassTop: '#020617',
+        glassBot: '#1d4ed8',
+        interiorWarm: '#fde047',
+        interiorCool: '#67e8f9',
+        cols: 8,
+        rows: 12
+      },
+      toyosu_market: {
+        wallBase: '#cbd5e1',
+        wallAccent: '#0284c7',
+        mullionDark: '#64748b',
+        mullionLight: '#f8fafc',
+        glassTop: '#075985',
+        glassBot: '#38bdf8',
+        interiorWarm: '#ffffff',
+        interiorCool: '#bae6fd',
+        cols: 6,
+        rows: 6
+      },
+      shinagawa_rail: {
+        wallBase: '#475569',
+        wallAccent: '#334155',
+        mullionDark: '#1e293b',
+        mullionLight: '#94a3b8',
+        glassTop: '#0f172a',
+        glassBot: '#475569',
+        interiorWarm: '#fef08a',
+        interiorCool: '#94a3b8',
+        cols: 5,
+        rows: 5
       }
     };
     const p = palettes[style] || palettes.shinjuku_glass;

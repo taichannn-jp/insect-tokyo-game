@@ -1,0 +1,54 @@
+{
+  "timestamp": "2026-11-19T17:00:30.966Z",
+  "allPassed": true,
+  "errors": [],
+  "testResults": {
+    "test1_intro_and_evolution": {
+      "success": true,
+      "startStage": 1,
+      "finalStage": 2,
+      "initialGp": 0,
+      "finalGp": 123,
+      "comboHistory": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "evoModalVisible": true,
+      "evoTitle": "Stage 2: 大型昆虫級 に進化！",
+      "hasUnlockedAreas": true,
+      "hasUnlockedMoves": true
+    },
+    "test2_predation_rating": {
+      "success": true,
+      "r1Rank": "B",
+      "rAmbushRank": "S",
+      "rAmbushBonuses": [
+        "💤 AMBUSH"
+      ],
+      "rSpeedRank": "A",
+      "rSpeedBonuses": [
+        "⚡ SPEED"
+      ],
+      "rGiantRank": "S",
+      "rGiantBonuses": [
+        "🎯 TACTIC",
+        "👑 GIANT"
+      ],
+      "comboVisible": true,
+      "comboNumberText": "x4"
+    },
+    "test3_agency_actions": {
+      "success": true,
+      "stage2Vacuum": 1.45,
+      "canPounceBefore": true,
+      "pounceSuccess": true,
+      "isPouncingActive": true,
+      "pounceSpeed": "42.5",
+      "groundYAfterRun": 4.1,
+      "hasMovementsInHud": true
+    }
+  },
+  "videoPath": "/home/hatch/workspace/insect-game/recordings/reward_growth_r2_1795107619992.mp4"
+}

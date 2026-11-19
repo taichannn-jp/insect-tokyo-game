@@ -1,0 +1,47 @@
+{
+  "timestamp": 1795107144086,
+  "allPassed": true,
+  "errorsCount": 0,
+  "testResults": {
+    "fix3_ui_overlap_and_debug_toggle": {
+      "success": true,
+      "initiallyHidden": true,
+      "visibleAfterF3": true,
+      "hiddenAfterSecondF3": true
+    },
+    "fix2_minimap_smart_labels": {
+      "success": true,
+      "canvasWidth": 210,
+      "canvasHeight": 165,
+      "minimapActive": true
+    },
+    "fix1_instant_death_elimination": {
+      "success": true,
+      "initialHp": 110,
+      "hpAfterHit": 66,
+      "actualDmg": 44,
+      "maxAllowedDamage": 44,
+      "damageCapped": true,
+      "isAlive": true,
+      "knockbackApplied": true,
+      "invincibleActive": true,
+      "invincibleTimer": 1.8,
+      "secondHitBlocked": true,
+      "vignetteActiveBeforeHit": true
+    },
+    "fix1_hp_natural_recovery": {
+      "success": true,
+      "hpBeforeHeal": 66,
+      "hpAfterHeal": 74,
+      "recoveredAmount": 8
+    }
+  },
+  "videoFile": "/home/hatch/workspace/insect-game/recordings/weakness_fixes_r3_1795107144086.mp4",
+  "capturedFrames": [
+    "/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0000_01_clean_hud_and_minimap.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0001_02_after_fix3_debug_toggle.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0002_03_minimap_smart_pins_and_labels.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0003_04_threat_knockback_and_iframe.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0004_05_hp_recovered_and_active_play.png"
+  ]
+}

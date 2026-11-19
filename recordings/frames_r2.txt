@@ -1,0 +1,11 @@
+file '/home/hatch/workspace/insect-game/recordings/screenshots/r2_frame_0000_01_spawn_stage1_start.png'
+duration 1.4
+file '/home/hatch/workspace/insect-game/recordings/screenshots/r2_frame_0001_02_evolution_modal_unlocked_expansion.png'
+duration 1.4
+file '/home/hatch/workspace/insect-game/recordings/screenshots/r2_frame_0002_03_predation_rating_and_combo_hud.png'
+duration 1.4
+file '/home/hatch/workspace/insect-game/recordings/screenshots/r2_frame_0003_04_pounce_leap_and_water_run.png'
+duration 1.4
+file '/home/hatch/workspace/insect-game/recordings/screenshots/r2_frame_0004_05_final_overview.png'
+duration 1.4
+file '/home/hatch/workspace/insect-game/recordings/screenshots/r2_frame_0004_05_final_overview.png'

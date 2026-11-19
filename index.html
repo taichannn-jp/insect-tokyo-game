@@ -18,6 +18,9 @@
   <!-- メイン3Dキャンバスコンテナ -->
   <div id="game-canvas-container"></div>
 
+  <!-- 天敵接近デンジャーヴィネット警告オーバーレイ -->
+  <div id="danger-vignette" class="danger-vignette-overlay"></div>
+
   <!-- 1. 昆虫選択画面 -->
   <div id="selection-screen" class="screen-overlay">
     <div class="selection-panel">
@@ -116,8 +119,11 @@
     <!-- 中央上：現在ゾーン表示＆進化バナー -->
     <section class="hud-top-center">
       <div class="zone-indicator-box">
-        <span class="zone-prefix">現在ゾーン:</span>
-        <strong id="hud-zone-name">公園の草むら</strong>
+        <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 3px;">
+          <span class="zone-prefix">現在ゾーン:</span>
+          <strong id="hud-zone-name">公園の草むら</strong>
+          <span id="hud-time-badge" class="hud-time-badge">🕒 12:00 (昼)</span>
+        </div>
         <div id="hud-zone-desc" class="zone-subdesc">背の高い草の葉、クローバー、水滴、食べかすが点在する自然公園。</div>
       </div>
       <div id="zone-toast" class="zone-toast hidden">📍 エリア進入：公園の草むら</div>
@@ -133,7 +139,7 @@
         <div class="minimap-header">東京ワールドレーダー（全8ゾーン＆ランドマーク）</div>
         <canvas id="minimap-canvas" width="210" height="165"></canvas>
         <div class="zone-mini-guide">
-          北:上野公園・地中トンネル(x:-18,z:-48) / 東:隅田川・スカイツリー・コンビニ / 西:新宿都庁・渋谷交差点 / 南:東京タワー・車の中(x:-27,z:24)・お台場
+          北: 上野・秋葉原 / 東: スカイツリー・隅田川 / 西: 新宿・渋谷 / 南: タワー・豊洲・品川
         </div>
       </div>
     </section>
@@ -146,21 +152,75 @@
       <div class="bottom-controls-hint">
         <span>[WASD/矢印] 移動</span>
         <span>[Space] 固有能力</span>
-        <span>[Q/E・ドラッグ] カメラ</span>
+        <span>[Shift] パウンス跳躍</span>
+        <span>[Q/E] カメラ</span>
+        <span>[F3] デバッグ</span>
       </div>
     </section>
+
+    <!-- 画面右側：コンボ＆段階評価ライブ表示 -->
+    <div id="hud-combo-container" class="hud-combo-panel hidden">
+      <div class="combo-label">COMBO STREAK</div>
+      <div id="hud-combo-number" class="combo-number">x3</div>
+      <div class="combo-timer-track">
+        <div id="hud-combo-timer-bar" class="combo-timer-fill" style="width: 100%"></div>
+      </div>
+      <div id="hud-combo-rating" class="combo-rating-tag">GREAT FRENZY!</div>
+    </div>
   </div>
 
   <!-- 画面左下隅：v3 GTA方式チャンクストリーミング計測デバッグ表示（常時またはF3で切替可） -->
   <div id="streaming-debug-box" class="streaming-debug-box">
-    <div class="debug-title">⚡ GTA Streamer v3 (8×8=64 Chunks)</div>
+    <div class="debug-title">⚡ GTA Streamer (16×16=256 Chunks)</div>
     <div id="debug-line-fps">FPS: 60 | DrawCalls: -- | Tris: --</div>
     <div id="debug-line-chunks">Chunks: Near(LOD0) -- / Mid(LOD1) -- / Far(Culled) --</div>
     <div id="debug-line-objects">Meshes: -- / 1890 | Prey: -- / -- | Queue: 0</div>
     <div id="debug-line-radii">Radii: Near 1.6-2.4 / Mid 2.6-3.4 | Lookahead: (3,2)</div>
   </div>
 
-  <!-- 3. ゲームオーバー／リスポーンモーダル -->
+  <!-- 3. 成長の証明・進化モーダル（できることの拡大） -->
+  <div id="evolution-modal" class="screen-overlay hidden">
+    <div class="evolution-panel">
+      <div class="evolution-sparkle">✨ 成長の証明 ✨</div>
+      <h2 id="evo-stage-title" class="evo-title">Stage 2: 大型昆虫級 に進化！</h2>
+      <div id="evo-stage-sub" class="evo-subtitle">体長 8.0 mm → 2.4 cm に巨大化！</div>
+
+      <div class="evo-cards-grid">
+        <!-- 1. 新しく行ける場所 -->
+        <div class="evo-column-card">
+          <div class="evo-col-header">
+            <span class="evo-icon">🌍</span>
+            <span>新しく行ける場所</span>
+          </div>
+          <div id="evo-unlocked-areas" class="evo-col-content"></div>
+        </div>
+
+        <!-- 2. 新しく食べられる獲物 -->
+        <div class="evo-column-card">
+          <div class="evo-col-header">
+            <span class="evo-icon">🍖</span>
+            <span>新しく食べられる獲物</span>
+          </div>
+          <div id="evo-unlocked-prey" class="evo-col-content"></div>
+        </div>
+
+        <!-- 3. 新しく使える動き -->
+        <div class="evo-column-card highlight">
+          <div class="evo-col-header">
+            <span class="evo-icon">⚡</span>
+            <span>新しく使える動き</span>
+          </div>
+          <div id="evo-unlocked-moves" class="evo-col-content"></div>
+        </div>
+      </div>
+
+      <div class="evo-footer">
+        <button id="evo-continue-btn" class="primary-start-btn">拡大した世界を探検する ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. ゲームオーバー／リスポーンモーダル -->
   <div id="gameover-modal" class="screen-overlay hidden">
     <div class="gameover-box">
       <h2>💀 捕食されてしまった！</h2>

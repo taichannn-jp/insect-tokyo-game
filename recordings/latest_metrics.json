@@ -1,0 +1,110 @@
+{
+  "timestamp": "2026-11-19T16:56:58.268Z",
+  "errors": [],
+  "predationTestResult": {
+    "success": true,
+    "eatenPrey": "小型のアリ",
+    "hitStopRemaining": 0.04751375629742909,
+    "shakeRemaining": 0.1975137562974291,
+    "activeParticles": 20,
+    "gp": 25
+  },
+  "metricsList": [
+    {
+      "fps": 60,
+      "drawCalls": 1188,
+      "triangles": 93058,
+      "nearChunks": 7,
+      "midChunks": 14,
+      "farChunks": 235,
+      "totalChunks": 256,
+      "visibleMeshes": 411,
+      "pos": {
+        "x": 10,
+        "y": 0,
+        "z": -96
+      },
+      "zone": "park_grass",
+      "preyCount": 224,
+      "gameHour": "12.0",
+      "cameraFov": "60.0"
+    },
+    {
+      "fps": 60,
+      "drawCalls": 1165,
+      "triangles": 91716,
+      "nearChunks": 7,
+      "midChunks": 14,
+      "farChunks": 235,
+      "totalChunks": 256,
+      "visibleMeshes": 411,
+      "pos": {
+        "x": 10,
+        "y": 0,
+        "z": -96
+      },
+      "zone": "park_grass",
+      "preyCount": 224,
+      "gameHour": "12.1",
+      "cameraFov": "60.0"
+    },
+    {
+      "fps": 60,
+      "drawCalls": 2133,
+      "triangles": 155120,
+      "nearChunks": 8,
+      "midChunks": 16,
+      "farChunks": 232,
+      "totalChunks": 256,
+      "visibleMeshes": 406,
+      "pos": {
+        "x": -17.5,
+        "y": 0,
+        "z": -43.4
+      },
+      "zone": "park_grass",
+      "preyCount": 224,
+      "gameHour": "12.1",
+      "cameraFov": "60.0"
+    },
+    {
+      "fps": 60,
+      "drawCalls": 2111,
+      "triangles": 153944,
+      "nearChunks": 8,
+      "midChunks": 13,
+      "farChunks": 235,
+      "totalChunks": 256,
+      "visibleMeshes": 406,
+      "pos": {
+        "x": -17.5,
+        "y": 0,
+        "z": -43.4
+      },
+      "zone": "park_grass",
+      "preyCount": 224,
+      "gameHour": "17.5",
+      "cameraFov": "60.0"
+    },
+    {
+      "fps": 60,
+      "drawCalls": 1965,
+      "triangles": 143644,
+      "nearChunks": 8,
+      "midChunks": 13,
+      "farChunks": 235,
+      "totalChunks": 256,
+      "visibleMeshes": 406,
+      "pos": {
+        "x": -17.5,
+        "y": 0,
+        "z": -43.4
+      },
+      "zone": "park_grass",
+      "preyCount": 224,
+      "gameHour": "22.0",
+      "cameraFov": "60.0"
+    }
+  ],
+  "videoPath": "/home/hatch/workspace/insect-game/recordings/density_comfort_quick_1795107406995.mp4"
+}

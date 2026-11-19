@@ -1,0 +1,10 @@
+file '/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0000_01_clean_hud_and_minimap.png'
+duration 1.8
+file '/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0001_02_after_fix3_debug_toggle.png'
+duration 1.8
+file '/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0002_03_minimap_smart_pins_and_labels.png'
+duration 1.8
+file '/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0003_04_threat_knockback_and_iframe.png'
+duration 1.8
+file '/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0004_05_hp_recovered_and_active_play.png'
+duration 1.8

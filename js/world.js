@@ -4,25 +4,26 @@
 // 隅田川、新宿高層ビル街、渋谷スクランブル交差点、東京タワー、レインボーブリッジ、お台場＆東京湾）を構築。
 
 import * as THREE from 'three';
-import { ZONES } from './constants.js';
+import { ZONES, TIME_OF_DAY_PHASES } from './constants.js';
 import { TextureLibrary } from './textures.js';
 
-// ワールド座標範囲（370 × 345 ワールド単位）と 8×8 = 64 チャンク定義
+// ワールド座標範囲（740 × 690 ワールド単位、旧370×345の4倍拡張）と 16×16 = 256 チャンク定義
+// 既存の8×8チャンクは新グリッドの中央 [4..11, 4..11] に完全一致し、既存の相対位置・座標を100%維持する
 export const WORLD_BOUNDS = {
-  minX: -185,
-  maxX: 185,
-  minZ: -165,
-  maxZ: 180,
-  width: 370,
-  depth: 345
+  minX: -370,
+  maxX: 370,
+  minZ: -337.5,
+  maxZ: 352.5,
+  width: 740,
+  depth: 690
 };
 
 export const CHUNK_GRID = {
-  cols: 8,
-  rows: 8,
-  total: 64,
-  chunkWidth: WORLD_BOUNDS.width / 8, // 46.25 ワールド単位
-  chunkDepth: WORLD_BOUNDS.depth / 8  // 43.125 ワールド単位
+  cols: 16,
+  rows: 16,
+  total: 256,
+  chunkWidth: WORLD_BOUNDS.width / 16, // 46.25 ワールド単位（旧グリッドと完全に同一）
+  chunkDepth: WORLD_BOUNDS.depth / 16  // 43.125 ワールド単位（旧グリッドと完全に同一）
 };
 
 export class WorldManager {
@@ -91,7 +92,7 @@ export class WorldManager {
     this._buildTokyoBaseTerrainWatersAndRoads();
     this._buildPermanentSkylineAndLandmarkLowLOD();
 
-    // 2. 全8ゾーンのオブジェクト・小物・ミクロディテールを64チャンクへ遅延レシピ登録
+    // 2. 全8ゾーンのオブジェクト・小物・ミクロディテールをチャンクへ遅延レシピ登録
     this._registerZone1_UenoParkGrass();
     this._registerZone2_DrainagePipe();
     this._registerZone3_UndergroundTunnel();
@@ -100,6 +101,20 @@ export class WorldManager {
     this._registerZone6_InsideCar();
     this._registerZone7_SumidaSkytreeAndResidential();
     this._registerZone8_ShinjukuAndShibuyaStation();
+
+    // 3. 拡張地区（都心・東部エリア）のレシピ登録
+    this._registerZone_Akihabara();
+    this._registerZone_Marunouchi();
+    this._registerZone_Asakusa();
+    this._registerZone_Roppongi();
+
+    // 4. 拡張地区（湾岸・南部・西部・北部エリア）のレシピ登録
+    this._registerZone_Toyosu();
+    this._registerZone_Shinagawa();
+    this._registerZone_Ikebukuro();
+    this._registerZone_Inokashira();
+    this._registerZone_Tamagawa();
+
     this._registerTokyoStreetDetailsPerChunk();
     this._registerDenseMicroDetailsForAllChunks();
     this._loadPlateauAndOsmOpenData();
@@ -686,9 +701,9 @@ export class WorldManager {
     this.skyDome.renderOrder = -10;
     this.rootGroup.add(this.skyDome);
 
-    const hemiLight = new THREE.HemisphereLight(0xeef7ff, 0x4b5842, 0.95);
-    hemiLight.position.set(0, 150, 0);
-    this.scene.add(hemiLight);
+    this.hemiLight = new THREE.HemisphereLight(0xeef7ff, 0x4b5842, 0.95);
+    this.hemiLight.position.set(0, 150, 0);
+    this.scene.add(this.hemiLight);
 
     this.dirLight = new THREE.DirectionalLight(0xfff5e4, 1.42);
     this.dirLight.position.set(-85, 135, -60);
@@ -706,11 +721,48 @@ export class WorldManager {
   }
 
   /**
-   * 1. 広域下地（地盤・隅田川・東京湾・幹線道路ベース）の構築（常時表示で地面抜けを防止）
+   * 時間帯（0.0〜24.0時）に応じたライティングと空の色の滑らかな補間更新
+   */
+  setTimeOfDay(hour) {
+    let phase = TIME_OF_DAY_PHASES.day;
+    if (hour >= 16.5 && hour < 19.5) {
+      phase = TIME_OF_DAY_PHASES.twilight;
+    } else if (hour >= 19.5 || hour < 6.0) {
+      phase = TIME_OF_DAY_PHASES.night;
+    }
+
+    // 太陽光・月光の向きと強さ
+    const rad = ((hour - 6.0) / 24.0) * Math.PI * 2;
+    const sunY = Math.sin(rad) * 150;
+    const sunX = -Math.cos(rad) * 160;
+    const sunZ = -60 + Math.sin(rad * 0.5) * 40;
+
+    if (this.dirLight) {
+      this.dirLight.position.set(sunX, Math.max(15, sunY), sunZ);
+      this.dirLight.color.setHex(phase.sunColor);
+      this.dirLight.intensity = phase.sunIntensity;
+    }
+
+    if (this.hemiLight) {
+      this.hemiLight.color.setHex(phase.skyHemiColor);
+      this.hemiLight.groundColor.setHex(phase.groundHemiColor);
+      this.hemiLight.intensity = phase.id === 'night' ? 0.45 : 0.95;
+    }
+
+    if (this.skyDome && this.skyDome.material) {
+      if (this.skyDome.material.color) {
+        this.skyDome.material.color.setHex(phase.skyColor);
+      }
+    }
+  }
+
+  /**
+   * 1. 広域下地（地盤・隅田川・多摩川・神田川・井の頭池・東京湾・幹線道路ベース）の構築（常時表示で地面抜けを防止）
+   * 740×690 の拡張ワールド全体をカバーする
    */
   _buildTokyoBaseTerrainWatersAndRoads() {
-    const pavementTex = this.textures.getCC0Texture('pavement', 36, 36);
-    const baseGeo = new THREE.PlaneGeometry(540, 540);
+    const pavementTex = this.textures.getCC0Texture('pavement', 64, 64);
+    const baseGeo = new THREE.PlaneGeometry(820, 780);
     baseGeo.rotateX(-Math.PI * 0.5);
     const baseMat = new THREE.MeshStandardMaterial({
       map: pavementTex,
@@ -729,6 +781,8 @@ export class WorldManager {
       color: 0x8ad472,
       roughness: 0.86
     });
+    this.shared.grassMat = grassMat;
+
     const uenoGround = new THREE.Mesh(new THREE.BoxGeometry(118, 0.18, 148), grassMat);
     uenoGround.position.set(5, -0.07, -85);
     uenoGround.receiveShadow = true;
@@ -741,6 +795,8 @@ export class WorldManager {
       color: 0xb89f7d,
       roughness: 0.92
     });
+    this.shared.forestFloorMat = forestFloorMat;
+
     const westWoodsFloor = new THREE.Mesh(new THREE.PlaneGeometry(46, 82), forestFloorMat);
     westWoodsFloor.rotation.x = -Math.PI * 0.5;
     westWoodsFloor.position.set(-28, 0.022, -84);
@@ -765,6 +821,8 @@ export class WorldManager {
       color: 0x9c7e60,
       roughness: 0.92
     });
+    this.shared.parkPathMat = parkPathMat;
+
     const uenoPromenade = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 126), parkPathMat);
     uenoPromenade.rotation.x = -Math.PI * 0.5;
     uenoPromenade.position.set(4, 0.026, -82);
@@ -779,6 +837,7 @@ export class WorldManager {
     });
     this.shared.asphaltMat = asphaltMat;
 
+    // 既存都市下地
     const westUrbanGround = new THREE.Mesh(new THREE.BoxGeometry(128, 0.14, 335), asphaltMat);
     westUrbanGround.position.set(-120, -0.06, 5);
     westUrbanGround.receiveShadow = true;
@@ -794,7 +853,65 @@ export class WorldManager {
     sumidaGround.receiveShadow = true;
     this.baseTerrainGroup.add(sumidaGround);
 
-    // 水域：隅田川＆東京湾
+    // --- 新規地区ベース地盤 ---
+    // 1. 池袋地区（北西：アスファルト＋歩道）
+    const ikebukuroGround = new THREE.Mesh(new THREE.BoxGeometry(130, 0.14, 140), asphaltMat);
+    ikebukuroGround.position.set(-125, -0.06, -210);
+    ikebukuroGround.receiveShadow = true;
+    this.baseTerrainGroup.add(ikebukuroGround);
+
+    // 2. 井の頭公園地区（西：広大な武蔵野の緑地＆腐葉土）
+    const inokashiraWoodsGround = new THREE.Mesh(new THREE.BoxGeometry(180, 0.16, 170), forestFloorMat);
+    inokashiraWoodsGround.position.set(-270, -0.06, 10);
+    inokashiraWoodsGround.receiveShadow = true;
+    this.baseTerrainGroup.add(inokashiraWoodsGround);
+
+    const inokashiraGrass = new THREE.Mesh(new THREE.PlaneGeometry(160, 150), grassMat);
+    inokashiraGrass.rotation.x = -Math.PI * 0.5;
+    inokashiraGrass.position.set(-270, 0.023, 10);
+    inokashiraGrass.receiveShadow = true;
+    this.baseTerrainGroup.add(inokashiraGrass);
+
+    // 3. 品川地区（南：アスファルト＋線路バラスト敷設地帯）
+    const shinagawaGround = new THREE.Mesh(new THREE.BoxGeometry(110, 0.14, 105), asphaltMat);
+    shinagawaGround.position.set(10, -0.06, 160);
+    shinagawaGround.receiveShadow = true;
+    this.baseTerrainGroup.add(shinagawaGround);
+
+    // 4. 豊洲市場・埠頭地区（南東：巨大埠頭コンクリート）
+    const concreteTex = this.textures.getCC0Texture('concrete', 12, 2);
+    const seawallMat = new THREE.MeshStandardMaterial({ map: concreteTex, color: 0xb0b7c0, roughness: 0.8 });
+    this.shared.seawallMat = seawallMat;
+
+    const toyosuWharf = new THREE.Mesh(new THREE.BoxGeometry(165, 0.45, 160), seawallMat);
+    toyosuWharf.position.set(260, 0.05, 165);
+    toyosuWharf.receiveShadow = true;
+    this.baseTerrainGroup.add(toyosuWharf);
+
+    const toyosuPavement = new THREE.Mesh(new THREE.PlaneGeometry(155, 150), asphaltMat);
+    toyosuPavement.rotation.x = -Math.PI * 0.5;
+    toyosuPavement.position.set(260, 0.28, 165);
+    toyosuPavement.receiveShadow = true;
+    this.baseTerrainGroup.add(toyosuPavement);
+
+    // 5. 多摩川河川敷地区（南西：広大な草地・砂利土手）
+    const tamagawaMeadow = new THREE.Mesh(new THREE.BoxGeometry(250, 0.15, 135), grassMat);
+    tamagawaMeadow.position.set(-95, -0.06, 285);
+    tamagawaMeadow.receiveShadow = true;
+    this.baseTerrainGroup.add(tamagawaMeadow);
+
+    const gravelMat = new THREE.MeshStandardMaterial({
+      map: parkSoilTex,
+      color: 0x8a847a,
+      roughness: 0.94
+    });
+    const tamagawaGravelBank = new THREE.Mesh(new THREE.PlaneGeometry(230, 48), gravelMat);
+    tamagawaGravelBank.rotation.x = -Math.PI * 0.5;
+    tamagawaGravelBank.position.set(-95, 0.024, 298);
+    tamagawaGravelBank.receiveShadow = true;
+    this.baseTerrainGroup.add(tamagawaGravelBank);
+
+    // --- 水域：隅田川・東京湾・多摩川・神田川・井の頭池 ---
     const riverWaterTex = this.textures.createWaterTexture(3, 18);
     const bayWaterTex = this.textures.createWaterTexture(14, 14);
     const riverMat = new THREE.MeshStandardMaterial({
@@ -810,27 +927,49 @@ export class WorldManager {
       metalness: 0.6
     });
 
-    const sumidaRiver = new THREE.Mesh(new THREE.PlaneGeometry(18, 228), riverMat);
+    // 隅田川（北東の浅草から東京湾へ延伸）
+    const sumidaRiver = new THREE.Mesh(new THREE.PlaneGeometry(18, 310), riverMat);
     sumidaRiver.rotation.x = -Math.PI * 0.5;
-    sumidaRiver.position.set(75, -0.01, -52);
+    sumidaRiver.position.set(75, -0.01, -40);
     this.baseTerrainGroup.add(sumidaRiver);
 
-    const concreteTex = this.textures.getCC0Texture('concrete', 12, 2);
-    const seawallMat = new THREE.MeshStandardMaterial({ map: concreteTex, color: 0xb0b7c0, roughness: 0.8 });
-    this.shared.seawallMat = seawallMat;
-
     for (const bankX of [65.2, 84.8]) {
-      const bank = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.85, 228), seawallMat);
-      bank.position.set(bankX, 0.25, -52);
+      const bank = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.85, 310), seawallMat);
+      bank.position.set(bankX, 0.25, -40);
       bank.receiveShadow = true;
       this.baseTerrainGroup.add(bank);
     }
 
-    const tokyoBay = new THREE.Mesh(new THREE.PlaneGeometry(150, 130), bayMat);
+    // 神田川（井の頭池から新宿・秋葉原を経て隅田川に合流）
+    const kandaRiver1 = new THREE.Mesh(new THREE.PlaneGeometry(190, 8), riverMat);
+    kandaRiver1.rotation.x = -Math.PI * 0.5;
+    kandaRiver1.position.set(-180, -0.012, 10);
+    this.baseTerrainGroup.add(kandaRiver1);
+
+    const kandaRiver2 = new THREE.Mesh(new THREE.PlaneGeometry(130, 8), riverMat);
+    kandaRiver2.rotation.x = -Math.PI * 0.5;
+    kandaRiver2.position.set(10, -0.012, -38);
+    this.baseTerrainGroup.add(kandaRiver2);
+
+    // 井の頭池（西の自然湧水池）
+    const inokashiraPond = new THREE.Mesh(new THREE.PlaneGeometry(75, 42), riverMat);
+    inokashiraPond.rotation.x = -Math.PI * 0.5;
+    inokashiraPond.position.set(-275, -0.01, 10);
+    this.baseTerrainGroup.add(inokashiraPond);
+
+    // 多摩川（南西の大河：幅広の本流）
+    const tamagawaRiver = new THREE.Mesh(new THREE.PlaneGeometry(260, 36), riverMat);
+    tamagawaRiver.rotation.x = -Math.PI * 0.5;
+    tamagawaRiver.position.set(-95, -0.01, 320);
+    this.baseTerrainGroup.add(tamagawaRiver);
+
+    // 東京湾（南〜南東：お台場・豊洲沖へ大きく拡張）
+    const tokyoBay = new THREE.Mesh(new THREE.PlaneGeometry(330, 260), bayMat);
     tokyoBay.rotation.x = -Math.PI * 0.5;
-    tokyoBay.position.set(121, -0.01, 120);
+    tokyoBay.position.set(200, -0.01, 190);
     this.baseTerrainGroup.add(tokyoBay);
 
+    // お台場島
     const odaibaIsland = new THREE.Mesh(new THREE.BoxGeometry(92, 0.65, 62), seawallMat);
     odaibaIsland.position.set(138, 0.02, 143);
     odaibaIsland.receiveShadow = true;
@@ -2517,6 +2656,1038 @@ export class WorldManager {
   }
 
   /**
+   * 新地区: 秋葉原（電気街・高架下・自販機裏ミクロ拠点 x=35, z=-42）
+   */
+  _registerZone_Akihabara() {
+    const neonTex = this.textures.getBuildingFacadeTexture('akihabara_neon', 2, 2);
+    const concreteTex = this.textures.getCC0Texture('concrete', 4, 2);
+    const girderMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.5, metalness: 0.6 });
+    const pierMat = new THREE.MeshStandardMaterial({ map: concreteTex, color: 0xa1a1aa, roughness: 0.85 });
+
+    // 1. ラジオ会館風電気街ビル (x=35, z=-36)
+    this._addChunkRecipeAt(35, -36, () => {
+      const chunk = this.getChunkAt(35, -36);
+      const bldgGroup = new THREE.Group();
+      bldgGroup.position.set(35, 0, -36);
+
+      const mainBldg = new THREE.Mesh(
+        new THREE.BoxGeometry(22, 44, 20),
+        new THREE.MeshStandardMaterial({ map: neonTex, color: 0xf8fafc, roughness: 0.4 })
+      );
+      mainBldg.position.y = 22;
+      mainBldg.castShadow = true;
+      bldgGroup.add(mainBldg);
+
+      // 屋上大型看板（黄色「AKIHABARA RADIO」風）
+      const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(18, 5.5, 1.2),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, emissive: 0x713f12 })
+      );
+      signBoard.position.set(0, 47, 0);
+      bldgGroup.add(signBoard);
+
+      chunk.nearGroup.add(bldgGroup);
+    });
+
+    // 2. 総武線高架橋＆アニメショップビル (x=24, z=-48)
+    this._addChunkRecipeAt(24, -48, () => {
+      const chunk = this.getChunkAt(24, -48);
+      const viaductGroup = new THREE.Group();
+      viaductGroup.position.set(24, 0, -48);
+
+      // 高架橋桁（東西に走る）
+      const girder = new THREE.Mesh(new THREE.BoxGeometry(44, 2.2, 7.5), girderMat);
+      girder.position.set(0, 6.8, 0);
+      girder.castShadow = true;
+      viaductGroup.add(girder);
+
+      // 橋脚2基
+      for (const px of [-14, 14]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(3.5, 6.8, 5.5), pierMat);
+        pier.position.set(px, 3.4, 0);
+        pier.castShadow = true;
+        viaductGroup.add(pier);
+      }
+
+      // 雑居ビル
+      const shopBldg = new THREE.Mesh(
+        new THREE.BoxGeometry(18, 32, 16),
+        new THREE.MeshStandardMaterial({ map: neonTex, color: 0xf43f5e, roughness: 0.5 })
+      );
+      shopBldg.position.set(-6, 16, 16);
+      shopBldg.castShadow = true;
+      viaductGroup.add(shopBldg);
+
+      chunk.nearGroup.add(viaductGroup);
+    });
+
+    // 3. ミクロ拠点: 自販機裏の配線溝＆小銭・基板くず (x=38, z=-40)
+    this._addChunkRecipeAt(38, -40, () => {
+      const chunk = this.getChunkAt(38, -40);
+      const microGroup = new THREE.Group();
+      microGroup.position.set(38, 0, -40);
+
+      // 自販機3台（並列配置）
+      const vmColors = [0xdc2626, 0x2563eb, 0x16a34a];
+      vmColors.forEach((col, idx) => {
+        const vm = this._buildVendingMachineMesh(idx * 2.6 - 2.6, 0, 0, `#${col.toString(16).padStart(6, '0')}`);
+        microGroup.add(vm);
+      });
+
+      // 自販機の裏壁（路地裏コンクリート壁）
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(10, 5, 0.4), pierMat);
+      backWall.position.set(0, 2.5, -1.3);
+      microGroup.add(backWall);
+
+      // 床の側溝コンクリート＆鉄格子グレーチング
+      const ditchMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.95 });
+      const ditch = new THREE.Mesh(new THREE.BoxGeometry(8, 0.35, 1.2), ditchMat);
+      ditch.position.set(0, -0.15, -0.6);
+      microGroup.add(ditch);
+
+      // ミクロディテール：電子基板くず（緑の小板）
+      const pcbMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.4, metalness: 0.5 });
+      const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.04, 0.25), pcbMat);
+      pcb.position.set(0.6, 0.05, -0.7);
+      pcb.rotation.y = 0.4;
+      microGroup.add(pcb);
+
+      // ミクロディテール：落ちた100円玉（銀貨）
+      const coinMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.9 });
+      const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.03, 16), coinMat);
+      coin.position.set(-0.8, 0.02, -0.6);
+      microGroup.add(coin);
+
+      chunk.nearGroup.add(microGroup);
+    });
+
+    // 常時遠景低LOD（秋葉原ラジオ会館＆高架プロキシ）
+    const akibaProxy = new THREE.Mesh(
+      new THREE.BoxGeometry(22, 44, 20),
+      this.shared.lowLodBldgMat
+    );
+    akibaProxy.position.set(35, 22, -36);
+    this.skylineGroup.add(akibaProxy);
+  }
+
+  /**
+   * 新地区: 東京駅・丸の内オフィス街（赤レンガ駅舎・ケヤキ並木・地下換気口ミクロ拠点 x=10, z=0）
+   */
+  _registerZone_Marunouchi() {
+    const brickTex = this.textures.getCC0Texture('brick', 6, 3);
+    const glassTex = this.textures.getBuildingFacadeTexture('marunouchi_glass', 2, 4);
+    const domeMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.7 });
+    const graniteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.7 });
+    const brickMat = new THREE.MeshStandardMaterial({ map: brickTex, color: 0x991b1b, roughness: 0.75 });
+
+    // 1. 東京駅赤レンガ駅舎 (x=10, z=-5)
+    this._addChunkRecipeAt(10, -5, () => {
+      const chunk = this.getChunkAt(10, -5);
+      const stationGroup = new THREE.Group();
+      stationGroup.position.set(10, 0, -5);
+
+      // 本館赤レンガボディ（3層構造）
+      const body = new THREE.Mesh(new THREE.BoxGeometry(46, 14, 12), brickMat);
+      body.position.y = 7;
+      body.castShadow = true;
+      stationGroup.add(body);
+
+      // 白帯花崗岩ライン（東京駅特有の白水平ライン2本）
+      for (const ly of [5, 10]) {
+        const line = new THREE.Mesh(new THREE.BoxGeometry(46.2, 0.6, 12.2), graniteMat);
+        line.position.y = ly;
+        stationGroup.add(line);
+      }
+
+      // 南北ドーム屋根（八角形ドーム）
+      for (const dx of [-20, 20]) {
+        const domeBase = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 6.2, 3.5, 8), brickMat);
+        domeBase.position.set(dx, 15.5, 0);
+        stationGroup.add(domeBase);
+
+        const domeRoof = new THREE.Mesh(new THREE.ConeGeometry(5.8, 5.2, 8), domeMat);
+        domeRoof.position.set(dx, 19.8, 0);
+        stationGroup.add(domeRoof);
+      }
+
+      // 中央塔尖塔
+      const centerRoof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 6.5, 4), domeMat);
+      centerRoof.position.set(0, 17.5, 0);
+      centerRoof.rotation.y = Math.PI * 0.25;
+      stationGroup.add(centerRoof);
+
+      chunk.nearGroup.add(stationGroup);
+    });
+
+    // 2. 丸の内超高層ツインタワー (x=-14, z=-10 & x=-14, z=12)
+    this._addChunkRecipeAt(-14, -10, () => {
+      const chunk = this.getChunkAt(-14, -10);
+      const tower1 = new THREE.Mesh(
+        new THREE.BoxGeometry(24, 68, 22),
+        new THREE.MeshStandardMaterial({ map: glassTex, color: 0x94a3b8, roughness: 0.3, metalness: 0.4 })
+      );
+      tower1.position.set(-14, 34, -10);
+      tower1.castShadow = true;
+      chunk.nearGroup.add(tower1);
+    });
+
+    this._addChunkRecipeAt(-14, 12, () => {
+      const chunk = this.getChunkAt(-14, 12);
+      const tower2 = new THREE.Mesh(
+        new THREE.BoxGeometry(24, 72, 22),
+        new THREE.MeshStandardMaterial({ map: glassTex, color: 0x64748b, roughness: 0.25, metalness: 0.5 })
+      );
+      tower2.position.set(-14, 36, 12);
+      tower2.castShadow = true;
+      chunk.nearGroup.add(tower2);
+    });
+
+    // 3. ミクロ拠点: 丸の内地下換気口グリル＆枯れ葉・パンくず (x=10, z=2)
+    this._addChunkRecipeAt(10, 2, () => {
+      const chunk = this.getChunkAt(10, 2);
+      const microGroup = new THREE.Group();
+      microGroup.position.set(10, 0, 2);
+
+      // 金属格子グリルフレーム
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6, metalness: 0.8 });
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.15, 3.8), frameMat);
+      frame.position.y = 0.08;
+      microGroup.add(frame);
+
+      // 格子メッシュ（中を覗き込める半透明暗色）
+      const grillMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        roughness: 0.9,
+        transparent: true,
+        opacity: 0.85
+      });
+      const grillHole = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.8, 3.2), grillMat);
+      grillHole.position.y = -1.35;
+      microGroup.add(grillHole);
+
+      // ミクロディテール：パンくず
+      for (let i = 0; i < 4; i++) {
+        const crumb = new THREE.Mesh(this.shared.crumbGeo, this.shared.crumbMatCookie);
+        crumb.scale.setScalar(0.45);
+        crumb.position.set((i - 1.5) * 0.8 + 0.2, 0.12, (i % 2) * 0.6 - 0.3);
+        microGroup.add(crumb);
+      }
+
+      chunk.nearGroup.add(microGroup);
+    });
+
+    // 行幸通りのケヤキ並木（実写樹木）
+    const marunouchiTrees = [
+      { x: -2, z: -16, s: 0.92, species: 'zelkova' },
+      { x: -2, z: 0, s: 0.95, species: 'zelkova' },
+      { x: -2, z: 16, s: 0.92, species: 'zelkova' },
+      { x: 22, z: -16, s: 0.92, species: 'zelkova' },
+      { x: 22, z: 16, s: 0.92, species: 'zelkova' }
+    ];
+    this._registerInstancedTreesByChunk(marunouchiTrees);
+
+    // 遠景スカイライン
+    const marunouchiProxy = new THREE.Mesh(
+      new THREE.BoxGeometry(24, 70, 22),
+      this.shared.lowLodBldgMat
+    );
+    marunouchiProxy.position.set(-14, 35, 0);
+    this.skylineGroup.add(marunouchiProxy);
+  }
+
+  /**
+   * 新地区: 浅草・両国（雷門・仲見世・五重塔・軒下瓦ミクロ拠点 x=82, z=-92）
+   */
+  _registerZone_Asakusa() {
+    const woodTex = this.textures.getBuildingFacadeTexture('asakusa_wood', 2, 2);
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+    const tileMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.85 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3, metalness: 0.8 });
+
+    // 1. 浅草寺雷門＆大提灯 (x=82, z=-92)
+    this._addChunkRecipeAt(82, -92, () => {
+      const chunk = this.getChunkAt(82, -92);
+      const gateGroup = new THREE.Group();
+      gateGroup.position.set(82, 0, -92);
+
+      // 朱色の主柱4本
+      for (const px of [-5.5, 5.5]) {
+        for (const pz of [-2.5, 2.5]) {
+          const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.8, 8.5, 12), redMat);
+          pillar.position.set(px, 4.25, pz);
+          pillar.castShadow = true;
+          gateGroup.add(pillar);
+        }
+      }
+
+      // 切妻大屋根
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(11, 4.2, 4), tileMat);
+      roof.rotation.y = Math.PI * 0.25;
+      roof.scale.set(1.4, 1.0, 1.1);
+      roof.position.y = 10.5;
+      roof.castShadow = true;
+      gateGroup.add(roof);
+
+      // 雷門大提灯（巨大赤提灯）
+      const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.3, 3.4, 16), redMat);
+      lantern.position.set(0, 5.5, 0);
+      gateGroup.add(lantern);
+
+      // 提灯下部の金輪金具
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 0.3, 16), goldMat);
+      ring.position.set(0, 3.7, 0);
+      gateGroup.add(ring);
+
+      chunk.nearGroup.add(gateGroup);
+    });
+
+    // 2. 仲見世木造店舗通り (x=82, z=-106)
+    this._addChunkRecipeAt(82, -106, () => {
+      const chunk = this.getChunkAt(82, -106);
+      const streetGroup = new THREE.Group();
+      streetGroup.position.set(82, 0, -106);
+
+      // 東側・西側の長屋店舗
+      for (const sideX of [-8, 8]) {
+        const nagaya = new THREE.Mesh(
+          new THREE.BoxGeometry(5.5, 5.8, 22),
+          new THREE.MeshStandardMaterial({ map: woodTex, color: 0x78350f, roughness: 0.75 })
+        );
+        nagaya.position.set(sideX, 2.9, 0);
+        nagaya.castShadow = true;
+        streetGroup.add(nagaya);
+
+        // 瓦屋根
+        const nRoof = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.8, 22.4), tileMat);
+        nRoof.position.set(sideX, 6.0, 0);
+        streetGroup.add(nRoof);
+      }
+
+      chunk.nearGroup.add(streetGroup);
+    });
+
+    // 3. 五重塔 (x=68, z=-108)
+    this._addChunkRecipeAt(68, -108, () => {
+      const chunk = this.getChunkAt(68, -108);
+      const pagodaGroup = new THREE.Group();
+      pagodaGroup.position.set(68, 0, -108);
+
+      const baseTier = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 10), redMat);
+      baseTier.position.y = 2;
+      pagodaGroup.add(baseTier);
+
+      // 5重の屋根
+      for (let t = 0; t < 5; t++) {
+        const y = 4 + t * 6.5;
+        const scale = 1.0 - t * 0.12;
+
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(8 * scale, 4.5, 8 * scale), redMat);
+        wall.position.y = y + 2.25;
+        wall.castShadow = true;
+        pagodaGroup.add(wall);
+
+        const pRoof = new THREE.Mesh(new THREE.ConeGeometry(7.5 * scale, 2.4, 4), tileMat);
+        pRoof.rotation.y = Math.PI * 0.25;
+        pRoof.position.y = y + 5.2;
+        pRoof.castShadow = true;
+        pagodaGroup.add(pRoof);
+      }
+
+      // 相輪（頂部の九輪＋水煙）
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.45, 9.5, 8), goldMat);
+      spire.position.y = 41;
+      pagodaGroup.add(spire);
+
+      chunk.nearGroup.add(pagodaGroup);
+    });
+
+    // 4. ミクロ拠点: 仲見世軒下の瓦隙間＆クモの巣 (x=82, z=-94)
+    this._addChunkRecipeAt(82, -94, () => {
+      const chunk = this.getChunkAt(82, -94);
+      const microGroup = new THREE.Group();
+      microGroup.position.set(82, 0, -94);
+
+      // 木製の梁（高さ3.2m）
+      const beamMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.8 });
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(6, 0.4, 0.4), beamMat);
+      beam.position.set(5.5, 3.2, 0);
+      microGroup.add(beam);
+
+      // 軒瓦の段差隙間
+      const eaveMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.9 });
+      const eave = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.25, 1.2), eaveMat);
+      eave.position.set(5.5, 3.5, 0.3);
+      microGroup.add(eave);
+
+      // クモの巣（半透明網）
+      const webMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide
+      });
+      const web = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.8), webMat);
+      web.position.set(6.2, 3.35, 0);
+      web.rotation.x = 0.3;
+      microGroup.add(web);
+
+      chunk.nearGroup.add(microGroup);
+    });
+
+    // 遠景スカイライン用（五重塔プロキシ）
+    const pagodaProxy = new THREE.Mesh(
+      new THREE.ConeGeometry(5.5, 38, 4),
+      new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.8 })
+    );
+    pagodaProxy.rotation.y = Math.PI * 0.25;
+    pagodaProxy.position.set(68, 19, -108);
+    this.skylineGroup.add(pagodaProxy);
+  }
+
+  /**
+   * 新地区: 六本木（六本木ヒルズ森タワー風・高級車ホイールハウスミクロ拠点 x=-42, z=62）
+   */
+  _registerZone_Roppongi() {
+    const curvedTex = this.textures.getBuildingFacadeTexture('roppongi_curved', 2, 4);
+
+    // 1. 六本木ヒルズ（森タワー風超高層）(x=-44, z=58)
+    this._addChunkRecipeAt(-44, 58, () => {
+      const chunk = this.getChunkAt(-44, 58);
+      const hillsGroup = new THREE.Group();
+      hillsGroup.position.set(-44, 0, 58);
+
+      // 円錐台形にそり上がる主棟（底面半径18m、頂部半径13m、高さ84m）
+      const towerGeo = new THREE.CylinderGeometry(13, 18, 84, 18);
+      towerGeo.scale(1.25, 1.0, 0.85); // 楕円断面
+      const towerMat = new THREE.MeshStandardMaterial({
+        map: curvedTex,
+        color: 0x94a3b8,
+        roughness: 0.28,
+        metalness: 0.45
+      });
+      const towerMesh = new THREE.Mesh(towerGeo, towerMat);
+      towerMesh.position.y = 42;
+      towerMesh.castShadow = true;
+      hillsGroup.add(towerMesh);
+
+      // 頂部傾斜スリットクラウン
+      const crownGeo = new THREE.CylinderGeometry(11.5, 12.8, 6.5, 18);
+      crownGeo.scale(1.25, 1.0, 0.85);
+      const crownMesh = new THREE.Mesh(
+        crownGeo,
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.7 })
+      );
+      crownMesh.position.y = 86;
+      hillsGroup.add(crownMesh);
+
+      // 低層エントランス・商業ポディウム
+      const podium = new THREE.Mesh(
+        new THREE.BoxGeometry(38, 8, 28),
+        new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 })
+      );
+      podium.position.y = 4;
+      podium.castShadow = true;
+      hillsGroup.add(podium);
+
+      chunk.nearGroup.add(hillsGroup);
+    });
+
+    // 2. 歓楽街・ブティックビル (x=-34, z=72)
+    this._addChunkRecipeAt(-34, 72, () => {
+      const chunk = this.getChunkAt(-34, 72);
+      const bldg = new THREE.Mesh(
+        new THREE.BoxGeometry(20, 38, 18),
+        new THREE.MeshStandardMaterial({ map: curvedTex, color: 0x334155, roughness: 0.35 })
+      );
+      bldg.position.set(-34, 19, 72);
+      bldg.castShadow = true;
+      chunk.nearGroup.add(bldg);
+    });
+
+    // 3. ミクロ拠点: 高級オープンカーのホイールハウス＆アンダーカバー (x=-42, z=62)
+    this._addChunkRecipeAt(-42, 62, () => {
+      const chunk = this.getChunkAt(-42, 62);
+      const carGroup = new THREE.Group();
+      carGroup.position.set(-42, 0, 62);
+
+      // ダークメタリックブルーのボディ
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: 0x1e3a8a,
+        roughness: 0.15,
+        metalness: 0.85
+      });
+      const carBody = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.9, 4.8), bodyMat);
+      carBody.position.y = 0.85;
+      carBody.castShadow = true;
+      carGroup.add(carBody);
+
+      // タイヤ4輪（ゴムマテリアル）
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 });
+      for (const wx of [-1.15, 1.15]) {
+        for (const wz of [-1.5, 1.5]) {
+          const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.32, 16), tireMat);
+          tire.rotation.z = Math.PI * 0.5;
+          tire.position.set(wx, 0.42, wz);
+          carGroup.add(tire);
+        }
+      }
+
+      // ホイールハウス内側のアーチ状アンダーカバー（昆虫が潜れる空洞）
+      const archMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.95 });
+      const arch = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.75, 1.1), archMat);
+      arch.position.set(1.05, 0.65, 1.5);
+      carGroup.add(arch);
+
+      // 昆虫用のスロープ（タイヤからホイールハウスへ登る小石）
+      const pebble = new THREE.Mesh(this.shared.crumbGeo, this.shared.pebbleMat);
+      pebble.scale.setScalar(0.7);
+      pebble.position.set(1.2, 0.1, 1.5);
+      carGroup.add(pebble);
+
+      chunk.nearGroup.add(carGroup);
+    });
+
+    // 遠景スカイライン用（森タワープロキシ）
+    const hillsProxy = new THREE.Mesh(
+      new THREE.CylinderGeometry(12, 17, 82, 12),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.3 })
+    );
+    hillsProxy.scale.set(1.25, 1.0, 0.85);
+    hillsProxy.position.set(-44, 41, 58);
+    this.skylineGroup.add(hillsProxy);
+  }
+
+  /**
+   * 新地区: 豊洲市場・湾岸埠頭（水産仲卸棟・埠頭クレーン・発泡スチロール山ミクロ拠点 x=255, z=160）
+   */
+  _registerZone_Toyosu() {
+    const marketTex = this.textures.getBuildingFacadeTexture('toyosu_market', 3, 2);
+    const craneMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4, metalness: 0.6 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+    const asphaltMat = this.shared.asphaltMat;
+
+    // 1. 豊洲水産仲卸売場棟 (x=245, z=155)
+    this._addChunkRecipeAt(245, 155, () => {
+      const chunk = this.getChunkAt(245, 155);
+      const marketGroup = new THREE.Group();
+      marketGroup.position.set(245, 0, 155);
+
+      // 主棟（巨大スレート屋根）
+      const mainBldg = new THREE.Mesh(
+        new THREE.BoxGeometry(56, 16, 42),
+        new THREE.MeshStandardMaterial({ map: marketTex, color: 0xf1f5f9, roughness: 0.55 })
+      );
+      mainBldg.position.y = 8;
+      mainBldg.castShadow = true;
+      marketGroup.add(mainBldg);
+
+      // 青色換気ルーバー帯（豊洲市場の特徴）
+      const louverMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3 });
+      const louver = new THREE.Mesh(new THREE.BoxGeometry(56.4, 2.2, 42.4), louverMat);
+      louver.position.y = 13.5;
+      marketGroup.add(louver);
+
+      // トラックヤード屋根
+      const canopy = new THREE.Mesh(
+        new THREE.BoxGeometry(48, 0.8, 14),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.6 })
+      );
+      canopy.position.set(0, 5.5, 26);
+      canopy.castShadow = true;
+      marketGroup.add(canopy);
+
+      chunk.nearGroup.add(marketGroup);
+    });
+
+    // 2. 埠頭ガントリークレーン (x=285, z=175)
+    this._addChunkRecipeAt(285, 175, () => {
+      const chunk = this.getChunkAt(285, 175);
+      const craneGroup = new THREE.Group();
+      craneGroup.position.set(285, 0, 175);
+
+      // 4脚鉄骨ベース
+      for (const lx of [-6, 6]) {
+        for (const lz of [-5, 5]) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 26, 6), craneMat);
+          leg.position.set(lx, 13, lz);
+          leg.castShadow = true;
+          craneGroup.add(leg);
+        }
+      }
+
+      // 上部機械室・運転台
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(14, 6.5, 12), whiteMat);
+      cab.position.y = 28;
+      cab.castShadow = true;
+      craneGroup.add(cab);
+
+      // 海へ突き出るブーム（水平鉄骨トラスアーム）
+      const boom = new THREE.Mesh(new THREE.BoxGeometry(42, 2.8, 3.5), craneMat);
+      boom.position.set(12, 33, 0);
+      boom.castShadow = true;
+      craneGroup.add(boom);
+
+      chunk.nearGroup.add(craneGroup);
+    });
+
+    // 3. ミクロ拠点: 発泡スチロール集積所＆排水溝・魚のアラ (x=255, z=160)
+    this._addChunkRecipeAt(255, 160, () => {
+      const chunk = this.getChunkAt(255, 160);
+      const microGroup = new THREE.Group();
+      microGroup.position.set(255, 0, 160);
+
+      // 発泡スチロール箱の山（白キューブ）
+      const boxMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+      const boxCoords = [
+        { x: -1.2, y: 0.35, z: -0.8, r: 0.1 },
+        { x: 0.2, y: 0.35, z: -0.6, r: -0.2 },
+        { x: 1.4, y: 0.35, z: -0.9, r: 0.3 },
+        { x: -0.6, y: 1.05, z: -0.7, r: -0.15 },
+        { x: 0.8, y: 1.05, z: -0.8, r: 0.2 },
+        { x: 0.1, y: 1.75, z: -0.75, r: 0.05 }
+      ];
+      boxCoords.forEach((bc) => {
+        const box = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 0.9), boxMat);
+        box.position.set(bc.x, bc.y, bc.z);
+        box.rotation.y = bc.r;
+        box.castShadow = true;
+        microGroup.add(box);
+      });
+
+      // 排水溝コンクリート＆鉄筋グレーチング
+      const ditchMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.9 });
+      const ditch = new THREE.Mesh(new THREE.BoxGeometry(6, 0.3, 1.2), ditchMat);
+      ditch.position.set(0, -0.12, 0.8);
+      microGroup.add(ditch);
+
+      // 魚のアラ・ウロコ（ミクロの餌）
+      const fishScrapMat = new THREE.MeshStandardMaterial({
+        color: 0xf43f5e,
+        roughness: 0.3,
+        metalness: 0.4
+      });
+      const scrap = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), fishScrapMat);
+      scrap.position.set(0.4, 0.06, 0.7);
+      microGroup.add(scrap);
+
+      chunk.nearGroup.add(microGroup);
+    });
+
+    // 遠景スカイライン用（豊洲市場プロキシ）
+    const toyosuProxy = new THREE.Mesh(
+      new THREE.BoxGeometry(56, 16, 42),
+      new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.7 })
+    );
+    toyosuProxy.position.set(245, 8, 155);
+    this.skylineGroup.add(toyosuProxy);
+  }
+
+  /**
+   * 新地区: 品川（新幹線車両基地・レールバラストミクロ拠点 x=8, z=155）
+   */
+  _registerZone_Shinagawa() {
+    const railTex = this.textures.getBuildingFacadeTexture('shinagawa_rail', 2, 2);
+    const railSteelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.85 });
+    const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.9 });
+    const ballastMat = new THREE.MeshStandardMaterial({ color: 0x52525b, roughness: 0.95 });
+
+    // 1. 品川駅港南口高層オフィス (x=-10, z=142)
+    this._addChunkRecipeAt(-10, 142, () => {
+      const chunk = this.getChunkAt(-10, 142);
+      const bldgGroup = new THREE.Group();
+      bldgGroup.position.set(-10, 0, 142);
+
+      const bldg1 = new THREE.Mesh(
+        new THREE.BoxGeometry(26, 58, 22),
+        new THREE.MeshStandardMaterial({ map: railTex, color: 0x64748b, roughness: 0.35, metalness: 0.4 })
+      );
+      bldg1.position.y = 29;
+      bldg1.castShadow = true;
+      bldgGroup.add(bldg1);
+
+      chunk.nearGroup.add(bldgGroup);
+    });
+
+    // 2. 新幹線車両基地・N700系風列車＆レール敷設 (x=8, z=165)
+    this._addChunkRecipeAt(8, 165, () => {
+      const chunk = this.getChunkAt(8, 165);
+      const railGroup = new THREE.Group();
+      railGroup.position.set(8, 0, 165);
+
+      // バラスト砕石地盤（幅48m、長さ56m）
+      const ballastBed = new THREE.Mesh(new THREE.PlaneGeometry(48, 56), ballastMat);
+      ballastBed.rotation.x = -Math.PI * 0.5;
+      ballastBed.position.y = 0.04;
+      ballastBed.receiveShadow = true;
+      railGroup.add(ballastBed);
+
+      // 並列レール4線（2本の鋼鉄レール×4組）
+      for (const trackX of [-15, -5, 5, 15]) {
+        for (const rx of [-0.65, 0.65]) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 54), railSteelMat);
+          rail.position.set(trackX + rx, 0.18, 0);
+          railGroup.add(rail);
+        }
+        // 枕木（スリーパー）
+        for (let sz = -24; sz <= 24; sz += 3.5) {
+          const sleeper = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.45), sleeperMat);
+          sleeper.position.set(trackX, 0.1, sz);
+          railGroup.add(sleeper);
+        }
+      }
+
+      // 新幹線N700系風列車（白＋青ライン、長さ36m、留置線に停車）
+      const shinkansenMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
+      const blueLineMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.4 });
+      const trainBody = new THREE.Mesh(new THREE.BoxGeometry(3.1, 3.4, 36), shinkansenMat);
+      trainBody.position.set(5, 1.9, 0);
+      trainBody.castShadow = true;
+      railGroup.add(trainBody);
+
+      // 青帯（側面の青ライン）
+      for (const sx of [-1.56, 1.56]) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.4, 35.8), blueLineMat);
+        stripe.position.set(5 + sx, 1.3, 0);
+        railGroup.add(stripe);
+      }
+
+      // 流線型ノーズ（先頭部）
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(1.6, 6.5, 12), shinkansenMat);
+      nose.rotation.x = Math.PI * 0.5;
+      nose.scale.set(0.95, 1.0, 0.65);
+      nose.position.set(5, 1.4, 20.5);
+      railGroup.add(nose);
+
+      chunk.nearGroup.add(railGroup);
+    });
+
+    // 3. ミクロ拠点: 新幹線バラスト砕石隙間 (x=8, z=155)
+    this._addChunkRecipeAt(8, 155, () => {
+      const chunk = this.getChunkAt(8, 155);
+      const microGroup = new THREE.Group();
+      microGroup.position.set(8, 0, 155);
+
+      // バラスト砕石の山（多数の小石メッシュ）
+      for (let i = 0; i < 12; i++) {
+        const stone = new THREE.Mesh(this.shared.crumbGeo, this.shared.pebbleMat);
+        stone.scale.setScalar(0.55 + (i % 4) * 0.15);
+        stone.position.set(
+          (i % 4) * 0.5 - 0.75,
+          0.12 + Math.floor(i / 4) * 0.2,
+          Math.floor(i / 4) * 0.4 - 0.4
+        );
+        microGroup.add(stone);
+      }
+
+      // レールの継ぎ目金具（魚尾板）
+      const fishplate = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.8), railSteelMat);
+      fishplate.position.set(0.65, 0.18, 0);
+      microGroup.add(fishplate);
+
+      chunk.nearGroup.add(microGroup);
+    });
+
+    // 遠景スカイライン用（品川ビルプロキシ）
+    const shinagawaProxy = new THREE.Mesh(
+      new THREE.BoxGeometry(26, 58, 22),
+      this.shared.lowLodBldgMat
+    );
+    shinagawaProxy.position.set(-10, 29, 142);
+    this.skylineGroup.add(shinagawaProxy);
+  }
+
+  /**
+   * 新地区: 池袋（サンシャイン60超高層・繁華街・路地裏ゴミ箱ミクロ拠点 x=-125, z=-205）
+   */
+  _registerZone_Ikebukuro() {
+    const glassTex = this.textures.getBuildingFacadeTexture('shinjuku_glass', 2, 4);
+    const neonTex = this.textures.getBuildingFacadeTexture('akihabara_neon', 2, 2);
+
+    // 1. サンシャイン60風超高層タワー (x=-130, z=-210)
+    this._addChunkRecipeAt(-130, -210, () => {
+      const chunk = this.getChunkAt(-130, -210);
+      const sunshineGroup = new THREE.Group();
+      sunshineGroup.position.set(-130, 0, -210);
+
+      // メインタワー（高さ96m）
+      const tower = new THREE.Mesh(
+        new THREE.BoxGeometry(28, 96, 26),
+        new THREE.MeshStandardMaterial({ map: glassTex, color: 0x94a3b8, roughness: 0.25, metalness: 0.45 })
+      );
+      tower.position.y = 48;
+      tower.castShadow = true;
+      sunshineGroup.add(tower);
+
+      // 頂部段差展望台
+      const obs = new THREE.Mesh(
+        new THREE.BoxGeometry(22, 6, 20),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3 })
+      );
+      obs.position.y = 99;
+      sunshineGroup.add(obs);
+
+      chunk.nearGroup.add(sunshineGroup);
+    });
+
+    // 2. 東口繁華街商業ビル (x=-115, z=-198)
+    this._addChunkRecipeAt(-115, -198, () => {
+      const chunk = this.getChunkAt(-115, -198);
+      const bldgGroup = new THREE.Group();
+      bldgGroup.position.set(-115, 0, -198);
+
+      const bldg = new THREE.Mesh(
+        new THREE.BoxGeometry(20, 36, 18),
+        new THREE.MeshStandardMaterial({ map: neonTex, color: 0xec4899, roughness: 0.4 })
+      );
+      bldg.position.y = 18;
+      bldg.castShadow = true;
+      bldgGroup.add(bldg);
+
+      chunk.nearGroup.add(bldgGroup);
+    });
+
+    // 3. ミクロ拠点: 路地裏ゴミ集積コンテナ裏＆ダンボール (x=-125, z=-200)
+    this._addChunkRecipeAt(-125, -200, () => {
+      const chunk = this.getChunkAt(-125, -200);
+      const microGroup = new THREE.Group();
+      microGroup.position.set(-125, 0, -200);
+
+      // 大型ゴミ収集コンテナ（緑色金属）
+      const containerMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.7, metalness: 0.4 });
+      const container = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.8, 1.8), containerMat);
+      container.position.y = 0.9;
+      container.castShadow = true;
+      microGroup.add(container);
+
+      // ダンボール箱（茶色キューブ）
+      const cbMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.9 });
+      for (let i = 0; i < 3; i++) {
+        const cb = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.7), cbMat);
+        cb.position.set(1.8, 0.3 + i * 0.55, (i % 2) * 0.3 - 0.2);
+        cb.rotation.y = i * 0.3;
+        microGroup.add(cb);
+      }
+
+      // 生ゴミ袋（半透明ビニール）
+      const bagMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        roughness: 0.3,
+        transparent: true,
+        opacity: 0.75
+      });
+      const bag = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 8), bagMat);
+      bag.scale.set(1.0, 0.8, 1.2);
+      bag.position.set(-1.8, 0.3, 0.3);
+      microGroup.add(bag);
+
+      chunk.nearGroup.add(microGroup);
+    });
+
+    // 遠景スカイライン用（サンシャイン60プロキシ）
+    const ikebukuroProxy = new THREE.Mesh(
+      new THREE.BoxGeometry(28, 96, 26),
+      this.shared.lowLodBldgMat
+    );
+    ikebukuroProxy.position.set(-130, 48, -210);
+    this.skylineGroup.add(ikebukuroProxy);
+  }
+
+  /**
+   * 新地区: 井の頭公園（武蔵野森林・井の頭池・ボート桟橋ミクロ拠点 x=-275, z=10）
+   */
+  _registerZone_Inokashira() {
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
+
+    // 1. 井の頭池の木道桟橋＆スワンボート (x=-275, z=10)
+    this._addChunkRecipeAt(-275, 10, () => {
+      const chunk = this.getChunkAt(-275, 10);
+      const pierGroup = new THREE.Group();
+      pierGroup.position.set(-275, 0, 10);
+
+      // 木製桟橋デッキ（長さ28m、幅4m）
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(28, 0.25, 4), woodMat);
+      deck.position.set(0, 0.45, 0);
+      deck.receiveShadow = true;
+      pierGroup.add(deck);
+
+      // スワンボート（白鳥型ペダルボート）
+      const swanMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+      const beakMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
+      for (const bx of [-8, 8]) {
+        const boatBody = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 3.8), swanMat);
+        boatBody.position.set(bx, 0.25, 3.8);
+        pierGroup.add(boatBody);
+
+        const swanNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 2.2, 8), swanMat);
+        swanNeck.position.set(bx, 1.4, 5.2);
+        swanNeck.rotation.x = -0.3;
+        pierGroup.add(swanNeck);
+
+        const swanHead = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), swanMat);
+        swanHead.position.set(bx, 2.4, 4.8);
+        pierGroup.add(swanHead);
+
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.5, 4), beakMat);
+        beak.rotation.x = Math.PI * 0.5;
+        beak.position.set(bx, 2.3, 5.2);
+        pierGroup.add(beak);
+      }
+
+      chunk.nearGroup.add(pierGroup);
+    });
+
+    // 2. ミクロ拠点: ボート桟橋の木杭下＆水苔 (x=-275, z=10)
+    this._addChunkRecipeAt(-275, 10, () => {
+      const chunk = this.getChunkAt(-275, 10);
+      const microGroup = new THREE.Group();
+      microGroup.position.set(-275, 0, 10);
+
+      // 水中に刺さる木杭4本（苔むしたテクスチャ）
+      const mossMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.95 });
+      for (const px of [-10, -3, 3, 10]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 2.2, 8), woodMat);
+        post.position.set(px, 0.1, 1.8);
+        microGroup.add(post);
+
+        // 水際木杭の苔
+        const mossRing = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.4, 8), mossMat);
+        mossRing.position.set(px, 0.05, 1.8);
+        microGroup.add(mossRing);
+      }
+
+      chunk.nearGroup.add(microGroup);
+    });
+
+    // 3. 武蔵野の深い雑木林（ケヤキ・クヌギ・クスノキ・サクラ）
+    const inokashiraTrees = [];
+    for (let tx = -330; tx <= -220; tx += 20) {
+      for (let tz = -50; tz <= 70; tz += 22) {
+        if (Math.abs(tx - (-275)) > 14 || Math.abs(tz - 10) > 16) {
+          const sps = ['zelkova', 'camphor', 'sakura', 'ginkgo'];
+          const species = sps[Math.abs(tx + tz) % sps.length];
+          inokashiraTrees.push({ x: tx, z: tz, s: 0.95 + (Math.abs(tx) % 3) * 0.12, species });
+        }
+      }
+    }
+    this._registerInstancedTreesByChunk(inokashiraTrees);
+
+    // 遠景スカイライン用（井の頭の森シルエット）
+    const forestProxy = new THREE.Mesh(
+      new THREE.SphereGeometry(18, 8, 6),
+      this.shared.lowLodTreeMat
+    );
+    forestProxy.scale.set(2.4, 0.8, 1.8);
+    forestProxy.position.set(-275, 12, 10);
+    this.skylineGroup.add(forestProxy);
+  }
+
+  /**
+   * 新地区: 多摩川河川敷（多摩川大橋・ススキ野原・流木＆テトラミクロ拠点 x=-95, z=290）
+   */
+  _registerZone_Tamagawa() {
+    const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.6, metalness: 0.3 });
+    const pierMat = this.shared.seawallMat;
+
+    // 1. 多摩川大橋 (x=-95, z=275)
+    this._addChunkRecipeAt(-95, 275, () => {
+      const chunk = this.getChunkAt(-95, 275);
+      const bridgeGroup = new THREE.Group();
+      bridgeGroup.position.set(-95, 0, 275);
+
+      // 橋桁（東西に90m）
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(92, 1.8, 12), bridgeMat);
+      deck.position.y = 8.5;
+      deck.castShadow = true;
+      bridgeGroup.add(deck);
+
+      // 橋脚3基
+      for (const px of [-30, 0, 30]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(4.2, 8.5, 9.5), pierMat);
+        pier.position.set(px, 4.25, 0);
+        pier.castShadow = true;
+        bridgeGroup.add(pier);
+      }
+
+      chunk.nearGroup.add(bridgeGroup);
+    });
+
+    // 2. ミクロ拠点: 漂着流木の洞＆テトラポッド消波ブロック (x=-95, z=290)
+    this._addChunkRecipeAt(-95, 290, () => {
+      const chunk = this.getChunkAt(-95, 290);
+      const microGroup = new THREE.Group();
+      microGroup.position.set(-95, 0, 290);
+
+      // 倒木・流木の幹（洞があり中に入れる）
+      const logMat = this.shared.trunkMat;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.2, 7.5, 8), logMat);
+      trunk.rotation.z = Math.PI * 0.5;
+      trunk.position.set(0, 0.75, 0);
+      trunk.castShadow = true;
+      microGroup.add(trunk);
+
+      // テトラポッド（消波ブロック4個）
+      const tetraMat = this.shared.seawallMat;
+      const tetraCoords = [
+        { x: -3.5, z: 2.2 },
+        { x: 3.2, z: 2.5 },
+        { x: -1.2, z: 3.8 },
+        { x: 2.0, z: 4.0 }
+      ];
+      tetraCoords.forEach((tc) => {
+        const tGroup = new THREE.Group();
+        tGroup.position.set(tc.x, 0.8, tc.z);
+        // 4本の円錐突起
+        for (let i = 0; i < 4; i++) {
+          const arm = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.6, 6), tetraMat);
+          arm.position.y = 0.5;
+          arm.rotation.z = (i * Math.PI * 2) / 3;
+          tGroup.add(arm);
+        }
+        microGroup.add(tGroup);
+      });
+
+      // 河原の丸石群
+      for (let i = 0; i < 8; i++) {
+        const stone = new THREE.Mesh(this.shared.crumbGeo, this.shared.pebbleMat);
+        stone.scale.setScalar(0.6 + (i % 3) * 0.2);
+        stone.position.set((i - 3.5) * 0.8, 0.15, (i % 2) * 0.6 - 0.3);
+        microGroup.add(stone);
+      }
+
+      chunk.nearGroup.add(microGroup);
+    });
+
+    // 3. 広大なススキ・草むらクラスタ（microGroup に透過写真カード束を多数配置）
+    for (let gx = -160; gx <= -30; gx += 32) {
+      const clusterX = gx;
+      const clusterZ = 295;
+      this._addChunkRecipeAt(clusterX, clusterZ, () => {
+        const chunk = this.getChunkAt(clusterX, clusterZ);
+        const meadowGroup = new THREE.Group();
+        meadowGroup.position.set(clusterX, 0, clusterZ);
+
+        // 草カード束の配置
+        for (let i = 0; i < 6; i++) {
+          const tuft = new THREE.Mesh(this.shared.grassCardTuftGeo, this.shared.grassCardMat);
+          tuft.scale.setScalar(1.6 + (i % 3) * 0.4); // 背の高いススキ
+          tuft.position.set((i - 2.5) * 4.2, 0, (i % 2) * 3.5 - 1.7);
+          meadowGroup.add(tuft);
+        }
+
+        chunk.microGroup.add(meadowGroup);
+      });
+    }
+
+    // 遠景スカイライン用（多摩川大橋プロキシ）
+    const bridgeProxy = new THREE.Mesh(
+      new THREE.BoxGeometry(92, 1.8, 12),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 })
+    );
+    bridgeProxy.position.set(-95, 8.5, 275);
+    this.skylineGroup.add(bridgeProxy);
+  }
+
+  /**
    * 街路樹・信号機・青看板・自動販売機・ベンチをチャンク単位で分割して登録
    */
   _registerTokyoStreetDetailsPerChunk() {
@@ -3259,6 +4430,31 @@ export class WorldManager {
     // 7. お台場人工島 (x: 92..184, z: 112..174)
     if (x >= 92 && x <= 184 && z >= 112 && z <= 174) {
       return 0.36;
+    }
+
+    // 8. 浅草・雷門境内スロープ (x: 70..94, z: -105..-75)
+    if (x >= 70 && x <= 94 && z >= -105 && z <= -75) {
+      return 0.45;
+    }
+
+    // 9. 豊洲市場・水産埠頭岸壁デッキ (x: 235..275, z: 140..175)
+    if (x >= 235 && x <= 275 && z >= 140 && z <= 175) {
+      return 0.28;
+    }
+
+    // 10. 品川・新幹線車両基地バラスト築堤 (x: -10..26, z: 140..170)
+    if (x >= -10 && x <= 26 && z >= 140 && z <= 170) {
+      return 0.32;
+    }
+
+    // 11. 井の頭公園・ボート桟橋 (x: -285..-265, z: 2..18)
+    if (x >= -285 && x <= -265 && z >= 2 && z <= 18) {
+      return 0.22;
+    }
+
+    // 12. 多摩川河川敷の緩傾斜水際 (x: -120..-70, z: 270..315)
+    if (x >= -120 && x <= -70 && z >= 270 && z <= 315) {
+      return 0.15;
     }
 
     return 0;

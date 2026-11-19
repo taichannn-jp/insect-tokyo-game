@@ -1,0 +1,11 @@
+file '/home/hatch/workspace/insect-game/recordings/screenshots/frame_0000_01_ueno_spawn_day.png'
+duration 1.2
+file '/home/hatch/workspace/insect-game/recordings/screenshots/frame_0001_02_after_movement_fov.png'
+duration 1.2
+file '/home/hatch/workspace/insect-game/recordings/screenshots/frame_0002_03_predation_juice_burst.png'
+duration 1.2
+file '/home/hatch/workspace/insect-game/recordings/screenshots/frame_0003_04_time_twilight_17h.png'
+duration 1.2
+file '/home/hatch/workspace/insect-game/recordings/screenshots/frame_0004_05_time_night_22h.png'
+duration 1.2
+file '/home/hatch/workspace/insect-game/recordings/screenshots/frame_0004_05_time_night_22h.png'

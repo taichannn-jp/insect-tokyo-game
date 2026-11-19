@@ -145,8 +145,8 @@ export const INSECT_SPECIES = {
   }
 };
 
-// 成長段階と解放される獲物カテゴリ
-// 同種 → 他の昆虫 → ネズミ・猫・犬 → 人間 → 車 → トラック
+// 成長段階と解放される要素（できることの拡大）
+// 成長の証明を「行ける場所」「食べられる獲物」「使える動き」でプレイヤーに返す
 export const GROWTH_STAGES = [
   {
     stage: 1,
@@ -158,7 +158,19 @@ export const GROWTH_STAGES = [
     maxLength: 0.024, // 24mm
     unlockedPreyCategory: 'same_species',
     unlockedLabel: '同種の昆虫',
-    description: 'まだ生まれたての小さな個体。まずは上野公園や路地裏で同種の小型昆虫を食べて成長しよう。'
+    agencyHighlight: '草むらのミクロ世界を探索し、同種の小型虫を捕食',
+    unlockedAreas: [
+      { name: '上野公園の草むら', desc: '身を隠せる安全な茂みとクローバー' },
+      { name: '地中トンネル', desc: '天敵鳥類の目を逃れる地下ルート' },
+      { name: '都心排水溝', desc: '水分と小虫が集まる苔のパイプ' }
+    ],
+    unlockedMovements: [
+      { name: '基本移動 & [Space]固有能力', desc: '種族ごとのダッシュ/突進/鎌/飛行/巣' }
+    ],
+    unlockedPreyList: [
+      { name: '同種の小型個体', reward: '+20〜30 GP' }
+    ],
+    description: 'まだ生まれたての小さな個体。目の前の小型昆虫を食べて1分以内に進化しよう。'
   },
   {
     stage: 2,
@@ -169,8 +181,22 @@ export const GROWTH_STAGES = [
     minLength: 0.024, // 2.4cm
     maxLength: 0.09,  // 9.0cm
     unlockedPreyCategory: 'other_insects',
-    unlockedLabel: '他の昆虫（アリ・クモ・トンボ・カマキリ・カブトムシ）',
-    description: '昆虫界の上位捕食者へ！あらゆる種類の昆虫を捕食可能になった。'
+    unlockedLabel: '他の昆虫（全5種・バッタ・セミ・甲虫等）',
+    agencyHighlight: '他の昆虫を全て捕食可能！捕食吸引バキューム解禁',
+    unlockedAreas: [
+      { name: '公園遊歩道・ケヤキ並木', desc: '樹液に集まる甲虫やセミ' },
+      { name: '秋葉原電気街路地', desc: '自販機ネオンに群がる走光性の虫' },
+      { name: '神田明神・浅草境内', desc: '石畳の隙間に潜む甲虫群' }
+    ],
+    unlockedMovements: [
+      { name: '【捕食吸引バキューム】', desc: '捕食範囲1.45倍！近傍の獲物を自動吸引' },
+      { name: '【段差登坂ステップ】', desc: '縁石や草の茎をスムーズに乗り越える' }
+    ],
+    unlockedPreyList: [
+      { name: 'バッタ・カマキリ・トンボ', reward: '+35〜65 GP' },
+      { name: 'カブトムシ・クモ・甲虫', reward: '+45〜80 GP' }
+    ],
+    description: '昆虫界の上位捕食者へ！捕食範囲が広がり、あらゆる昆虫を丸呑みできる。'
   },
   {
     stage: 3,
@@ -181,8 +207,24 @@ export const GROWTH_STAGES = [
     minLength: 0.09,  // 9cm
     maxLength: 0.55,  // 55cm
     unlockedPreyCategory: 'small_animals',
-    unlockedLabel: 'ネズミ・猫・犬',
-    description: '昆虫の枠を超えた巨大化！排水溝やコンビニ、下町のネズミや猫、犬すら獲物になる。'
+    unlockedLabel: 'ネズミ・猫・犬・鳥・カエル',
+    agencyHighlight: 'ネズミや鳥を捕食！【Shift/連打】パウンス猛跳躍＆水面浅瀬走破',
+    unlockedAreas: [
+      { name: '浅草通りコンビニ店内', desc: '商品棚下のネズミや食べかす' },
+      { name: '豊洲市場デッキ・岸壁', desc: '市場のカニやウミネコ' },
+      { name: '井の頭公園・池の浅瀬', desc: '水辺のカエルや水鳥' },
+      { name: '多摩川河川敷の土手', desc: 'ススキ原の野ネズミ・アオサギ' }
+    ],
+    unlockedMovements: [
+      { name: '【パウンス猛跳躍】[Shift/移動連打]', desc: '前方へ大ジャンプ！段差や小川を一気に跳躍' },
+      { name: '【水面浅瀬走破】', desc: '池や川の浅瀬を沈まずに高速疾走' }
+    ],
+    unlockedPreyList: [
+      { name: 'ドブネズミ・ハツカネズミ', reward: '+88〜105 GP' },
+      { name: 'ドバト・カラス・ウミネコ', reward: '+110〜155 GP' },
+      { name: '野良猫・柴犬・カエル', reward: '+75〜185 GP' }
+    ],
+    description: '昆虫の枠を超えた巨大化！かつて自分を脅かした鳥や猫すら獲物になる。'
   },
   {
     stage: 4,
@@ -193,8 +235,23 @@ export const GROWTH_STAGES = [
     minLength: 0.55,  // 0.55m
     maxLength: 2.1,   // 2.1m
     unlockedPreyCategory: 'humans',
-    unlockedLabel: '人間（歩行者・店員・駅員）',
-    description: '人間と並ぶ体長に到達！渋谷スクランブル交差点や新宿、浅草通りで人間たちが逃げ惑う。'
+    unlockedLabel: '人間（歩行者・店員・ビジネスマン）',
+    agencyHighlight: '人間を捕食！【捕食者威嚇オーラ】で周囲の人間が恐慌・立ちすくむ',
+    unlockedAreas: [
+      { name: '渋谷スクランブル交差点', desc: '過密な人波が逃げ惑う中心地' },
+      { name: '東京駅丸の内仲通り', desc: 'ビジネスマンが往来するオフィス街' },
+      { name: '六本木通り・森タワー下', desc: '夜のセレブや観光客' },
+      { name: '新宿都有地広場', desc: '高層ビル群の足元' }
+    ],
+    unlockedMovements: [
+      { name: '【捕食者威嚇オーラ】', desc: '接近するだけで人間がパニック停止（捕食容易）' },
+      { name: '【人波押し退け突破】', desc: '人間と衝突しても減速せず突進捕食' }
+    ],
+    unlockedPreyList: [
+      { name: '歩行者・観光客・店員', reward: '+260〜320 GP' },
+      { name: 'ビジネスマン・ランナー', reward: '+290〜360 GP' }
+    ],
+    description: '人間と同等以上の巨体に到達！大都会の真ん中で人間たちが悲鳴を上げて逃げ惑う。'
   },
   {
     stage: 5,
@@ -205,22 +262,74 @@ export const GROWTH_STAGES = [
     minLength: 2.1,   // 2.1m
     maxLength: 5.5,   // 5.5m
     unlockedPreyCategory: 'cars',
-    unlockedLabel: '車（乗用車・タクシー・パトカー）',
-    description: 'もはや東京を襲う怪獣！東京タワー下やレインボーブリッジを走る乗用車ごと捕食できる。'
+    unlockedLabel: '乗用車（タクシー・パトカー・オープンカー）',
+    agencyHighlight: '車を丸呑み！【メガクエイク（地響き）】で周囲の車両を怯ませる',
+    unlockedAreas: [
+      { name: '東京タワー直下通り', desc: '観光タクシーやパトカー' },
+      { name: '芝公園パーキング', desc: '駐車中の大型セダン' },
+      { name: '秋葉原中央通り車道', desc: '痛車や配達車が疾走する車道' },
+      { name: 'お台場臨海高速道路', desc: 'レインボーブリッジへ向かう乗用車' }
+    ],
+    unlockedMovements: [
+      { name: '【メガクエイク（地響き）】', desc: '着地・突進時に衝撃波発生！車を揺らして停止' },
+      { name: '【ガードレール踏み倒し】', desc: '道路の防護柵や小型標識を粉砕突破' }
+    ],
+    unlockedPreyList: [
+      { name: 'セダン・タクシー・痛車', reward: '+480〜620 GP' },
+      { name: 'パトカー・高級オープンカー', reward: '+580〜750 GP' }
+    ],
+    description: 'もはや都市伝説を具現化した怪獣！道路を走る自動車ごとバリバリと噛み砕く。'
   },
   {
     stage: 6,
     id: 'stage_trucks',
     name: '究極巨大昆虫王級',
     minGp: 4200,
-    nextGp: 9000, // 4200GPで解放、その後10m超えまでさらに成長可能
+    nextGp: 9000,
     minLength: 5.5,   // 5.5m
     maxLength: 14.0,  // 10m超（最大14m+）
     unlockedPreyCategory: 'trucks',
-    unlockedLabel: 'トラック（大型トラック・バス）',
-    description: '体長10m超えの食物連鎖の頂点！お台場や新宿・渋谷の大型トラック・路線バスすら丸呑みにする東京の支配者。'
+    unlockedLabel: '大型トラック・路線バス・新幹線N700系',
+    agencyHighlight: '新幹線やバスすら丸呑み！【カイジュウ・ランページ】完全暴走モード',
+    unlockedAreas: [
+      { name: '品川新幹線車両基地', desc: '新幹線N700系が疾走する大動脈' },
+      { name: '豊洲冷凍トラックヤード', desc: '大型冷凍車やターレの群れ' },
+      { name: '超高層ビル屋上・東京全域', desc: 'すべてを見下ろす東京の絶対的頂点' }
+    ],
+    unlockedMovements: [
+      { name: '【カイジュウ・ランページ】', desc: '常に巨大吸引オーラ展開！超大型車を丸呑み' },
+      { name: '【超巨大跳躍】', desc: 'ビル街を飛び越える驚異の跳躍力' }
+    ],
+    unlockedPreyList: [
+      { name: '大型輸送トラック・はとバス', reward: '+950〜1300 GP' },
+      { name: '新幹線N700系', reward: '+1800 GP' }
+    ],
+    description: '体長10m超えの食物連鎖の頂点！大型トラックすら丸呑みにする東京の絶対支配者。'
   }
 ];
+
+// 捕食評価（コンボ・速さ・奇襲・大きさ・総合ランク）の定義
+export const PREDATION_RATING = {
+  // コンボ制限時間（秒）
+  comboWindow: 4.2,
+  // 総合ランク基準（ポイント）
+  rankTiers: [
+    { rank: 'SSS', minScore: 240, label: 'SSS 究極捕食神!!', color: '#ff0055', scale: 1.55 },
+    { rank: 'S',   minScore: 160, label: 'S RANK 頂点捕食者!', color: '#ffaa00', scale: 1.35 },
+    { rank: 'A',   minScore: 110, label: 'A RANK 鮮烈な狩り!', color: '#00e5ff', scale: 1.2 },
+    { rank: 'B',   minScore: 70,  label: 'B RANK 見事な一撃!', color: '#55ff77', scale: 1.1 },
+    { rank: 'C',   minScore: 40,  label: 'C RANK 好捕食!',     color: '#ffffff', scale: 1.0 },
+    { rank: 'D',   minScore: 0,   label: 'D RANK 捕食成功',   color: '#aaaaaa', scale: 0.9 }
+  ],
+  // 特殊ボーナス
+  bonuses: {
+    speedBite: { name: 'SPEED BITE!', desc: '猛烈な速度で突撃捕食！', multiplier: 1.25, badge: '⚡ SPEED' },
+    stealthAmbush: { name: 'STEALTH AMBUSH!', desc: '眠っている獲物を奇襲！', multiplier: 1.30, badge: '💤 AMBUSH' },
+    tacticalStrike: { name: 'TACTICAL STRIKE!', desc: '固有能力で仕留めた！', multiplier: 1.25, badge: '🎯 TACTIC' },
+    giantSlayer: { name: 'GIANT SLAYER!', desc: '自分より大きな格上を撃破！', multiplier: 1.50, badge: '👑 GIANT' },
+    pounceStrike: { name: 'POUNCE STRIKE!', desc: 'パウンス猛跳躍からの急襲！', multiplier: 1.35, badge: '🦘 POUNCE' }
+  }
+};
 
 // HUDの「今食べられる獲物の一覧」表示用定義
 export const PREY_UNLOCK_LIST = [
@@ -262,9 +371,10 @@ export const PREY_UNLOCK_LIST = [
   }
 ];
 
-// 東京の実在の東西南北（北=-Z, 南=+Z, 西=-X, 東=+X）に合わせて再配置した全8ゾーン定義
-// 優先度（priority）が高い内部空間（車の中・地中トンネル・排水溝・コンビニ店内）から先に判定する
+// 東京の実在の東西南北（北=-Z, 南=+Z, 西=-X, 東=+X）に合わせて配置した全ゾーン定義
+// 優先度（priority）が高い内部空間・ミクロ拠点から先に判定する
 export const ZONES = [
+  // --- 既存ミクロ拠点 (優先度 90〜100) ---
   {
     id: 'inside_car',
     name: '車の中（芝公園パーキング）',
@@ -293,12 +403,93 @@ export const ZONES = [
     description: '隅田川・スカイツリー近くに建つ24時間営業コンビニ「INSECT MART」店内。商品棚やレジ、床の食べかすがある。',
     bounds: { minX: 86, maxX: 132, minY: -0.5, maxY: 14, minZ: -38, maxZ: 4 }
   },
+
+  // --- 新規地区ミクロ拠点 (優先度 80〜89) ---
+  {
+    id: 'micro_akiba_vending',
+    name: '自販機裏の配線溝（秋葉原）',
+    priority: 89,
+    description: '秋葉原電気街の路地裏に並ぶ自販機群の裏側とコンクリート側溝。電子基板の埃と小銭、微小昆虫が潜む。',
+    bounds: { minX: 30, maxX: 46, minY: -0.5, maxY: 4.0, minZ: -48, maxZ: -34 }
+  },
+  {
+    id: 'micro_marunouchi_grill',
+    name: '地下換気口グリル（丸の内）',
+    priority: 88,
+    description: '東京駅丸の内口の行幸通り脇にある巨大な地下鉄換気グリル。温かい排気と枯れ葉、パンくずが溜まる。',
+    bounds: { minX: 4, maxX: 18, minY: -3.5, maxY: 3.0, minZ: -8, maxZ: 8 }
+  },
+  {
+    id: 'micro_asakusa_eaves',
+    name: '仲見世軒下の瓦隙間（浅草）',
+    priority: 87,
+    description: '浅草仲見世通りの木造店舗の軒下・古い瓦の隙間。雨風をしのぐハトの羽毛や蜘蛛の巣が密集。',
+    bounds: { minX: 74, maxX: 90, minY: 1.5, maxY: 7.5, minZ: -100, maxZ: -84 }
+  },
+  {
+    id: 'micro_roppongi_car',
+    name: '高級車のホイールハウス（六本木）',
+    priority: 86,
+    description: '六本木ヒルズ地下ロータリーに停車する高級オープンカーのタイヤハウスとアンダーカバーの隙間。',
+    bounds: { minX: -48, maxX: -36, minY: -0.2, maxY: 4.5, minZ: 56, maxZ: 68 }
+  },
+  {
+    id: 'micro_toyosu_styrofoam',
+    name: '発泡スチロール集積所（豊洲）',
+    priority: 85,
+    description: '豊洲市場水産棟裏の発泡スチロール箱の山と排水溝。魚のアラや溶け水があり、海鳥の目を盗んで餌を漁る絶好の隠れ家。',
+    bounds: { minX: 246, maxX: 264, minY: -0.5, maxY: 6.0, minZ: 152, maxZ: 170 }
+  },
+  {
+    id: 'micro_shinagawa_ballast',
+    name: '新幹線バラスト砕石隙間（品川）',
+    priority: 84,
+    description: '品川車両基地のレール下、幾重にも敷き詰められた砕石（バラスト）の迷宮。鉄粉と油の匂い、ヤモリや甲虫の巣。',
+    bounds: { minX: 0, maxX: 16, minY: -0.8, maxY: 3.5, minZ: 146, maxZ: 164 }
+  },
+  {
+    id: 'micro_ikebukuro_trash',
+    name: '路地裏ゴミコンテナ裏（池袋）',
+    priority: 83,
+    description: '池袋東口繁華街の雑居ビル隙間にある大型ゴミコンテナの裏。繁華街の残飯とダンボール、コバエやネズミが集まる。',
+    bounds: { minX: -134, maxX: -116, minY: -0.5, maxY: 5.0, minZ: -212, maxZ: -196 }
+  },
+  {
+    id: 'micro_inokashira_pier',
+    name: 'ボート桟橋の木杭下（井の頭）',
+    priority: 82,
+    description: '井の頭池のスワンボート乗り場桟橋を支える湿った木杭の足元。水苔と水生小動物、トンボの羽化跡が残る。',
+    bounds: { minX: -282, maxX: -266, minY: -1.8, maxY: 3.0, minZ: 2, maxZ: 18 }
+  },
+  {
+    id: 'micro_tamagawa_driftwood',
+    name: '漂着流木とテトラポッド（多摩川）',
+    priority: 81,
+    description: '多摩川河川敷の水際にある巨大な消波ブロックと流木の空洞。河原の小石と砂地、バッタやトビケラが潜む。',
+    bounds: { minX: -104, maxX: -86, minY: -0.8, maxY: 4.5, minZ: 282, maxZ: 300 }
+  },
+
+  // --- 既存広域ゾーン (優先度 40〜50) ---
   {
     id: 'park_grass',
     name: '公園の草むら（上野公園・不忍池）',
     priority: 50,
     description: '北エリアに広がる上野恩賜公園と不忍池。桜やケヤキ、草の葉、水滴、食べかすが点在するスタート地点。',
     bounds: { minX: -55, maxX: 65, minY: -1.5, maxY: 120, minZ: -160, maxZ: -10 }
+  },
+  {
+    id: 'akihabara',
+    name: '秋葉原（電気街・高架下）',
+    priority: 48,
+    description: '上野と東京駅の中間に位置する電子機器とアニメ文化の世界的中心地。雑居ビル群と総武線高架橋が交差する。',
+    bounds: { minX: 18, maxX: 65, minY: -1.5, maxY: 130, minZ: -65, maxZ: -20 }
+  },
+  {
+    id: 'marunouchi',
+    name: '東京駅・丸の内オフィス街',
+    priority: 46,
+    description: '日本の中心・東京駅赤レンガ駅舎と、整然と並ぶ超高層オフィスビル群。行幸通りのケヤキ並木が美しい。',
+    bounds: { minX: -25, maxX: 45, minY: -1.5, maxY: 160, minZ: -20, maxZ: 25 }
   },
   {
     id: 'residential',
@@ -308,6 +499,13 @@ export const ZONES = [
     bounds: { minX: 65, maxX: 185, minY: -1.5, maxY: 160, minZ: -160, maxZ: 55 }
   },
   {
+    id: 'asakusa',
+    name: '浅草・両国（下町・寺町）',
+    priority: 44,
+    description: '上野の東、隅田川沿いに広がる浅草寺雷門・五重塔と両国国技館。歴史ある木造建築と下町風情が残る。',
+    bounds: { minX: 55, maxX: 115, minY: -1.5, maxY: 120, minZ: -125, maxZ: -60 }
+  },
+  {
     id: 'parking_lot',
     name: '駐車場（東京タワー・お台場湾岸）',
     priority: 42,
@@ -315,16 +513,61 @@ export const ZONES = [
     bounds: { minX: -55, maxX: 185, minY: -1.5, maxY: 140, minZ: -10, maxZ: 175 }
   },
   {
+    id: 'roppongi',
+    name: '六本木（ヒルズ・歓楽街）',
+    priority: 41,
+    description: '渋谷と東京タワーの中間にそびえる六本木ヒルズ（森タワー風）と、国際色豊かな高級歓楽街。',
+    bounds: { minX: -75, maxX: -15, minY: -1.5, maxY: 160, minZ: 35, maxZ: 90 }
+  },
+  {
     id: 'station_plaza',
     name: '駅前（新宿高層ビル群・渋谷スクランブル）',
     priority: 40,
     description: '北西の新宿（東京都庁・超高層ビル街）から南西の渋谷（スクランブル交差点・駅ビル・大型ビジョン）へ続く大都市ターミナル。',
     bounds: { minX: -185, maxX: -55, minY: -1.5, maxY: 150, minZ: -160, maxZ: 175 }
+  },
+
+  // --- 新規外周・広域地区 (優先度 34〜39) ---
+  {
+    id: 'toyosu',
+    name: '豊洲市場・湾岸埠頭',
+    priority: 39,
+    description: 'お台場の北東に位置する世界最大の水産仲卸市場とコンテナ埠頭。海風が吹き抜け、巨大なクレーンが並ぶ。',
+    bounds: { minX: 185, maxX: 355, minY: -1.5, maxY: 140, minZ: 85, maxZ: 250 }
+  },
+  {
+    id: 'shinagawa',
+    name: '品川（車両基地・港南運河）',
+    priority: 38,
+    description: '東京タワー南方に広がる新幹線車両基地と品川駅港南口のビル群、運河沿いの巨大工業・物流拠点。',
+    bounds: { minX: -45, maxX: 55, minY: -1.5, maxY: 150, minZ: 115, maxZ: 215 }
+  },
+  {
+    id: 'ikebukuro',
+    name: '池袋（サンシャイン・巨大駅）',
+    priority: 37,
+    description: '新宿の北方に位置する東京北西の巨大副都心。サンシャイン60の超高層タワーと賑やかな繁華街が広がる。',
+    bounds: { minX: -185, maxX: -60, minY: -1.5, maxY: 170, minZ: -285, maxZ: -145 }
+  },
+  {
+    id: 'inokashira',
+    name: '井の頭公園（武蔵野森林池）',
+    priority: 36,
+    description: '新宿・渋谷の西、武蔵野の大自然が残る井の頭恩賜公園。鬱蒼としたクヌギ・ケヤキ林と神田川源流の池。',
+    bounds: { minX: -360, maxX: -175, minY: -1.5, maxY: 120, minZ: -75, maxZ: 95 }
+  },
+  {
+    id: 'tamagawa',
+    name: '多摩川河川敷（ススキ野原）',
+    priority: 35,
+    description: '東京都の最南端、神奈川県境を流れる多摩川の大河川敷。どこまでも続くススキ野原と砂利中州、広大な大空。',
+    bounds: { minX: -220, maxX: 30, minY: -1.5, maxY: 110, minZ: 215, maxZ: 350 }
   }
 ];
 
 // ミニマップおよびランドマーク案内用の東京主要ランドマーク座標（北=-Z, 南=+Z, 西=-X, 東=+X）
 export const TOKYO_LANDMARKS = [
+  // 既存ランドマーク
   { id: 'ueno', name: '上野公園', x: 0, z: -82, color: '#4ade80' },
   { id: 'skytree', name: '東京スカイツリー', x: 142, z: -88, color: '#38bdf8' },
   { id: 'sumida', name: '隅田川', x: 74, z: -55, color: '#0ea5e9' },
@@ -332,7 +575,17 @@ export const TOKYO_LANDMARKS = [
   { id: 'shibuya', name: '渋谷(交差点)', x: -112, z: 78, color: '#f472b6' },
   { id: 'tokyo_tower', name: '東京タワー', x: 10, z: 50, color: '#fb7185' },
   { id: 'rainbow_bridge', name: 'レインボーB', x: 74, z: 100, color: '#34d399' },
-  { id: 'odaiba', name: 'お台場(球体ビル)', x: 138, z: 144, color: '#fbbf24' }
+  { id: 'odaiba', name: 'お台場(球体ビル)', x: 138, z: 144, color: '#fbbf24' },
+  // 新規追加ランドマーク（実在の東京の相対位置）
+  { id: 'akihabara', name: '秋葉原(電気街)', x: 35, z: -42, color: '#f59e0b' },
+  { id: 'marunouchi', name: '東京駅(赤レンガ)', x: 10, z: 0, color: '#ef4444' },
+  { id: 'asakusa', name: '浅草(雷門)', x: 82, z: -92, color: '#e11d48' },
+  { id: 'roppongi', name: '六本木(森タワー)', x: -42, z: 62, color: '#8b5cf6' },
+  { id: 'toyosu', name: '豊洲(水産市場)', x: 255, z: 160, color: '#06b6d4' },
+  { id: 'shinagawa', name: '品川(車両基地)', x: 8, z: 155, color: '#64748b' },
+  { id: 'ikebukuro', name: '池袋(サンシャイン)', x: -125, z: -205, color: '#a855f7' },
+  { id: 'inokashira', name: '井の頭公園(池)', x: -275, z: 10, color: '#10b981' },
+  { id: 'tamagawa', name: '多摩川(河川敷)', x: -95, z: 290, color: '#84cc16' }
 ];
 
 /**
@@ -390,3 +643,127 @@ export function formatBodyLength(meters) {
     return `${meters.toFixed(2)} m`;
   }
 }
+
+/**
+ * 24時間生活パターン（昼・夕・夜）の時間帯フェーズ定義
+ */
+export const TIME_OF_DAY_PHASES = {
+  day: {
+    id: 'day',
+    name: '昼',
+    icon: '☀️',
+    startHour: 6.0,
+    endHour: 16.5,
+    sunColor: 0xfff5e4,
+    sunIntensity: 1.45,
+    skyColor: 0x6ba5e7,
+    groundHemiColor: 0x4b5842,
+    skyHemiColor: 0xeef7ff,
+    description: '日差しの下、チョウ・ハチ・トンボ・バッタや観光客・散歩者が活発に活動'
+  },
+  twilight: {
+    id: 'twilight',
+    name: '夕',
+    icon: '🌅',
+    startHour: 16.5,
+    endHour: 19.5,
+    sunColor: 0xff7b39,
+    sunIntensity: 1.25,
+    skyColor: 0xb55a30,
+    groundHemiColor: 0x2e231c,
+    skyHemiColor: 0xffaa66,
+    description: '夕焼け空。ヒグラシや蚊柱が立ち、街灯が灯り、帰宅ラッシュの車と人が行き交う'
+  },
+  night: {
+    id: 'night',
+    name: '夜',
+    icon: '🌙',
+    startHour: 19.5,
+    endHour: 6.0,
+    sunColor: 0x5577bb,
+    sunIntensity: 0.42,
+    skyColor: 0x090f1d,
+    groundHemiColor: 0x111622,
+    skyHemiColor: 0x223355,
+    description: 'ネオンと街灯の輝く夜。ガ・ホタル・ゴキブリ・ドブネズミ・野良猫など夜行性生物が跋扈する'
+  }
+};
+
+/**
+ * 全17地区の主役体験・獲物の生態差定義（GTA式オープンワールド設計）
+ */
+export const DISTRICT_SPECIALTIES = {
+  ueno: {
+    title: '上野公園の草むら・不忍池',
+    primaryPrey: 'ダンゴムシ、ミミズ、ショウリョウバッタ、池のカエル、オタマジャクシ',
+    daytimeFeature: '草むらでの安全な小型昆虫狩りと池のカワセミ・ハト',
+    nighttimeFeature: '大樹ケヤキに集まるカブトムシ・クワガタと夜の野良猫'
+  },
+  akihabara: {
+    title: '秋葉原・電気街路地裏',
+    primaryPrey: '自販機周りの走光性ハエ・蛾、配電盤のゴキブリ、電子工作マニア',
+    daytimeFeature: 'メイドカフェ店員や買い物客の足元探索',
+    nighttimeFeature: '強烈なネオン看板と自販機の光に大量の虫が密集・狂乱の捕食場'
+  },
+  marunouchi: {
+    title: '東京駅・丸の内ビジネス街',
+    primaryPrey: '仲通りのハトの大群、サンドイッチのパンくず、スーツの銀行員',
+    daytimeFeature: '行幸通りのハトやスズメ、歩行者の落とし物を巡る争奪戦',
+    nighttimeFeature: '黒塗りハイヤーの列と換気口から出る温風に集まるネズミ'
+  },
+  asakusa: {
+    title: '浅草・雷門仲見世通り',
+    primaryPrey: '団子・人形焼の甘味くず、スズメバチ、境内ハト、人力車夫',
+    daytimeFeature: '観光客でごった返す仲見世での甘味くず捕食',
+    nighttimeFeature: '提灯が灯る五重塔周辺の静寂と、寺の軒下に巣食う大型クモ'
+  },
+  roppongi: {
+    title: '六本木・クラブ街と森タワー',
+    primaryPrey: '夜行性ドブネズミ、裏路地の黒猫、高級オープンカー、セレブ',
+    daytimeFeature: '整然としたヒルズ周辺の洗練された街路樹のセミ',
+    nighttimeFeature: '高級外車が爆音で行き交う夜の歓楽街、ゴミ箱を漁る巨大ネズミ'
+  },
+  toyosu: {
+    title: '豊洲市場・水産埠頭',
+    primaryPrey: '市場の魚くず、磯ガニ、ウミネコ・カモメの大群、ターレットトラック',
+    daytimeFeature: 'セリ場と桟橋周辺に群がるカモメと活魚輸送トラックの猛ラッシュ',
+    nighttimeFeature: '夜間埠頭に打ち上げられた甲殻類・魚肉を狙う夜行性カニの群生'
+  },
+  shinagawa: {
+    title: '品川・新幹線車両基地',
+    primaryPrey: '線路バラストのゴミムシ・甲虫、新幹線N700系、通勤ラッシュ人間',
+    daytimeFeature: '巨大な新幹線が高速通過するレール脇での過酷なサバイバル',
+    nighttimeFeature: '夜間車両基地のライトに照らされる砂利場の甲虫'
+  },
+  ikebukuro: {
+    title: '池袋・サンシャイン路地裏',
+    primaryPrey: '飲食街ゴミ箱に群がる巨大ゴキブリ、野良猫軍団、カラス',
+    daytimeFeature: 'サンシャイン通りの若者とカラスのなわばり争い',
+    nighttimeFeature: '生ゴミ袋から次々に湧き出るゴキブリとそれを狙う野良猫の生態系'
+  },
+  inokashira: {
+    title: '井の頭公園・武蔵野湧水池',
+    primaryPrey: '池のアメンボ、ヤゴ、コイ、ミシシッピアカミミガメ、森のカワセミ',
+    daytimeFeature: 'ボートが浮かぶ水面でのアメンボ・水生昆虫ハンティング',
+    nighttimeFeature: '水辺の草むらで光るホタルの群れと池のカエル'
+  },
+  tamagawa: {
+    title: '多摩川河川敷・広大なススキ野原',
+    primaryPrey: 'オニヤンマ・ギンヤンマの群れ（縄張り争い）、トノサマバッタ、サギ',
+    daytimeFeature: '大空を高速旋回するトンボたちの空中戦と広大な草原',
+    nighttimeFeature: '流木の下に潜むオサムシ・マイマイカブリと静かな川面'
+  },
+  shinjuku: {
+    title: '新宿・都庁と歌舞伎町',
+    primaryPrey: '歌舞伎町の路地裏ドブネズミ、サラリーマン、巨大カーゴトラック',
+    daytimeFeature: '高層ビル群の谷間を吹き抜ける風とビジネスマン',
+    nighttimeFeature: '煌びやかな歌舞伎町で巨大ネズミとカラスが激突'
+  },
+  shibuya: {
+    title: '渋谷・スクランブル交差点',
+    primaryPrey: '過密な人混み、センター街カラス、都営路線バス、若者',
+    daytimeFeature: '世界有数の過密スクランブル交差点を横断するスリル',
+    nighttimeFeature: '深夜の交差点を横切るパトカーと散乱するファストフードくず'
+  }
+};
+
