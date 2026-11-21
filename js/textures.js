@@ -111,7 +111,6 @@ export class TextureLibrary {
     cloned.minFilter = THREE.LinearMipmapLinearFilter;
     cloned.magFilter = THREE.LinearFilter;
     cloned.anisotropy = this.maxAnisotropy;
-    cloned.needsUpdate = true;
 
     if (src.image) {
       cloned.image = src.image;

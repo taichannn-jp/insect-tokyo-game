@@ -7,8 +7,10 @@ import {
   INSECT_SPECIES,
   computeGrowthFromGp,
   bodyLengthToWorldScale,
-  PREDATION_RATING
+  PREDATION_RATING,
+  TERRITORY_SYSTEM
 } from './constants.js';
+import { WORLD_BOUNDS } from './world.js';
 import { getInsectPhotoTextures } from './textures.js';
 
 // 将来BlenderのGLTFアセットに差し替えるためのレジストリ（未登録時はプリミティブ生成を使用）
@@ -430,7 +432,26 @@ export class PlayerInsect {
     // 能力ステータス
     this.abilityActiveTimer = 0;
     this.abilityCooldownTimer = 0;
+    this.isChargingHorn = false; // カブトムシ長押し突進フラグ
     this.webTraps = []; // クモが設置した巣トラップ一覧
+
+    // 隠蔽・擬態ステータス（§3 捕食者クラス分離）
+    this.stealthState = {
+      isStealthed: true,
+      stealthFactor: 1.0,
+      reason: '草むら',
+      mimicryBonus: false,
+      isExposed: false
+    };
+
+    // 登攀ステータス（§2 建物・木登り）
+    this.isClimbingWall = false;
+    this.isClimbingTree = false;
+    this.climbHeight = 0;
+    this.climbPitch = 0;
+
+    // 縄張り制覇ステータス（§6-2）
+    this.capturedTerritories = [];
 
     // コンボ＆段階評価ステータス（有能感の多面的一撃フィードバック）
     this.comboCount = 0;
@@ -515,6 +536,19 @@ export class PlayerInsect {
     // 捕食で少しHP回復
     this.hp = Math.min(this.maxHp, this.hp + Math.min(18, Math.max(3, amount * 0.15)));
     return this.stageObj.stage > prevStage;
+  }
+
+  /**
+   * 現在のGPに基づいて成長（Stage・体長・スケール）を再計算
+   */
+  updateGrowth() {
+    const growth = computeGrowthFromGp(this.gp, this.spec.initialBodyLength);
+    this.stageObj = growth.stageObj;
+    this.bodyLength = growth.bodyLength;
+    this.worldScale = bodyLengthToWorldScale(this.bodyLength);
+    if (this.mesh) {
+      this.mesh.scale.setScalar(this.worldScale);
+    }
   }
 
   // -------------------------------------------------------------
@@ -693,8 +727,8 @@ export class PlayerInsect {
     this.invincibleTimer = 1.8; // 1.8秒の十分な無敵離脱時間
 
     if (knockbackDir) {
-      // 天敵から遠ざかる方向へ強力なノックバック
-      const kbStrength = 24 * Math.pow(this.worldScale, 0.45);
+      // 天敵から遠ざかる方向へ強力なノックバック（小型昆虫でも猫の攻撃から一撃で安全圏へ脱出）
+      const kbStrength = Math.max(14.0, 24 * Math.pow(this.worldScale, 0.45));
       this.velocity.x += knockbackDir.x * kbStrength;
       this.velocity.z += knockbackDir.z * kbStrength;
       this.velocity.y += 4.5; // 上方向にポップアップして安全圏へ脱出
@@ -717,21 +751,25 @@ export class PlayerInsect {
     }
 
     const ab = this.spec.ability;
-    this.abilityCooldownTimer = ab.cooldown;
     soundManager?.playAbility(this.speciesId);
 
     if (this.speciesId === 'ant') {
+      this.abilityCooldownTimer = ab.cooldown;
       this.abilityActiveTimer = ab.duration;
       onEventText?.('【高速ダッシュ】フェロモン加速発動！');
     } else if (this.speciesId === 'beetle') {
+      // カブトムシ長押し突進：長押し中のみ突進。クールダウンは停止（キー離しor最大時間到達）時に開始
       this.abilityActiveTimer = ab.duration;
+      this.isChargingHorn = true;
+      this.abilityCooldownTimer = 0;
       // 前方へ一気に初速を与える
       const scaleFactor = Math.pow(this.worldScale, 0.65);
       const speed = this.spec.moveSpeed * ab.chargeSpeedMultiplier * scaleFactor;
       this.velocity.x = Math.sin(this.yaw) * speed;
       this.velocity.z = Math.cos(this.yaw) * speed;
-      onEventText?.('【突進】ホーンチャージ！格上の獲物も怯ませる！');
+      onEventText?.('【突進】ホーンチャージ！長押しで突進、離して即停止！');
     } else if (this.speciesId === 'mantis') {
+      this.abilityCooldownTimer = ab.cooldown;
       this.abilityActiveTimer = ab.duration;
       // 前方の獲物を即座にスラッシュ＆捕食判定
       if (preyManager) {
@@ -743,14 +781,42 @@ export class PlayerInsect {
         }
       }
     } else if (this.speciesId === 'dragonfly') {
+      this.abilityCooldownTimer = ab.cooldown;
       this.abilityActiveTimer = ab.duration;
       onEventText?.('【飛行】上空へ飛翔！地上の敵を完全回避！');
     } else if (this.speciesId === 'spider') {
+      this.abilityCooldownTimer = ab.cooldown;
       this.abilityActiveTimer = 0.4;
       this._deploySpiderWeb(ab.duration, ab.maxTraps);
       onEventText?.('【巣トラップ】粘着の巣を展開！触れた獲物を足止め！');
     }
     return true;
+  }
+
+  /**
+   * カブトムシのボタン離しによる突進即停止
+   */
+  releaseChargeAbility(soundManager, juiceManager) {
+    if (this.speciesId === 'beetle' && this.isChargingHorn) {
+      this.stopCharge(soundManager, juiceManager);
+    }
+  }
+
+  /**
+   * 突進停止処理：その場で即座に静止し、スタン獲物の手前で捕食可能にする
+   */
+  stopCharge(soundManager = null, juiceManager = null) {
+    if (this.speciesId === 'beetle' && (this.abilityActiveTimer > 0 || this.isChargingHorn)) {
+      this.isChargingHorn = false;
+      this.abilityActiveTimer = 0;
+      this.abilityCooldownTimer = this.spec.ability.cooldown;
+      // 離した瞬間にその場で止まる（慣性を急激に遮断）
+      this.velocity.x = 0;
+      this.velocity.z = 0;
+      soundManager?.playChargeSkid();
+      juiceManager?.triggerCameraShake(0.12, 0.16);
+      juiceManager?.triggerSkidParticles(this.position, this.yaw);
+    }
   }
 
   _deploySpiderWeb(duration, maxTraps) {
@@ -799,25 +865,114 @@ export class PlayerInsect {
   }
 
   isCharging() {
-    return this.speciesId === 'beetle' && this.abilityActiveTimer > 0;
+    return this.speciesId === 'beetle' && this.abilityActiveTimer > 0 && this.isChargingHorn;
+  }
+
+  /**
+   * 隠蔽・擬態状態の判定（§3 捕食者クラス分離）
+   */
+  getStealthState(worldManager) {
+    const pos = this.position;
+    const zone = worldManager?.getCurrentZone ? worldManager.getCurrentZone(pos) : null;
+    const zoneId = zone ? zone.id : '';
+
+    let isStealthed = false;
+    let stealthFactor = 0.0;
+    let reason = '';
+    let mimicryBonus = false;
+
+    // 1. 排水溝・地下トンネル（最深隠蔽）
+    if (zoneId === 'drainage_pipe' || zoneId === 'underground_tunnel' || pos.y < -0.5) {
+      isStealthed = true;
+      stealthFactor = 1.0;
+      reason = '排水溝・地下';
+    }
+    // 2. ビル壁面への張り付き（登攀中）
+    else if (this.isClimbingWall && worldManager?.getClimbableAt && worldManager.getClimbableAt(pos.x, pos.z, pos.y, this.worldScale)?.type === 'building') {
+      isStealthed = true;
+      stealthFactor = 0.95;
+      reason = 'ビル壁面潜伏';
+    }
+    // 3. 木の幹・葉の上（樹上登攀）
+    else if ((this.isClimbingTree || (pos.y > 1.8 && !this.isFlying())) && worldManager?.getClimbableAt && worldManager.getClimbableAt(pos.x, pos.z, pos.y, this.worldScale)?.type === 'tree') {
+      isStealthed = true;
+      stealthFactor = 0.95;
+      reason = '樹上・幹';
+    }
+    // 4. 自然公園・草むら・河川敷・物陰
+    else if (
+      zoneId === 'park_grass' ||
+      zoneId === 'inokashira' ||
+      zoneId === 'tamagawa' ||
+      zoneId.startsWith('micro_') ||
+      (zone && zone.name && (zone.name.includes('草むら') || zone.name.includes('公園') || zone.name.includes('河川敷') || zone.name.includes('裏')))
+    ) {
+      isStealthed = true;
+      stealthFactor = 0.88;
+      reason = '草むら・物陰';
+    }
+
+    // 5. 昆虫ごとの擬態（カモフラージュ）ボーナス
+    if (this.speciesId === 'mantis' && (reason.includes('草') || reason.includes('樹') || zoneId === 'park_grass')) {
+      mimicryBonus = true;
+      stealthFactor = Math.min(1.2, stealthFactor + 0.25);
+    } else if (this.speciesId === 'beetle' && (reason.includes('樹') || zoneId === 'park_grass' || zoneId === 'inokashira')) {
+      mimicryBonus = true;
+      stealthFactor = Math.min(1.2, stealthFactor + 0.2);
+    } else if (this.speciesId === 'ant' && (reason.includes('排水') || pos.y <= 0.12)) {
+      mimicryBonus = true;
+      stealthFactor = Math.min(1.2, stealthFactor + 0.2);
+    }
+
+    const isExposed = !isStealthed;
+
+    return {
+      isStealthed,
+      stealthFactor,
+      reason: isStealthed ? (mimicryBonus ? `${reason} (擬態)` : reason) : '開けた場所',
+      mimicryBonus,
+      isExposed
+    };
   }
 
   /**
    * 毎フレーム更新
    */
-  update(dt, inputState, cameraYaw, worldManager) {
+  update(dt, inputState, cameraYawOrWorldManager, worldManagerOrSound, soundManager = null, juiceManager = null) {
+    let cameraYaw = 0;
+    let worldManager = null;
+    if (cameraYawOrWorldManager && typeof cameraYawOrWorldManager === 'object') {
+      worldManager = cameraYawOrWorldManager;
+      soundManager = (worldManagerOrSound && typeof worldManagerOrSound === 'object' && !worldManagerOrSound.getGroundHeightAt) ? worldManagerOrSound : soundManager;
+    } else {
+      cameraYaw = typeof cameraYawOrWorldManager === 'number' ? cameraYawOrWorldManager : 0;
+      worldManager = worldManagerOrSound;
+    }
     if (this.invincibleTimer > 0) {
       this.invincibleTimer = Math.max(0, this.invincibleTimer - dt);
     } else if (this.hp < this.maxHp) {
       // 非被弾時の緩やかなHP自然回復（毎秒4HP、プレイヤーを過剰に罰しない設計）
       this.hp = Math.min(this.maxHp, this.hp + 4.0 * dt);
     }
+
+    // カブトムシ長押し突進のキー入力監視・自動停止
+    if (this.speciesId === 'beetle' && this.isChargingHorn) {
+      if (inputState && !inputState.abilityHold) {
+        this.stopCharge(soundManager, juiceManager);
+      } else if (this.abilityActiveTimer <= 0) {
+        this.stopCharge(soundManager, juiceManager);
+      }
+    }
+
     if (this.abilityActiveTimer > 0) {
       this.abilityActiveTimer = Math.max(0, this.abilityActiveTimer - dt);
     }
     if (this.abilityCooldownTimer > 0) {
       this.abilityCooldownTimer = Math.max(0, this.abilityCooldownTimer - dt);
     }
+
+    // 隠蔽ステータスの常時更新
+    this.stealthState = this.getStealthState(worldManager);
 
     // コンボタイマーの減衰
     if (this.comboTimer > 0) {
@@ -911,14 +1066,55 @@ export class PlayerInsect {
       this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, 0, frictionLerp);
     }
 
-    // 位置更新と東京ワールド境界（740×690 拡張ワールド）・地形高さ追従
-    const nextX = THREE.MathUtils.clamp(this.position.x + this.velocity.x * dt, -360, 360);
-    const nextZ = THREE.MathUtils.clamp(this.position.z + this.velocity.z * dt, -325, 340);
+    // 位置更新と東京20倍拡張ワールド境界（3300×3085m）・地形高さ追従 (§4-1)
+    const boundMinX = WORLD_BOUNDS ? WORLD_BOUNDS.minX + 6 : -1640;
+    const boundMaxX = WORLD_BOUNDS ? WORLD_BOUNDS.maxX - 6 : 1640;
+    const boundMinZ = WORLD_BOUNDS ? WORLD_BOUNDS.minZ + 6 : -1530;
+    const boundMaxZ = WORLD_BOUNDS ? WORLD_BOUNDS.maxZ - 6 : 1535;
+
+    const nextX = THREE.MathUtils.clamp(this.position.x + this.velocity.x * dt, boundMinX, boundMaxX);
+    const nextZ = THREE.MathUtils.clamp(this.position.z + this.velocity.z * dt, boundMinZ, boundMaxZ);
 
     this.position.x = nextX;
     this.position.z = nextZ;
 
-    // 地形の高さ取得（地中トンネルや車の中のスロープ、排水溝なども考慮）
+    // 建物・樹木の壁面登攀判定 (§2-2)
+    const climbable = worldManager?.getClimbableAt
+      ? worldManager.getClimbableAt(this.position.x, this.position.z, this.position.y, this.worldScale)
+      : null;
+
+    if (climbable && !this.isFlying()) {
+      const topY = climbable.type === 'building' ? climbable.roofY : climbable.tree.canopyY;
+      const climbSpeed = this.spec.moveSpeed * 1.35 * Math.pow(this.worldScale, 0.45);
+
+      if (this.position.y < topY - 0.2) {
+        // 壁面・樹幹登攀中
+        this.isClimbingWall = climbable.type === 'building';
+        this.isClimbingTree = climbable.type === 'tree';
+
+        if (inputState?.forward) {
+          this.position.y += climbSpeed * dt;
+        } else if (inputState?.backward) {
+          this.position.y -= climbSpeed * dt;
+        }
+        // 壁面登攀中は壁面に吸着し、水平方向の抜け・滑り落ちを防止
+        this.velocity.x *= 0.1;
+        this.velocity.z *= 0.1;
+        // 壁面を這い登る姿勢（頭を上へ垂直傾斜）
+        this.climbPitch = THREE.MathUtils.lerp(this.climbPitch, -Math.PI * 0.45, 12 * dt);
+      } else {
+        // 屋上／樹冠の上に登頂到達！通常歩行へ移行
+        this.isClimbingWall = false;
+        this.isClimbingTree = false;
+        this.climbPitch = THREE.MathUtils.lerp(this.climbPitch, 0, 10 * dt);
+      }
+    } else {
+      this.isClimbingWall = false;
+      this.isClimbingTree = false;
+      this.climbPitch = THREE.MathUtils.lerp(this.climbPitch, 0, 10 * dt);
+    }
+
+    // 地形の高さ取得（登攀中の上面、屋上、水面浅瀬、段差スロープを考慮）
     let groundY = worldManager
       ? worldManager.getGroundHeightAt(this.position.x, this.position.z, this.position.y, this.worldScale)
       : 0;
@@ -941,10 +1137,32 @@ export class PlayerInsect {
       : 0;
     this.flightOffset = THREE.MathUtils.lerp(this.flightOffset, targetFlight, 5.5 * dt);
 
-    const targetY = groundY + this.flightOffset + pounceHeight;
-    // 段差登坂時のスタックを防止（登り段差は素早くステップアップし引っかかりを解消）
-    const yFollowSpeed = targetY > this.position.y ? 20 : 12;
-    this.position.y = THREE.MathUtils.lerp(this.position.y, targetY, yFollowSpeed * dt);
+    if (!this.isClimbingWall && !this.isClimbingTree) {
+      const targetY = groundY + this.flightOffset + pounceHeight;
+      // 段差登坂時のスタックを防止（登り段差は素早くステップアップし引っかかりを解消）
+      const yFollowSpeed = targetY > this.position.y ? 20 : 12;
+      this.position.y = THREE.MathUtils.lerp(this.position.y, targetY, yFollowSpeed * dt);
+    } else {
+      this.position.y = Math.max(groundY, this.position.y);
+    }
+
+    // Lv7相当からの建造物破壊アタック判定 (§5-2 昆虫技差3種以上)
+    if (this.stageObj.stage >= 7 && worldManager?.attackBuildingAt) {
+      const attackRad = this.worldScale * 2.8;
+      if (this.isChargingHorn) {
+        // カブトムシ突進突破
+        worldManager.attackBuildingAt(this.position, attackRad, 65 * dt, 'charge', this.speciesId, soundManager, juiceManager);
+      } else if (this.abilityActiveTimer > 0 && this.speciesId === 'mantis') {
+        // カマキリ鎌切断
+        worldManager.attackBuildingAt(this.position, attackRad * 1.4, 80 * dt, 'slash', 'mantis', soundManager, juiceManager);
+      } else if (this.isFlying() && this.speciesId === 'dragonfly') {
+        // トンボ急降下陥没
+        worldManager.attackBuildingAt(this.position, attackRad * 1.2, 50 * dt, 'dive', 'dragonfly', soundManager, juiceManager);
+      } else if (this.isPouncing) {
+        // パウンスクエイク崩壊
+        worldManager.attackBuildingAt(this.position, attackRad * 1.5, 90 * dt, 'quake', this.speciesId, soundManager, juiceManager);
+      }
+    }
 
     // 脚と羽・武器のアニメーション
     this._animateParts(dt);
@@ -1010,6 +1228,41 @@ export class PlayerInsect {
   syncTransform() {
     this.mesh.position.copy(this.position);
     this.mesh.rotation.y = this.yaw;
+    this.mesh.rotation.x = this.climbPitch !== 0 ? this.climbPitch : (this.isCharging() ? 0.22 : 0);
     this.mesh.scale.setScalar(this.worldScale);
+  }
+
+  /**
+   * 中〜大型フェーズ新要素: フェロモン縄張りマーキング（§6-2）
+   * ランドマーク周辺（45m以内）で発動し拠点を制覇・永続バフ付与
+   */
+  markTerritory(worldManager, onEventBanner, soundManager, juiceManager) {
+    if (this.stageObj.stage < TERRITORY_SYSTEM.minStageRequired) {
+      onEventBanner?.('⚠️ 縄張りマーキングは【Stage 4: 人間・中型動物級】から解禁されます！');
+      return false;
+    }
+
+    const currentZone = worldManager?.getCurrentZone ? worldManager.getCurrentZone(this.position) : null;
+    const zoneId = currentZone?.id || 'unknown_area';
+    const zoneName = currentZone?.name || '未知のエリア';
+
+    if (this.capturedTerritories.includes(zoneId)) {
+      onEventBanner?.(`🏰「${zoneName}」は既にあなたの縄張りです！（制覇済み）`);
+      return false;
+    }
+
+    this.capturedTerritories.push(zoneId);
+    const count = this.capturedTerritories.length;
+
+    // バフ適用: HP全回復、GPボーナス
+    this.hp = this.maxHp;
+    this.addGp(200);
+
+    soundManager?.playStageUp();
+    juiceManager?.triggerCameraShake(0.35, 0.4);
+    juiceManager?.spawnPredationBurst(this.position, this.worldScale * 1.5, 36, [0xa855f7, 0xc084fc, 0x38bdf8]);
+
+    onEventBanner?.(`👑【縄張り制覇！】「${zoneName}」にフェロモン拠点を確立！（制覇数: ${count} 拠点 / 永続バフ付与・全回復）`);
+    return true;
   }
 }

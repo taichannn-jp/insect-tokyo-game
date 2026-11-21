@@ -208,6 +208,48 @@ export function createCreaturePrimitiveModel(subType, variantColor = null) {
       arm.position.set(s * 0.34, 1.02, 0);
       root.add(arm);
     }
+  } else if (subType === 'exterminator') {
+    // 害虫駆除特殊班（Stage 6〜7 エスカレーション §6-1）：防護服・ヘルメット・薬剤タンク・散布ガン
+    const suitMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+    const visorMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.1, metalness: 0.8, emissive: 0x713f12 });
+    const tankMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4, metalness: 0.3 });
+    const hoseMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
+
+    // 白い防護服胴体
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.76, 0.38), suitMat);
+    torso.position.set(0, 1.05, 0);
+    torso.castShadow = true;
+    root.add(torso);
+
+    // ヘルメット＆フルフェイスバイザー
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 12), suitMat);
+    head.position.set(0, 1.65, 0);
+    root.add(head);
+
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.12), visorMat);
+    visor.position.set(0, 1.66, 0.18);
+    root.add(visor);
+
+    // 背中薬剤散布タンク
+    const tank = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.22), tankMat);
+    tank.position.set(0, 1.08, -0.28);
+    root.add(tank);
+
+    // 散布ノズルガン
+    const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.72, 8), hoseMat);
+    gun.rotation.x = Math.PI * 0.5;
+    gun.position.set(0.26, 0.95, 0.45);
+    root.add(gun);
+
+    for (const s of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.7, 8), suitMat);
+      leg.position.set(s * 0.16, 0.35, 0);
+      root.add(leg);
+
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.62, 8), suitMat);
+      arm.position.set(s * 0.38, 1.02, 0);
+      root.add(arm);
+    }
   } else if (subType === 'car') {
     // 乗用車（セダン／パトカー／オープンカー）：ボディ＋キャビン＋4輪タイヤ
     const bodyMat = new THREE.MeshStandardMaterial({
@@ -281,6 +323,8 @@ export class PreyManager {
     this.juiceManager = juiceManager;
     this.soundManager = soundManager;
     this.entities = [];
+    this.exterminatorSpawnTimer = 6.0;
+    this.hasAlertedExterminators = false;
 
     this._spawnInitialPopulation();
   }
@@ -549,56 +593,56 @@ export class PreyManager {
     }
 
     // ---------------------------------------------------------
-    // 4. 人間（Stage 4: 都市の脅威級解放、通勤・観光・生活スケジュール）: 46人
+    // 4. 人間（Stage 4: 人間・中型動物級解放、実物大約1.7m是正、生活スケジュール）: 34人
     // 昼間は観光客・店員、夕方は帰宅ラッシュ、夜は歓楽街の酔客・メイド
     // ---------------------------------------------------------
     const humanCoords = [
       // 上野公園
-      { name: '上野公園の朝ランナー', x: -34, z: -64, len: 1.15, gp: 290, color: 0xef4444, sched: 'day' },
-      { name: '不忍池の散歩老人', x: 14, z: -48, len: 0.95, gp: 270, color: 0xf59e0b, sched: 'day' },
-      { name: '西郷銅像前の観光ガイド', x: -6, z: -78, len: 1.25, gp: 310, color: 0x3b82f6, sched: 'day' },
+      { name: '上野公園の朝ランナー', x: -34, z: -64, len: 1.74, gp: 380, color: 0xef4444, sched: 'day' },
+      { name: '不忍池の散歩老人', x: 14, z: -48, len: 1.62, gp: 350, color: 0xf59e0b, sched: 'day' },
+      { name: '西郷銅像前の観光ガイド', x: -6, z: -78, len: 1.70, gp: 370, color: 0x3b82f6, sched: 'day' },
       // コンビニ
-      { name: 'コンビニ店員（昼番）', x: 98, z: -12, len: 0.85, gp: 260, color: 0x10b981, sched: 'day' },
-      { name: 'コンビニ夜勤バイト', x: 104, z: -14, len: 0.90, gp: 270, color: 0x64748b, sched: 'night' },
-      { name: 'コンビニ買い物客', x: 114, z: -18, len: 1.05, gp: 280, color: 0x3b82f6, sched: 'all' },
+      { name: 'コンビニ店員（昼番）', x: 98, z: -12, len: 1.68, gp: 360, color: 0x10b981, sched: 'day' },
+      { name: 'コンビニ夜勤バイト', x: 104, z: -14, len: 1.72, gp: 375, color: 0x64748b, sched: 'night' },
+      { name: 'コンビニ買い物客', x: 114, z: -18, len: 1.75, gp: 390, color: 0x3b82f6, sched: 'all' },
       // 秋葉原
-      { name: '秋葉原のメイドカフェ店員', x: 36, z: -38, len: 1.15, gp: 290, color: 0xf43f5e, sched: 'all' },
-      { name: '秋葉原の電子工作マニア', x: 30, z: -44, len: 1.35, gp: 310, color: 0x3b82f6, sched: 'day' },
-      { name: '中央通りのコスプレイヤー', x: 42, z: -40, len: 1.20, gp: 300, color: 0xa855f7, sched: 'twilight' },
+      { name: '秋葉原のメイドカフェ店員', x: 36, z: -38, len: 1.60, gp: 350, color: 0xf43f5e, sched: 'all' },
+      { name: '秋葉原の電子工作マニア', x: 30, z: -44, len: 1.73, gp: 380, color: 0x3b82f6, sched: 'day' },
+      { name: '中央通りのコスプレイヤー', x: 42, z: -40, len: 1.65, gp: 360, color: 0xa855f7, sched: 'twilight' },
       // 東京駅・丸の内
-      { name: '丸の内のエリート銀行員', x: 12, z: -8, len: 1.6, gp: 360, color: 0x1e293b, sched: 'day' },
-      { name: '行幸通りの散歩ビジネスマン', x: -6, z: 2, len: 1.45, gp: 330, color: 0x475569, sched: 'day' },
-      { name: '東京駅丸の内口の駅員', x: 16, z: 4, len: 1.55, gp: 350, color: 0x1e3a8a, sched: 'all' },
+      { name: '丸の内のエリート銀行員', x: 12, z: -8, len: 1.78, gp: 420, color: 0x1e293b, sched: 'day' },
+      { name: '行幸通りの散歩ビジネスマン', x: -6, z: 2, len: 1.72, gp: 390, color: 0x475569, sched: 'day' },
+      { name: '東京駅丸の内口の駅員', x: 16, z: 4, len: 1.75, gp: 400, color: 0x1e3a8a, sched: 'all' },
       // 浅草・両国
-      { name: '浅草の人力車車夫', x: 76, z: -92, len: 1.55, gp: 350, color: 0x0f172a, sched: 'day' },
-      { name: '浅草寺の外国人観光客A', x: 84, z: -86, len: 1.4, gp: 320, color: 0x059669, sched: 'day' },
-      { name: '仲見世通りの着物観光客', x: 80, z: -96, len: 1.25, gp: 310, color: 0xec4899, sched: 'day' },
+      { name: '浅草の人力車車夫', x: 76, z: -92, len: 1.76, gp: 410, color: 0x0f172a, sched: 'day' },
+      { name: '浅草寺の外国人観光客A', x: 84, z: -86, len: 1.82, gp: 430, color: 0x059669, sched: 'day' },
+      { name: '仲見世通りの着物観光客', x: 80, z: -96, len: 1.63, gp: 360, color: 0xec4899, sched: 'day' },
       // 六本木
-      { name: '六本木ヒルズのセレブ', x: -40, z: 64, len: 1.5, gp: 340, color: 0x8b5cf6, sched: 'night' },
-      { name: '六本木クラブ街の警備員', x: -46, z: 60, len: 1.65, gp: 365, color: 0x1e293b, sched: 'night' },
+      { name: '六本木ヒルズのセレブ', x: -40, z: 64, len: 1.68, gp: 380, color: 0x8b5cf6, sched: 'night' },
+      { name: '六本木クラブ街の警備員', x: -46, z: 60, len: 1.80, gp: 440, color: 0x1e293b, sched: 'night' },
       // 豊洲市場
-      { name: '豊洲市場の競り人', x: 248, z: 152, len: 1.5, gp: 340, color: 0x0284c7, sched: 'day' },
-      { name: '水産仲卸のターレ運転手', x: 254, z: 164, len: 1.4, gp: 325, color: 0x16a34a, sched: 'day' },
+      { name: '豊洲市場の競り人', x: 248, z: 152, len: 1.74, gp: 400, color: 0x0284c7, sched: 'day' },
+      { name: '水産仲卸のターレ運転手', x: 254, z: 164, len: 1.70, gp: 385, color: 0x16a34a, sched: 'day' },
       // 品川
-      { name: '品川の新幹線運転士', x: 8, z: 162, len: 1.6, gp: 355, color: 0x1e293b, sched: 'all' },
-      { name: '品川駅港南口の通勤ラッシュ客', x: -4, z: 154, len: 1.45, gp: 330, color: 0x334155, sched: 'twilight' },
+      { name: '品川の新幹線運転士', x: 8, z: 162, len: 1.75, gp: 410, color: 0x1e293b, sched: 'all' },
+      { name: '品川駅港南口の通勤ラッシュ客', x: -4, z: 154, len: 1.71, gp: 390, color: 0x334155, sched: 'twilight' },
       // 池袋
-      { name: '池袋サンシャイン通りの若者', x: -118, z: -198, len: 1.35, gp: 320, color: 0xa855f7, sched: 'day' },
-      { name: '池袋西口の酔客', x: -126, z: -212, len: 1.3, gp: 310, color: 0xd97706, sched: 'night' },
+      { name: '池袋サンシャイン通りの若者', x: -118, z: -198, len: 1.72, gp: 390, color: 0xa855f7, sched: 'day' },
+      { name: '池袋西口の酔客', x: -126, z: -212, len: 1.68, gp: 370, color: 0xd97706, sched: 'night' },
       // 井の頭公園
-      { name: '井の頭公園のスワンボート客', x: -272, z: 12, len: 1.4, gp: 325, color: 0x10b981, sched: 'day' },
-      { name: '池畔ベンチの読書家', x: -282, z: 6, len: 1.25, gp: 310, color: 0x64748b, sched: 'day' },
+      { name: '井の頭公園のスワンボート客', x: -272, z: 12, len: 1.66, gp: 375, color: 0x10b981, sched: 'day' },
+      { name: '池畔ベンチの読書家', x: -282, z: 6, len: 1.64, gp: 365, color: 0x64748b, sched: 'day' },
       // 多摩川河川敷
-      { name: '多摩川河川敷の投げ釣り人', x: -92, z: 292, len: 1.55, gp: 350, color: 0x84cc16, sched: 'day' },
-      { name: '土手のサイクリング選手', x: -104, z: 282, len: 1.45, gp: 335, color: 0x06b6d4, sched: 'day' },
+      { name: '多摩川河川敷の投げ釣り人', x: -92, z: 292, len: 1.74, gp: 400, color: 0x84cc16, sched: 'day' },
+      { name: '土手のサイクリング選手', x: -104, z: 282, len: 1.75, gp: 410, color: 0x06b6d4, sched: 'day' },
       // 新宿・渋谷・お台場
-      { name: '西新宿のサラリーマン', x: -112, z: -58, len: 1.55, gp: 350, color: 0x1e293b, sched: 'day' },
-      { name: '歌舞伎町の客引き', x: -116, z: -76, len: 1.4, gp: 325, color: 0x111827, sched: 'night' },
-      { name: '渋谷スクランブルの若者A', x: -112, z: 76, len: 1.3, gp: 310, color: 0x2563eb, sched: 'all' },
-      { name: '渋谷スクランブルの若者B', x: -106, z: 80, len: 1.35, gp: 320, color: 0xf43f5e, sched: 'all' },
-      { name: '渋谷センター街の通行人', x: -124, z: 68, len: 1.5, gp: 340, color: 0x7c3aed, sched: 'night' },
-      { name: '東京タワー観光客', x: 16, z: 38, len: 1.25, gp: 310, color: 0x6366f1, sched: 'day' },
-      { name: 'お台場海浜公園のカップル', x: 132, z: 138, len: 1.4, gp: 330, color: 0xd97706, sched: 'twilight' }
+      { name: '西新宿のサラリーマン', x: -112, z: -58, len: 1.76, gp: 410, color: 0x1e293b, sched: 'day' },
+      { name: '歌舞伎町の客引き', x: -116, z: -76, len: 1.73, gp: 395, color: 0x111827, sched: 'night' },
+      { name: '渋谷スクランブルの若者A', x: -112, z: 76, len: 1.70, gp: 380, color: 0x2563eb, sched: 'all' },
+      { name: '渋谷スクランブルの若者B', x: -106, z: 80, len: 1.68, gp: 375, color: 0xf43f5e, sched: 'all' },
+      { name: '渋谷センター街の通行人', x: -124, z: 68, len: 1.72, gp: 390, color: 0x7c3aed, sched: 'night' },
+      { name: '東京タワー観光客', x: 16, z: 38, len: 1.65, gp: 370, color: 0x6366f1, sched: 'day' },
+      { name: 'お台場海浜公園のカップル', x: 132, z: 138, len: 1.71, gp: 390, color: 0xd97706, sched: 'twilight' }
     ];
 
     for (const h of humanCoords) {
@@ -621,25 +665,25 @@ export class PreyManager {
     // 5. 乗用車・パトカー・タクシー（Stage 5: 怪獣昆虫級解放）: 24台
     // ---------------------------------------------------------
     const carCoords = [
-      { name: '芝公園コンパクトカー', x: -10, z: 54, len: 2.3, gp: 520, color: 0x3b82f6 },
-      { name: '東京タワー前セダン', x: 28, z: 34, len: 2.7, gp: 560, color: 0x94a3b8 },
-      { name: '東京イエロータクシー', x: -24, z: -10, len: 3.1, gp: 600, color: 0xfacc15 },
-      { name: '警視庁パトロールカー', x: 42, z: -10, len: 3.5, gp: 650, color: 0x1e293b },
-      { name: '渋谷スポーツクーペ', x: -74, z: 78, len: 3.0, gp: 590, color: 0xef4444 },
-      { name: '墨田ファミリーワゴン', x: 118, z: -52, len: 3.8, gp: 680, color: 0x10b981 },
-      { name: '新宿駅前タクシー', x: -112, z: -36, len: 3.3, gp: 620, color: 0xf59e0b },
-      { name: 'お台場湾岸セダン', x: 124, z: 132, len: 4.2, gp: 720, color: 0x334155 },
-      { name: 'レインボーブリッジ走行車', x: 74, z: 100, len: 2.8, gp: 570, color: 0xe2e8f0 },
-      { name: '明治通りステーションワゴン', x: -112, z: 24, len: 3.9, gp: 690, color: 0x2563eb },
+      { name: '芝公園コンパクトカー', x: -10, z: 54, len: 4.0, gp: 540, color: 0x3b82f6 },
+      { name: '東京タワー前セダン', x: 28, z: 34, len: 4.6, gp: 590, color: 0x94a3b8 },
+      { name: '東京イエロータクシー', x: -24, z: -10, len: 4.5, gp: 600, color: 0xfacc15 },
+      { name: '警視庁パトロールカー', x: 42, z: -10, len: 4.7, gp: 650, color: 0x1e293b },
+      { name: '渋谷スポーツクーペ', x: -74, z: 78, len: 4.4, gp: 590, color: 0xef4444 },
+      { name: '墨田ファミリーワゴン', x: 118, z: -52, len: 4.8, gp: 680, color: 0x10b981 },
+      { name: '新宿駅前タクシー', x: -112, z: -36, len: 4.5, gp: 620, color: 0xf59e0b },
+      { name: 'お台場湾岸セダン', x: 124, z: 132, len: 4.7, gp: 720, color: 0x334155 },
+      { name: 'レインボーブリッジ走行車', x: 74, z: 100, len: 4.5, gp: 570, color: 0xe2e8f0 },
+      { name: '明治通りステーションワゴン', x: -112, z: 24, len: 4.8, gp: 690, color: 0x2563eb },
       // 新規地区車両
-      { name: '秋葉原キャラクター痛車', x: 28, z: -38, len: 2.9, gp: 580, color: 0xf43f5e },
-      { name: '丸の内役員専用黒塗りハイヤー', x: 14, z: 4, len: 3.4, gp: 640, color: 0x09090b },
-      { name: '浅草観光人力車（車扱い）', x: 78, z: -84, len: 2.4, gp: 510, color: 0x854d0e },
-      { name: '六本木高級オープンクーペ', x: -46, z: 64, len: 3.2, gp: 620, color: 0x1d4ed8 },
-      { name: '六本木スーパーカー', x: -38, z: 70, len: 3.6, gp: 660, color: 0xe11d48 },
-      { name: '豊洲市場小型ターレットトラック', x: 252, z: 158, len: 2.4, gp: 530, color: 0x16a34a },
-      { name: '品川駅前タクシー', x: -8, z: 146, len: 3.2, gp: 610, color: 0xfacc15 },
-      { name: '池袋明治通りパトカー', x: -120, z: -200, len: 3.4, gp: 640, color: 0x18181b }
+      { name: '秋葉原キャラクター痛車', x: 28, z: -38, len: 4.4, gp: 580, color: 0xf43f5e },
+      { name: '丸の内役員専用黒塗りハイヤー', x: 14, z: 4, len: 4.9, gp: 640, color: 0x09090b },
+      { name: '浅草観光人力車（車扱い）', x: 78, z: -84, len: 2.8, gp: 510, color: 0x854d0e },
+      { name: '六本木高級オープンクーペ', x: -46, z: 64, len: 4.6, gp: 620, color: 0x1d4ed8 },
+      { name: '六本木スーパーカー', x: -38, z: 70, len: 4.5, gp: 660, color: 0xe11d48 },
+      { name: '豊洲市場小型ターレットトラック', x: 252, z: 158, len: 3.2, gp: 530, color: 0x16a34a },
+      { name: '品川駅前タクシー', x: -8, z: 146, len: 4.5, gp: 610, color: 0xfacc15 },
+      { name: '池袋明治通りパトカー', x: -120, z: -200, len: 4.7, gp: 640, color: 0x18181b }
     ];
 
     for (const c of carCoords) {
@@ -662,20 +706,20 @@ export class PreyManager {
     // 6. 大型トラック・バス・新幹線（Stage 6: 巨大昆虫王級解放）: 16台
     // ---------------------------------------------------------
     const truckCoords = [
-      { name: '浅草配送トラック（2t）', x: 96, z: 12, len: 5.6, gp: 950, color: 0x059669 },
-      { name: 'スカイツリー搬入トラック', x: 152, z: -10, len: 6.2, gp: 1050, color: 0x2563eb },
-      { name: '新宿大型カーゴトラック', x: -112, z: -112, len: 7.4, gp: 1180, color: 0xd97706 },
-      { name: '渋谷都営路線バス', x: -92, z: 78, len: 8.2, gp: 1250, color: 0x0284c7 },
-      { name: 'お台場コンテナトレーラー（10t）', x: 118, z: 154, len: 9.5, gp: 1400, color: 0xdc2626 },
-      { name: '靖国通りダンプトラック', x: -78, z: -10, len: 6.8, gp: 1120, color: 0xca8a04 },
-      { name: '湾岸長距離輸送トラック', x: 32, z: 78, len: 8.6, gp: 1300, color: 0x4f46e5 },
-      { name: 'お台場メガコンボイトラック', x: 162, z: 156, len: 10.2, gp: 1500, color: 0x0f766e },
+      { name: '浅草配送トラック（2t）', x: 96, z: 12, len: 7.2, gp: 950, color: 0x059669 },
+      { name: 'スカイツリー搬入トラック', x: 152, z: -10, len: 8.5, gp: 1050, color: 0x2563eb },
+      { name: '新宿大型カーゴトラック', x: -112, z: -112, len: 11.5, gp: 1200, color: 0xd97706 },
+      { name: '渋谷都営路線バス', x: -92, z: 78, len: 10.8, gp: 1250, color: 0x0284c7 },
+      { name: 'お台場コンテナトレーラー（10t）', x: 118, z: 154, len: 12.0, gp: 1400, color: 0xdc2626 },
+      { name: '靖国通りダンプトラック', x: -78, z: -10, len: 9.5, gp: 1120, color: 0xca8a04 },
+      { name: '湾岸長距離輸送トラック', x: 32, z: 78, len: 11.8, gp: 1350, color: 0x4f46e5 },
+      { name: 'お台場メガコンボイトラック', x: 162, z: 156, len: 12.5, gp: 1500, color: 0x0f766e },
       // 新規地区大型車両・列車
-      { name: '秋葉原電子パーツ配送トラック', x: 42, z: -44, len: 6.0, gp: 1020, color: 0xeab308 },
-      { name: '丸の内定期観光バス（はとバス風）', x: 4, z: -12, len: 9.8, gp: 1450, color: 0xfacc15 },
-      { name: '豊洲大型活魚輸送冷凍車', x: 260, z: 150, len: 8.8, gp: 1350, color: 0x0284c7 },
-      { name: '多摩川河川工事ダンプトラック', x: -98, z: 280, len: 7.2, gp: 1150, color: 0xd97706 },
-      { name: '新幹線N700系（巨大新幹線）', x: 8, z: 165, len: 12.8, gp: 2200, color: 0xf8fafc }
+      { name: '秋葉原電子パーツ配送トラック', x: 42, z: -44, len: 8.2, gp: 1020, color: 0xeab308 },
+      { name: '丸の内定期観光バス（はとバス風）', x: 4, z: -12, len: 11.2, gp: 1450, color: 0xfacc15 },
+      { name: '豊洲大型活魚輸送冷凍車', x: 260, z: 150, len: 11.4, gp: 1350, color: 0x0284c7 },
+      { name: '多摩川河川工事ダンプトラック', x: -98, z: 280, len: 9.8, gp: 1150, color: 0xd97706 },
+      { name: '新幹線N700系（巨大新幹線）', x: 8, z: 165, len: 26.5, gp: 2500, color: 0xf8fafc }
     ];
 
     for (const t of truckCoords) {
@@ -873,12 +917,51 @@ export class PreyManager {
     let closestThreat = null;
     let minThreatDist = 999;
 
+    // プレイヤーの隠蔽・擬態状態（§3 捕食者クラス分離）
+    const stealth = player.getStealthState ? player.getStealthState(this.worldManager) : { isStealthed: false, stealthFactor: 0, isExposed: true };
+
     // 現在の時間帯フェーズ判定
     let currentPhase = 'day';
     if (gameHour >= 16.5 && gameHour < 19.5) {
       currentPhase = 'twilight';
     } else if (gameHour >= 19.5 || gameHour < 6.0) {
       currentPhase = 'night';
+    }
+
+    // ---------------------------------------------------------
+    // 人間側エスカレーション: 害虫駆除特殊班の定期出動 (§6-1)
+    // ---------------------------------------------------------
+    const pStage = player.stageObj.stage;
+    if (pStage >= 6) {
+      this.exterminatorSpawnTimer -= dt;
+      const activeExterminators = this.entities.filter((e) => e.alive && e.subType === 'exterminator');
+      if (this.exterminatorSpawnTimer <= 0 && activeExterminators.length < 4) {
+        this.exterminatorSpawnTimer = 12.0;
+        const angle = Math.random() * Math.PI * 2;
+        const spawnDist = 48 + Math.random() * 16;
+        const exX = pPos.x + Math.sin(angle) * spawnDist;
+        const exZ = pPos.z + Math.cos(angle) * spawnDist;
+
+        this.spawnEntity({
+          category: 'humans',
+          subType: 'exterminator',
+          displayName: '防護服の害虫駆除隊員',
+          requiredStage: 4,
+          bodyLength: 1.76,
+          gpValue: 950,
+          x: exX,
+          z: exZ,
+          activeSchedule: 'all',
+          isAggressivePredator: true
+        });
+
+        if (!this.hasAlertedExterminators) {
+          this.hasAlertedExterminators = true;
+          onEventText?.('🚨【厳戒警報】害虫駆除特殊班が現場に急行！包囲網を展開中！');
+        }
+      }
+    } else {
+      this.hasAlertedExterminators = false;
     }
 
     for (const ent of this.entities) {
@@ -945,8 +1028,43 @@ export class PreyManager {
       const edibleNow = this.canPlayerEat(player, ent);
       const isThreat = !edibleNow && ent.bodyLength > player.bodyLength * 0.95;
 
-      // 天敵接近検出（距離30以内、かつ活動中の格上天敵）
-      if (isThreat && !ent.isSleeping && distXZ < 30 && Math.abs(dy) < 5.5) {
+      // 捕食者クラス別の検知判定（§3 隠蔽・擬態システム）
+      const isHumanOrCar = ent.category === 'humans' || ent.category === 'cars' || ent.category === 'trucks' ||
+                           (ent.speciesId && (ent.speciesId === 'human' || ent.speciesId === 'car' || ent.speciesId === 'truck')) ||
+                           (ent.id && (ent.id.includes('human') || ent.id.includes('car') || ent.id.includes('taxi') || ent.id.includes('truck') || ent.id.includes('bus')));
+      const isPet = (ent.speciesId && (ent.speciesId === 'cat' || ent.speciesId === 'dog')) ||
+                    (ent.id && (ent.id.includes('cat') || ent.id.includes('dog')));
+
+      let canDetect = false;
+      let detectRange = 14;
+
+      if (isHumanOrCar) {
+        // 人間・車：隠蔽中は検知不可。開けた場所（露出中）のみ検知。ネズミ未満の微小サイズは至近距離でのみ検知
+        if (!stealth.isStealthed) {
+          if (player.worldScale < 1.0) {
+            detectRange = 4.2;
+          } else {
+            detectRange = Math.max(16, ent.worldScale * 8.5);
+          }
+          canDetect = distXZ < detectRange;
+        }
+      } else if (isPet) {
+        // 猫・犬：嗅覚・聴覚で隠蔽を部分貫通（検知距離35%に減衰するがゼロにはならない）。序盤の主脅威
+        if (stealth.isStealthed) {
+          detectRange = Math.max(5.8, ent.worldScale * 3.6);
+        } else {
+          detectRange = Math.max(18, ent.worldScale * 9.5);
+        }
+        canDetect = distXZ < detectRange;
+      } else {
+        // 大型昆虫・鳥：従来通り検知。隠蔽時は約28%検知範囲緩和
+        const stealthMod = stealth.isStealthed ? (1.0 - stealth.stealthFactor * 0.28) : 1.0;
+        detectRange = Math.max(14, ent.worldScale * 9) * stealthMod;
+        canDetect = distXZ < detectRange;
+      }
+
+      // 天敵接近検出（距離30以内、かつ活動中でプレイヤーを検知している格上天敵）
+      if (isThreat && !ent.isSleeping && canDetect && distXZ < 30 && Math.abs(dy) < 5.5) {
         dangerClose = true;
         if (distXZ < minThreatDist) {
           minThreatDist = distXZ;
@@ -995,14 +1113,51 @@ export class PreyManager {
         const detectRange = Math.max(14, ent.worldScale * 9);
 
         if (edibleNow && distXZ < detectRange && Math.abs(dy) < 5) {
-          // 逃走AI
-          ent.yaw = Math.atan2(-dx, -dz);
-          ent.position.x += Math.sin(ent.yaw) * baseSpeed * 0.85 * dt;
-          ent.position.z += Math.cos(ent.yaw) * baseSpeed * 0.85 * dt;
+          // 逃走／迎撃AI（人間エスカレーション§6-1対応）
+          let escapeMult = 0.85;
+          if (ent.subType === 'exterminator') {
+            // 害虫駆除隊員は逃げず、プレイヤーへ向かって果敢に前進迎撃！
+            ent.yaw = Math.atan2(dx, dz);
+            ent.position.x += Math.sin(ent.yaw) * baseSpeed * 1.15 * dt;
+            ent.position.z += Math.cos(ent.yaw) * baseSpeed * 1.15 * dt;
+            escapeMult = 0; // 通常の逃走ベクトル加算をスキップ
+
+            // 距離16m以内で高圧薬剤噴霧攻撃
+            if (distXZ < 16 && Math.abs(dy) < 5) {
+              ent.sprayTimer = (ent.sprayTimer || 0) + dt;
+              if (ent.sprayTimer > 2.2) {
+                ent.sprayTimer = 0;
+                this.juiceManager?.spawnPredationBurst(ent.position, 1.6, 14, [0xf8fafc, 0xfef08a, 0x0284c7]);
+                this.soundManager?.playHitDamage();
+                player.takeDamage(16, new THREE.Vector3(-dx, 0, -dz).normalize());
+                onEventText?.('⚠️【化学殺虫噴霧！】害虫駆除特殊班の高圧薬剤攻撃！');
+              }
+            }
+          } else if (ent.subType === 'human') {
+            const pStage = player.stageObj.stage;
+            if (pStage === 4) {
+              escapeMult = 1.15; // 怪虫目撃パニック逃走
+            } else if (pStage === 5) {
+              // 距離24m以遠は野次馬・スマホ撮影で立ち止まり、至近距離で脱兎の如く逃亡
+              if (distXZ > 20) {
+                ent.yaw = Math.atan2(dx, dz); // プレイヤーを撮影注視
+                escapeMult = 0.0;
+              } else {
+                escapeMult = 1.35;
+              }
+            } else if (pStage >= 6) {
+              escapeMult = 1.55; // 厳戒態勢！即時退避
+            }
+          }
+          if (escapeMult > 0) {
+            ent.yaw = Math.atan2(-dx, -dz);
+            ent.position.x += Math.sin(ent.yaw) * baseSpeed * escapeMult * dt;
+            ent.position.z += Math.cos(ent.yaw) * baseSpeed * escapeMult * dt;
+          }
         } else if (
           isThreat &&
           ent.isAggressivePredator &&
-          distXZ < detectRange &&
+          canDetect &&
           Math.abs(dy) < 4.5 &&
           !player.isFlying()
         ) {
@@ -1047,6 +1202,29 @@ export class PreyManager {
       if (vacuumMultiplier > 1.0 && edibleNow && distXZ < contactRadius * 1.45 && Math.abs(dy) < vertAllowance) {
         ent.position.x = THREE.MathUtils.lerp(ent.position.x, pPos.x, 7 * dt);
         ent.position.z = THREE.MathUtils.lerp(ent.position.z, pPos.z, 7 * dt);
+      }
+
+      // カブトムシの突進（ホーンチャージ）によるスタン体当たり判定（§1-2）
+      if (player.isCharging && player.isCharging() && distXZ < contactRadius * 1.8 && Math.abs(dy) < vertAllowance * 1.2) {
+        const pFwdX = Math.sin(player.yaw);
+        const pFwdZ = Math.cos(player.yaw);
+        const toEntX = ent.position.x - pPos.x;
+        const toEntZ = ent.position.z - pPos.z;
+        const dot = (pFwdX * toEntX + pFwdZ * toEntZ) / Math.max(0.001, distXZ);
+        if (dot > 0.25) {
+          if (!edibleNow && ent.stunnedTimer <= 0) {
+            ent.stunnedTimer = 4.5;
+            // 獲物を少し前方に突き飛ばす
+            ent.position.x += pFwdX * 2.2;
+            ent.position.z += pFwdZ * 2.2;
+            this.soundManager?.playAbility('beetle');
+            if (this.juiceManager) {
+              this.juiceManager.triggerHitStop(0.06);
+              this.juiceManager.triggerCameraShake(0.18, 0.2);
+            }
+            onEventText?.(`【角撃スタン！】${ent.displayName} を強烈な体当たりでスタンさせた！[Space]を離してその場で捕食せよ！`);
+          }
+        }
       }
 
       if (distXZ < contactRadius && Math.abs(dy) < vertAllowance) {
