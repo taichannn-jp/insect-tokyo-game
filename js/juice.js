@@ -299,4 +299,88 @@ export class JuiceManager {
 
     return effectiveDt;
   }
+
+  /**
+   * カブトムシ突進スキッド停止時の土煙・粉塵パーティクル
+   */
+  triggerSkidParticles(pos, yaw) {
+    const count = 14;
+    let spawned = 0;
+    for (const p of this.particles) {
+      if (p.active) continue;
+
+      p.active = true;
+      p.mesh.visible = true;
+      p.pos.set(
+        pos.x + (Math.random() - 0.5) * 0.8,
+        pos.y + 0.1,
+        pos.z + (Math.random() - 0.5) * 0.8
+      );
+      p.mesh.position.copy(p.pos);
+
+      // 前方逆方向＋斜め上へ土煙が吹き出す
+      const backwardX = -Math.sin(yaw);
+      const backwardZ = -Math.cos(yaw);
+      p.vel.set(
+        backwardX * (4 + Math.random() * 4) + (Math.random() - 0.5) * 3,
+        2.5 + Math.random() * 3.5,
+        backwardZ * (4 + Math.random() * 4) + (Math.random() - 0.5) * 3
+      );
+
+      p.life = 0;
+      p.maxLife = 0.35 + Math.random() * 0.25;
+      p.baseScale = 0.8 + Math.random() * 0.6;
+      p.mesh.material.color.setHex(0xc2b280); // 土色
+      p.mesh.material.opacity = 0.85;
+
+      spawned++;
+      if (spawned >= count) break;
+    }
+  }
+
+  /**
+   * 建造物破壊ジュース（激震カメラシェイク・ヒットストップ・瓦礫飛散パーティクル）
+   */
+  triggerBuildingDestructionJuice(pos, attackType = 'charge') {
+    // 1. ヒットストップ
+    this.triggerHitStop(0.12);
+
+    // 2. 超重力カメラシェイク
+    this.triggerCameraShake(0.68, 0.45);
+
+    // 3. 瓦礫・粉塵パーティクル飛散（36個）
+    const count = 36;
+    let spawned = 0;
+    for (const p of this.particles) {
+      if (p.active) continue;
+
+      p.active = true;
+      p.mesh.visible = true;
+      p.pos.set(
+        pos.x + (Math.random() - 0.5) * 8.0,
+        pos.y + 2.0 + Math.random() * 8.0,
+        pos.z + (Math.random() - 0.5) * 8.0
+      );
+      p.mesh.position.copy(p.pos);
+
+      // 放射状に高速飛散
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 8.0 + Math.random() * 12.0;
+      p.vel.set(
+        Math.cos(angle) * speed,
+        6.0 + Math.random() * 10.0,
+        Math.sin(angle) * speed
+      );
+
+      p.life = 0;
+      p.maxLife = 0.55 + Math.random() * 0.35;
+      p.baseScale = 1.4 + Math.random() * 1.2;
+      // コンクリートグレー・レンガ色の瓦礫
+      p.mesh.material.color.setHex(Math.random() > 0.5 ? 0x94a3b8 : 0x78350f);
+      p.mesh.material.opacity = 0.95;
+
+      spawned++;
+      if (spawned >= count) break;
+    }
+  }
 }

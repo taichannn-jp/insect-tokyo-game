@@ -993,4 +993,110 @@ kbd {
   }
 }
 
+/* 隠蔽潜伏ステルスヴィネットオーバーレイ（§3） */
+.stealth-vignette-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 11;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  box-shadow: inset 0 0 90px rgba(16, 185, 129, 0.32), inset 0 0 180px rgba(6, 78, 59, 0.42);
+}
+
+.stealth-vignette-overlay.active {
+  opacity: 1;
+}
+
+/* 隠蔽・露出ステータスHUDバッジ */
+.hud-stealth-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: all 0.25s ease;
+}
+
+.hud-stealth-badge.stealth-active {
+  background: rgba(16, 185, 129, 0.22);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.2);
+}
+
+.hud-stealth-badge.stealth-exposed {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.2);
+}
+
+/* 人間側エスカレーション手配度バッジ */
+.hud-threat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: all 0.25s ease;
+}
+
+.hud-threat-badge.threat-lvl-1 {
+  background: rgba(100, 116, 139, 0.2);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.hud-threat-badge.threat-lvl-2 {
+  background: rgba(234, 179, 8, 0.22);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+}
+
+.hud-threat-badge.threat-lvl-3 {
+  background: rgba(249, 115, 22, 0.26);
+  color: #fb923c;
+  border: 1px solid rgba(251, 146, 60, 0.5);
+  box-shadow: 0 0 8px rgba(249, 115, 22, 0.3);
+}
+
+.hud-threat-badge.threat-lvl-4 {
+  background: rgba(239, 68, 68, 0.3);
+  color: #f87171;
+  border: 1px solid rgba(248, 113, 113, 0.6);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.4);
+  animation: dangerPulse 1.4s infinite ease-in-out;
+}
+
+.hud-threat-badge.threat-lvl-5 {
+  background: rgba(168, 85, 247, 0.35);
+  color: #e879f9;
+  border: 1px solid rgba(232, 121, 249, 0.7);
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.5);
+  animation: dangerPulse 0.9s infinite ease-in-out;
+}
+
+/* 縄張り制覇バッジ */
+.hud-territory-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(168, 85, 247, 0.22);
+  color: #c084fc;
+  border: 1px solid rgba(192, 132, 252, 0.45);
+  box-shadow: 0 0 8px rgba(168, 85, 247, 0.25);
+}
+
+
 

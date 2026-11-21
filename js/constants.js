@@ -50,9 +50,9 @@ export const INSECT_SPECIES = {
     spawnZoneHint: '上野公園の草むら（大樹・ケヤキ並木の根元付近）',
     ability: {
       name: '突進（ホーンチャージ）',
-      description: '角を構えて猛烈に体当たり！1段階格上（または体長1.8倍まで）の獲物や捕食者を怯ませ、スタン中は捕食可能になる。',
+      description: '角を構えて猛進！長押し中のみ突進し離して即停止。スタン中の獲物をその場で捕食可能。',
       duration: 1.3,
-      cooldown: 6.0,
+      cooldown: 5.0,
       chargeSpeedMultiplier: 3.1,
       stunDuration: 4.5,
       bonusSizeAllowance: 1.85
@@ -153,44 +153,45 @@ export const GROWTH_STAGES = [
     id: 'stage_same',
     name: '微小昆虫級',
     minGp: 0,
-    nextGp: 100,
+    nextGp: 450,
     minLength: 0.008, // 8mm
-    maxLength: 0.024, // 24mm
+    maxLength: 0.032, // 32mm
     unlockedPreyCategory: 'same_species',
-    unlockedLabel: '同種の昆虫',
-    agencyHighlight: '草むらのミクロ世界を探索し、同種の小型虫を捕食',
+    unlockedLabel: '同種の小型昆虫・微小害虫',
+    agencyHighlight: '草むらのミクロ世界を探索し、同種の小型虫を捕食。【壁面・樹木登攀】解禁！',
     unlockedAreas: [
       { name: '上野公園の草むら', desc: '身を隠せる安全な茂みとクローバー' },
-      { name: '地中トンネル', desc: '天敵鳥類の目を逃れる地下ルート' },
-      { name: '都心排水溝', desc: '水分と小虫が集まる苔のパイプ' }
+      { name: '奥羽・北関東広大森林', desc: '巨木の幹や樹皮に群がる微小昆虫' },
+      { name: '都心排水溝＆側溝', desc: '水分と小虫が集まる苔のパイプ' }
     ],
     unlockedMovements: [
-      { name: '基本移動 & [Space]固有能力', desc: '種族ごとのダッシュ/突進/鎌/飛行/巣' }
+      { name: '【壁面＆樹木登攀】[Wキー]', desc: 'ビルの外壁や木の幹を垂直に登り屋上・樹上へ到達' },
+      { name: '基本移動 & [Space]固有能力', desc: '種族ごとのダッシュ/長押し突進/鎌/飛行/巣' }
     ],
     unlockedPreyList: [
-      { name: '同種の小型個体', reward: '+20〜30 GP' }
+      { name: '同種の小型個体・微小虫', reward: '+18〜28 GP' }
     ],
-    description: 'まだ生まれたての小さな個体。目の前の小型昆虫を食べて1分以内に進化しよう。'
+    description: 'まだ生まれたての小さな個体。目の前の小型昆虫を食べ、壁や木を登って生き延びよう。'
   },
   {
     stage: 2,
     id: 'stage_insects',
     name: '大型昆虫級',
-    minGp: 100,
-    nextGp: 320,
-    minLength: 0.024, // 2.4cm
-    maxLength: 0.09,  // 9.0cm
+    minGp: 450,
+    nextGp: 1800,
+    minLength: 0.032, // 3.2cm
+    maxLength: 0.15,  // 15cm
     unlockedPreyCategory: 'other_insects',
     unlockedLabel: '他の昆虫（全5種・バッタ・セミ・甲虫等）',
     agencyHighlight: '他の昆虫を全て捕食可能！捕食吸引バキューム解禁',
     unlockedAreas: [
-      { name: '公園遊歩道・ケヤキ並木', desc: '樹液に集まる甲虫やセミ' },
+      { name: 'ケヤキ並木・武蔵野田園', desc: '樹液に集まる甲虫や稲穂のイナゴ' },
       { name: '秋葉原電気街路地', desc: '自販機ネオンに群がる走光性の虫' },
-      { name: '神田明神・浅草境内', desc: '石畳の隙間に潜む甲虫群' }
+      { name: '浅草境内・郊外住宅生垣', desc: '石畳や庭木に潜む甲虫群' }
     ],
     unlockedMovements: [
       { name: '【捕食吸引バキューム】', desc: '捕食範囲1.45倍！近傍の獲物を自動吸引' },
-      { name: '【段差登坂ステップ】', desc: '縁石や草の茎をスムーズに乗り越える' }
+      { name: '【屋上・樹冠探索】', desc: '高い場所からの見晴らしと樹上ハント' }
     ],
     unlockedPreyList: [
       { name: 'バッタ・カマキリ・トンボ', reward: '+35〜65 GP' },
@@ -202,41 +203,41 @@ export const GROWTH_STAGES = [
     stage: 3,
     id: 'stage_small_animals',
     name: '小動物ハンター級',
-    minGp: 320,
-    nextGp: 850,
-    minLength: 0.09,  // 9cm
-    maxLength: 0.55,  // 55cm
+    minGp: 1800,
+    nextGp: 6000,
+    minLength: 0.15,  // 15cm
+    maxLength: 0.85,  // 85cm
     unlockedPreyCategory: 'small_animals',
-    unlockedLabel: 'ネズミ・猫・犬・鳥・カエル',
+    unlockedLabel: 'ネズミ・スズメ・ハト・カエル・カニ',
     agencyHighlight: 'ネズミや鳥を捕食！【Shift/連打】パウンス猛跳躍＆水面浅瀬走破',
     unlockedAreas: [
       { name: '浅草通りコンビニ店内', desc: '商品棚下のネズミや食べかす' },
-      { name: '豊洲市場デッキ・岸壁', desc: '市場のカニやウミネコ' },
+      { name: '豊洲埠頭・臨海コンテナ港', desc: '港湾のカニやウミネコの大群' },
       { name: '井の頭公園・池の浅瀬', desc: '水辺のカエルや水鳥' },
-      { name: '多摩川河川敷の土手', desc: 'ススキ原の野ネズミ・アオサギ' }
+      { name: '多摩川河川敷・相模湾岸', desc: 'ススキ原の野ネズミ・アオサギ' }
     ],
     unlockedMovements: [
-      { name: '【パウンス猛跳躍】[Shift/移動連打]', desc: '前方へ大ジャンプ！段差や小川を一気に跳躍' },
+      { name: '【パウンス猛跳躍】[Shift]', desc: '前方へ大ジャンプ！段差や小川を一気に跳躍' },
       { name: '【水面浅瀬走破】', desc: '池や川の浅瀬を沈まずに高速疾走' }
     ],
     unlockedPreyList: [
-      { name: 'ドブネズミ・ハツカネズミ', reward: '+88〜105 GP' },
-      { name: 'ドバト・カラス・ウミネコ', reward: '+110〜155 GP' },
-      { name: '野良猫・柴犬・カエル', reward: '+75〜185 GP' }
+      { name: 'ドブネズミ・ハツカネズミ', reward: '+88〜115 GP' },
+      { name: 'ドバト・カラス・ウミネコ', reward: '+110〜165 GP' },
+      { name: 'トウキョウダルマガエル・イソガニ', reward: '+75〜130 GP' }
     ],
-    description: '昆虫の枠を超えた巨大化！かつて自分を脅かした鳥や猫すら獲物になる。'
+    description: '昆虫の枠を超えた巨大化！猫や犬に警戒しつつ、小動物を狩って中型獣を目指せ。'
   },
   {
     stage: 4,
     id: 'stage_humans',
-    name: '都市の脅威級',
-    minGp: 850,
-    nextGp: 2000,
-    minLength: 0.55,  // 0.55m
-    maxLength: 2.1,   // 2.1m
+    name: '人間・中型動物級',
+    minGp: 6000,
+    nextGp: 14000,
+    minLength: 0.85,  // 0.85m
+    maxLength: 2.6,   // 2.6m
     unlockedPreyCategory: 'humans',
-    unlockedLabel: '人間（歩行者・店員・ビジネスマン）',
-    agencyHighlight: '人間を捕食！【捕食者威嚇オーラ】で周囲の人間が恐慌・立ちすくむ',
+    unlockedLabel: '人間（実物大約1.7m）・野良猫・柴犬',
+    agencyHighlight: '実物大人間・猫犬を捕食！【捕食者威嚇オーラ】で周囲の人間が恐慌逃走',
     unlockedAreas: [
       { name: '渋谷スクランブル交差点', desc: '過密な人波が逃げ惑う中心地' },
       { name: '東京駅丸の内仲通り', desc: 'ビジネスマンが往来するオフィス街' },
@@ -245,24 +246,26 @@ export const GROWTH_STAGES = [
     ],
     unlockedMovements: [
       { name: '【捕食者威嚇オーラ】', desc: '接近するだけで人間がパニック停止（捕食容易）' },
-      { name: '【人波押し退け突破】', desc: '人間と衝突しても減速せず突進捕食' }
+      { name: '【人波押し退け突破】', desc: '人間と衝突しても減速せず突進捕食' },
+      { name: '【縄張りマーキング】[Tキー]', desc: '地区拠点を制覇し永続テリトリーボーナス獲得' }
     ],
     unlockedPreyList: [
-      { name: '歩行者・観光客・店員', reward: '+260〜320 GP' },
-      { name: 'ビジネスマン・ランナー', reward: '+290〜360 GP' }
+      { name: '歩行者・観光客・店員 (約1.7m)', reward: '+320〜420 GP' },
+      { name: 'ビジネスマン・ランナー', reward: '+350〜460 GP' },
+      { name: '野良猫・柴犬', reward: '+240〜310 GP' }
     ],
-    description: '人間と同等以上の巨体に到達！大都会の真ん中で人間たちが悲鳴を上げて逃げ惑う。'
+    description: '人間（約1.7m）を超える巨体に到達！大都会の真ん中で人間たちが悲鳴を上げて逃げ惑う。'
   },
   {
     stage: 5,
     id: 'stage_cars',
-    name: '怪獣昆虫級',
-    minGp: 2000,
-    nextGp: 4200,
-    minLength: 2.1,   // 2.1m
-    maxLength: 5.5,   // 5.5m
+    name: '車両クラッシャー級',
+    minGp: 14000,
+    nextGp: 32000,
+    minLength: 2.6,   // 2.6m
+    maxLength: 7.0,   // 7.0m
     unlockedPreyCategory: 'cars',
-    unlockedLabel: '乗用車（タクシー・パトカー・オープンカー）',
+    unlockedLabel: '乗用車（普通車約4.5m・タクシー・パトカー）',
     agencyHighlight: '車を丸呑み！【メガクエイク（地響き）】で周囲の車両を怯ませる',
     unlockedAreas: [
       { name: '東京タワー直下通り', desc: '観光タクシーやパトカー' },
@@ -272,24 +275,25 @@ export const GROWTH_STAGES = [
     ],
     unlockedMovements: [
       { name: '【メガクエイク（地響き）】', desc: '着地・突進時に衝撃波発生！車を揺らして停止' },
-      { name: '【ガードレール踏み倒し】', desc: '道路の防護柵や小型標識を粉砕突破' }
+      { name: '【ガードレール踏み倒し】', desc: '道路の防護柵や小型標識を粉砕突破' },
+      { name: '【縄張りマーキング】[Tキー]', desc: '地区拠点を制覇し永続テリトリーボーナス獲得' }
     ],
     unlockedPreyList: [
-      { name: 'セダン・タクシー・痛車', reward: '+480〜620 GP' },
-      { name: 'パトカー・高級オープンカー', reward: '+580〜750 GP' }
+      { name: 'セダン・タクシー・痛車 (約4.5m)', reward: '+550〜720 GP' },
+      { name: 'パトカー・高級オープンカー', reward: '+680〜850 GP' }
     ],
     description: 'もはや都市伝説を具現化した怪獣！道路を走る自動車ごとバリバリと噛み砕く。'
   },
   {
     stage: 6,
     id: 'stage_trucks',
-    name: '究極巨大昆虫王級',
-    minGp: 4200,
-    nextGp: 9000,
-    minLength: 5.5,   // 5.5m
-    maxLength: 14.0,  // 10m超（最大14m+）
+    name: '巨大都市怪獣級',
+    minGp: 32000,
+    nextGp: 70000,
+    minLength: 7.0,   // 7.0m
+    maxLength: 18.0,  // 18.0m
     unlockedPreyCategory: 'trucks',
-    unlockedLabel: '大型トラック・路線バス・新幹線N700系',
+    unlockedLabel: '大型トラック（約11m）・路線バス・新幹線N700系（約27m）',
     agencyHighlight: '新幹線やバスすら丸呑み！【カイジュウ・ランページ】完全暴走モード',
     unlockedAreas: [
       { name: '品川新幹線車両基地', desc: '新幹線N700系が疾走する大動脈' },
@@ -301,10 +305,35 @@ export const GROWTH_STAGES = [
       { name: '【超巨大跳躍】', desc: 'ビル街を飛び越える驚異の跳躍力' }
     ],
     unlockedPreyList: [
-      { name: '大型輸送トラック・はとバス', reward: '+950〜1300 GP' },
-      { name: '新幹線N700系', reward: '+1800 GP' }
+      { name: '大型輸送トラック・はとバス (約11m)', reward: '+1100〜1500 GP' },
+      { name: '新幹線N700系 (約27m)', reward: '+2200 GP' }
     ],
     description: '体長10m超えの食物連鎖の頂点！大型トラックすら丸呑みにする東京の絶対支配者。'
+  },
+  {
+    stage: 7,
+    id: 'stage_titan',
+    name: '超弩級災厄怪獣級',
+    minGp: 70000,
+    nextGp: 999999,
+    minLength: 18.0,  // 18.0m
+    maxLength: 999.0, // 成長上限完全撤廃！
+    unlockedPreyCategory: 'buildings',
+    unlockedLabel: '建造物破壊（ビル・家屋・電柱・タワー群）',
+    agencyHighlight: '【建造物破壊】解禁！種族固有の技でビルを粉砕倒壊！成長上限完全撤廃！',
+    unlockedAreas: [
+      { name: '新宿高層ビル群・丸の内オフィス街', desc: '摩天楼をなぎ倒す怪獣バトル' },
+      { name: '東京全域・20倍ミニ日本全土', desc: '大地を揺るがし都市を制覇する最終フェーズ' }
+    ],
+    unlockedMovements: [
+      { name: '【建造物破壊アタック】', desc: 'ビルへ体当たり・斬撃・ダイブで粉砕崩壊！' },
+      { name: '【無限巨大化】', desc: 'GPを獲得する限りどこまでも巨大化（限界なし）' }
+    ],
+    unlockedPreyList: [
+      { name: 'オフィスビル・商業ビル粉砕', reward: '+1200〜2500 GP' },
+      { name: '巨木・送電鉄塔なぎ倒し', reward: '+800〜1600 GP' }
+    ],
+    description: 'ビルを粉砕し大地を揺るがす最終進化！東京を蹂躙する超弩級災厄として君臨せよ！'
   }
 ];
 
@@ -353,21 +382,27 @@ export const PREY_UNLOCK_LIST = [
   },
   {
     category: 'humans',
-    label: '人間',
+    label: '人間（約1.7m）・猫・犬',
     requiredStage: 4,
-    requiredStageName: '都市の脅威級'
+    requiredStageName: '人間・中型動物級'
   },
   {
     category: 'cars',
-    label: '車（セダン・パトカー）',
+    label: '車（普通車約4.5m・パトカー）',
     requiredStage: 5,
-    requiredStageName: '怪獣昆虫級'
+    requiredStageName: '車両クラッシャー級'
   },
   {
     category: 'trucks',
-    label: 'トラック（大型輸送車）',
+    label: '大型トラック（約11m）・新幹線',
     requiredStage: 6,
-    requiredStageName: '究極巨大昆虫王級'
+    requiredStageName: '巨大都市怪獣級'
+  },
+  {
+    category: 'buildings',
+    label: '建造物破壊（ビル・家屋・鉄塔）',
+    requiredStage: 7,
+    requiredStageName: '超弩級災厄怪獣級'
   }
 ];
 
@@ -562,6 +597,35 @@ export const ZONES = [
     priority: 35,
     description: '東京都の最南端、神奈川県境を流れる多摩川の大河川敷。どこまでも続くススキ野原と砂利中州、広大な大空。',
     bounds: { minX: -220, maxX: 30, minY: -1.5, maxY: 110, minZ: 215, maxZ: 350 }
+  },
+  // --- 20倍拡張：ミニ日本・広域一般地形ゾーン (§4) ---
+  {
+    id: 'north_forest',
+    name: '奥羽・北関東広大森林（巨木・山岳）',
+    priority: 25,
+    description: '東京の北に広がる広大な原生林。巨木クヌギの樹冠が連なり、微小昆虫の宝庫であり隠蔽の主戦場。',
+    bounds: { minX: -1650, maxX: 1650, minY: -2, maxY: 180, minZ: -1540, maxZ: -330 }
+  },
+  {
+    id: 'west_farmland',
+    name: '武蔵野丘陵・富士山麓（水田・農地）',
+    priority: 24,
+    description: '東京西部に広がる日本の原風景。広大な水田、あぜ道、用水路が続き、泥と水草による擬態・隠蔽ルートが発達。',
+    bounds: { minX: -1650, maxX: -360, minY: -2, maxY: 150, minZ: -330, maxZ: 1545 }
+  },
+  {
+    id: 'south_suburb',
+    name: '相模湾・多摩川中上流（郊外住宅地）',
+    priority: 23,
+    description: '東京南西部の広大な郊外住宅街と多摩川中流。民家の生垣、庭木、側溝網が張り巡らされ、壁面登攀で屋根を渡り歩ける。',
+    bounds: { minX: -360, maxX: 360, minY: -2, maxY: 140, minZ: 350, maxZ: 1545 }
+  },
+  {
+    id: 'east_port',
+    name: '東京湾・巨大臨海コンテナ埠頭（港湾工業地帯）',
+    priority: 22,
+    description: '東京東部・東京湾岸に広がる巨大コンテナターミナルと倉庫街。ガントリークレーンや巨大コンテナが並ぶ。',
+    bounds: { minX: 360, maxX: 1650, minY: -2, maxY: 160, minZ: -330, maxZ: 1545 }
   }
 ];
 
@@ -585,8 +649,42 @@ export const TOKYO_LANDMARKS = [
   { id: 'shinagawa', name: '品川(車両基地)', x: 8, z: 155, color: '#64748b' },
   { id: 'ikebukuro', name: '池袋(サンシャイン)', x: -125, z: -205, color: '#a855f7' },
   { id: 'inokashira', name: '井の頭公園(池)', x: -275, z: 10, color: '#10b981' },
-  { id: 'tamagawa', name: '多摩川(河川敷)', x: -95, z: 290, color: '#84cc16' }
+  { id: 'tamagawa', name: '多摩川(河川敷)', x: -95, z: 290, color: '#84cc16' },
+  // 20倍拡張ミニ日本主要エリア
+  { id: 'north_forest', name: '北関東・奥羽森林', x: 0, z: -850, color: '#15803d' },
+  { id: 'west_farmland', name: '武蔵野・富士田園', x: -850, z: 400, color: '#eab308' },
+  { id: 'south_suburb', name: '相模・多摩川郊外', x: 0, z: 850, color: '#06b6d4' },
+  { id: 'east_port', name: '東京湾コンテナ港', x: 850, z: 400, color: '#3b82f6' }
 ];
+
+/**
+ * GTA風 昆虫脅威度エスカレーション（§6-1）
+ */
+export const INSECT_THREAT_LEVELS = [
+  { level: 1, stars: '🐛', name: '平穏（無警戒）', desc: '微小サイズ。人間は気付かず通常生活。', minStage: 1 },
+  { level: 2, stars: '🐛🐛', name: '騒動（目撃多発）', desc: '小動物大。人間が「巨大虫！」とスマホ撮影。', minStage: 3 },
+  { level: 3, stars: '🐛🐛🐛', name: 'パニック（避難勧告）', desc: '人間大。悲鳴と一斉逃走、パトカー警ら。', minStage: 4 },
+  { level: 4, stars: '🐛🐛🐛🐛', name: '害虫駆除隊出動', desc: '車両大。駆除班・警察による包囲迎撃。', minStage: 5 },
+  { level: 5, stars: '🐛🐛🐛🐛🐛', name: '都市戒厳令（自衛隊出動）', desc: '怪獣大。駆除ヘリ・サイレン・都市総力戦。', minStage: 7 }
+];
+
+/**
+ * 中〜大型フェーズ新要素: フェロモン縄張り制覇システム（§6-2）
+ * PLAYBOOK 3欲求準拠:
+ * - 自律性: どの地区を自分の巣・拠点にするかをプレイヤーが自由に選択
+ * - 有能感: 制覇地区数に応じた永続バフ（移動速度UP・捕食GP倍率UP・リジェネUP）
+ * - 関係性: 世界の支配領域が目に見えて拡大し、人間が逃避し昆虫が従属
+ */
+export const TERRITORY_SYSTEM = {
+  minStageRequired: 4, // 人間・中型動物級（Stage 4）から解禁
+  captureRadius: 45.0,  // ランドマーク中心からの制覇半径
+  captureTimeSec: 3.5,  // マーキング完了までの所要時間
+  perTerritoryBonus: {
+    speedBoost: 0.05,     // 1地区制覇ごとに移動速度 +5%
+    gpMultiplier: 0.08,   // 1地区制覇ごとに獲得GP +8%
+    regenHpPerSec: 1.2    // 1地区制覇ごとに自然治癒 +1.2 HP/s
+  }
+};
 
 /**
  * プレイヤーのGPから現在の成長段階オブジェクトと体長（メートル）を算出する
@@ -601,17 +699,15 @@ export function computeGrowthFromGp(gp, initialLength = 0.008) {
   }
 
   let bodyLength;
-  if (currentStage.stage < 6) {
+  if (currentStage.stage < 7) {
     const spanGp = Math.max(1, currentStage.nextGp - currentStage.minGp);
     const ratio = Math.min(1, Math.max(0, (gp - currentStage.minGp) / spanGp));
     const minL = currentStage.stage === 1 ? initialLength : currentStage.minLength;
     bodyLength = minL + (currentStage.maxLength - minL) * ratio;
   } else {
-    // ステージ6（4200GP〜）：5.5m から 10m超（12m〜15m+）まで成長
+    // ステージ7（20000GP〜）：成長上限完全撤廃！どこまでも巨大化（§5-1）
     const extraGp = Math.max(0, gp - currentStage.minGp);
-    const spanGp = currentStage.nextGp - currentStage.minGp; // 4800 GP で 12.5m 到達
-    const ratio = extraGp / spanGp;
-    bodyLength = currentStage.minLength + (12.5 - currentStage.minLength) * Math.min(1.35, ratio);
+    bodyLength = currentStage.minLength + Math.pow(extraGp, 0.52) * 0.42;
   }
 
   return {
@@ -680,12 +776,28 @@ export const TIME_OF_DAY_PHASES = {
     icon: '🌙',
     startHour: 19.5,
     endHour: 6.0,
-    sunColor: 0x5577bb,
-    sunIntensity: 0.42,
-    skyColor: 0x090f1d,
-    groundHemiColor: 0x111622,
-    skyHemiColor: 0x223355,
+    sunColor: 0x6688cc,
+    sunIntensity: 0.55,
+    skyColor: 0x0c1626,
+    groundHemiColor: 0x161e2b,
+    skyHemiColor: 0x334466,
     description: 'ネオンと街灯の輝く夜。ガ・ホタル・ゴキブリ・ドブネズミ・野良猫など夜行性生物が跋扈する'
+  }
+};
+
+/**
+ * 隠蔽・擬態システムの定義（§3 捕食者分離・ステルススポット）
+ */
+export const STEALTH_CONFIG = {
+  // 隠蔽が効くゾーン
+  stealthZoneIds: ['park_grass', 'inokashira', 'tamagawa', 'drainage_pipe', 'underground_tunnel'],
+  // 擬態適性（昆虫ごとの得意環境ボーナス）
+  mimicryAffinities: {
+    mantis: ['grass', 'leaves', 'park_grass', 'inokashira'],
+    beetle: ['tree', 'bark', 'inokashira', 'park_grass'],
+    ant: ['drainage_pipe', 'underground_tunnel', 'shadow'],
+    dragonfly: ['water', 'tamagawa', 'inokashira'],
+    spider: ['underground_tunnel', 'drainage_pipe', 'eaves']
   }
 };
 

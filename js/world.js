@@ -7,23 +7,23 @@ import * as THREE from 'three';
 import { ZONES, TIME_OF_DAY_PHASES } from './constants.js';
 import { TextureLibrary } from './textures.js';
 
-// ワールド座標範囲（740 × 690 ワールド単位、旧370×345の4倍拡張）と 16×16 = 256 チャンク定義
-// 既存の8×8チャンクは新グリッドの中央 [4..11, 4..11] に完全一致し、既存の相対位置・座標を100%維持する
+// ワールド座標範囲（3300 × 3085 ワールド単位、現行740×690の約20倍拡張）と 32×32 = 1024 チャンク定義
+// 既存の東京17地区（実在の相対位置）は中央グリッドに完全一致し、既存の相対位置・座標を100%維持する
 export const WORLD_BOUNDS = {
-  minX: -370,
-  maxX: 370,
-  minZ: -337.5,
-  maxZ: 352.5,
-  width: 740,
-  depth: 690
+  minX: -1650,
+  maxX: 1650,
+  minZ: -1540,
+  maxZ: 1545,
+  width: 3300,
+  depth: 3085
 };
 
 export const CHUNK_GRID = {
-  cols: 16,
-  rows: 16,
-  total: 256,
-  chunkWidth: WORLD_BOUNDS.width / 16, // 46.25 ワールド単位（旧グリッドと完全に同一）
-  chunkDepth: WORLD_BOUNDS.depth / 16  // 43.125 ワールド単位（旧グリッドと完全に同一）
+  cols: 32,
+  rows: 32,
+  total: 1024,
+  chunkWidth: WORLD_BOUNDS.width / 32, // 103.125 ワールド単位
+  chunkDepth: WORLD_BOUNDS.depth / 32  // 96.40625 ワールド単位
 };
 
 export class WorldManager {
@@ -45,7 +45,12 @@ export class WorldManager {
     // プレイヤーが内部に入った際に天井を半透明化してカメラ視界を確保する対象
     this.cutawayRoofs = [];
 
-    // チャンク管理データ構造 (8x8 = 64 chunks)
+    // 登攀可能建造物・樹木、破壊可能建造物レジストリ (§2-2, §5-2)
+    this.climbableBuildings = [];
+    this.climbableTrees = [];
+    this.destructibleBuildings = [];
+
+    // チャンク管理データ構造 (32x32 = 1024 chunks)
     this.chunks = [];
     this.chunkMap = new Map();
     this.streamingQueue = [];
@@ -114,6 +119,9 @@ export class WorldManager {
     this._registerZone_Ikebukuro();
     this._registerZone_Inokashira();
     this._registerZone_Tamagawa();
+
+    // 5. 20倍拡張ミニ日本外周4大エリア（北・西・南・東）のレシピ登録 (§4)
+    this._registerMiniJapanRegions();
 
     this._registerTokyoStreetDetailsPerChunk();
     this._registerDenseMicroDetailsForAllChunks();
@@ -687,9 +695,9 @@ export class WorldManager {
     // v4: 360°の雲のある写真風スカイパノラマ画像を背景＆スカイドームに適用（単色グラデーションから脱却）
     const skyTex = this.textures.getSkyPanoramaTexture();
     this.scene.background = skyTex || new THREE.Color(0x9bc5e8);
-    this.scene.fog = new THREE.Fog(0x9bc5e8, 85, 295);
+    this.scene.fog = new THREE.Fog(0x9bc5e8, 180, 2400);
 
-    const skyDomeGeo = new THREE.SphereGeometry(520, 36, 20);
+    const skyDomeGeo = new THREE.SphereGeometry(2600, 36, 20);
     const skyDomeMat = new THREE.MeshBasicMaterial({
       map: skyTex,
       side: THREE.BackSide,
@@ -757,22 +765,73 @@ export class WorldManager {
   }
 
   /**
-   * 1. 広域下地（地盤・隅田川・多摩川・神田川・井の頭池・東京湾・幹線道路ベース）の構築（常時表示で地面抜けを防止）
-   * 740×690 の拡張ワールド全体をカバーする
+   * 1. 広域下地（地盤・隅田川・多摩川・神田川・井の頭池・東京湾・幹線道路ベース・ミニ日本4大地域）の構築（常時表示で地面抜けを防止）
+   * 3300×3085（20倍拡張ワールド全体）を完全カバーする
    */
   _buildTokyoBaseTerrainWatersAndRoads() {
-    const pavementTex = this.textures.getCC0Texture('pavement', 64, 64);
-    const baseGeo = new THREE.PlaneGeometry(820, 780);
+    const pavementTex = this.textures.getCC0Texture('pavement', 128, 128);
+    const baseGeo = new THREE.PlaneGeometry(3450, 3250);
     baseGeo.rotateX(-Math.PI * 0.5);
     const baseMat = new THREE.MeshStandardMaterial({
       map: pavementTex,
-      color: 0xd0d5dc,
-      roughness: 0.88
+      color: 0x94a3b8,
+      roughness: 0.90
     });
     const baseMesh = new THREE.Mesh(baseGeo, baseMat);
-    baseMesh.position.y = -0.1;
+    baseMesh.position.y = -0.12;
     baseMesh.receiveShadow = true;
     this.baseTerrainGroup.add(baseMesh);
+
+    // 20倍拡張ミニ日本4大一般地形ベース地盤 (§4-2)
+    // 北: 奥羽・北関東広大森林（深緑の原生林土壌・苔地盤）
+    const northForestLeavesTex = this.textures.getCC0Texture('forest_leaves', 32, 24);
+    const northForestBaseGeo = new THREE.PlaneGeometry(3300, 1220);
+    northForestBaseGeo.rotateX(-Math.PI * 0.5);
+    const northForestBaseMat = new THREE.MeshStandardMaterial({
+      map: northForestLeavesTex,
+      color: 0x2e5c27,
+      roughness: 0.92
+    });
+    const northForestBase = new THREE.Mesh(northForestBaseGeo, northForestBaseMat);
+    northForestBase.position.set(0, -0.06, -935);
+    northForestBase.receiveShadow = true;
+    this.baseTerrainGroup.add(northForestBase);
+
+    // 西: 武蔵野田園・富士山麓（黄金緑の水田・畦道ベース）
+    const westFarmlandBaseGeo = new THREE.PlaneGeometry(1290, 1875);
+    westFarmlandBaseGeo.rotateX(-Math.PI * 0.5);
+    const westFarmlandBaseMat = new THREE.MeshStandardMaterial({
+      color: 0x859e38,
+      roughness: 0.88
+    });
+    const westFarmlandBase = new THREE.Mesh(westFarmlandBaseGeo, westFarmlandBaseMat);
+    westFarmlandBase.position.set(-1005, -0.06, 605);
+    westFarmlandBase.receiveShadow = true;
+    this.baseTerrainGroup.add(westFarmlandBase);
+
+    // 南: 相模・多摩川郊外住宅地（郊外アスファルト・庭木芝生ベース）
+    const southSuburbBaseGeo = new THREE.PlaneGeometry(720, 1195);
+    southSuburbBaseGeo.rotateX(-Math.PI * 0.5);
+    const southSuburbBaseMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      roughness: 0.85
+    });
+    const southSuburbBase = new THREE.Mesh(southSuburbBaseGeo, southSuburbBaseMat);
+    southSuburbBase.position.set(0, -0.06, 945);
+    southSuburbBase.receiveShadow = true;
+    this.baseTerrainGroup.add(southSuburbBase);
+
+    // 東: 東京湾巨大臨海コンテナ埠頭（コンクリート岸壁・アスファルトヤード）
+    const eastPortBaseGeo = new THREE.PlaneGeometry(1290, 1875);
+    eastPortBaseGeo.rotateX(-Math.PI * 0.5);
+    const eastPortBaseMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      roughness: 0.82
+    });
+    const eastPortBase = new THREE.Mesh(eastPortBaseGeo, eastPortBaseMat);
+    eastPortBase.position.set(1005, -0.06, 605);
+    eastPortBase.receiveShadow = true;
+    this.baseTerrainGroup.add(eastPortBase);
 
     // 上野公園のメイン実写草地（高解像度タイリング）
     const grassTex = this.textures.getCC0Texture('grass', 24, 28);
@@ -3688,6 +3747,234 @@ export class WorldManager {
   }
 
   /**
+   * 20倍拡張ミニ日本外周4大エリア（北・西・南・東）のレシピ登録 (§4-2, §2-2, §5-2)
+   * 既存の東京17地区（中央）を核に、外側に森・水田・郊外住宅・港湾コンテナ群をプロシージャル配置
+   */
+  _registerMiniJapanRegions() {
+    const trunkMat = this.shared.trunkMat;
+    const leafMat = this.shared.leafMat;
+    const houseFacadeTex = this.textures.getBuildingFacadeTexture('residential_warm', 1, 1);
+    const officeFacadeTex = this.textures.getBuildingFacadeTexture('shinjuku_glass', 1, 2);
+
+    // =========================================================================
+    // 1. 北: 奥羽・北関東広大森林（巨木・山小屋）
+    // =========================================================================
+    const northTreeSteps = [
+      { x: -950, z: -650 }, { x: -650, z: -850 }, { x: -350, z: -1100 }, { x: 0, z: -680 },
+      { x: 350, z: -950 }, { x: 650, z: -1200 }, { x: 950, z: -750 }, { x: -800, z: -1150 },
+      { x: -500, z: -600 }, { x: -200, z: -900 }, { x: 200, z: -1150 }, { x: 500, z: -700 },
+      { x: 800, z: -950 }, { x: 0, z: -1250 }, { x: -1150, z: -900 }, { x: 1150, z: -900 }
+    ];
+
+    for (let i = 0; i < northTreeSteps.length; i++) {
+      const def = northTreeSteps[i];
+      const chunk = this.getChunkAt(def.x, def.z);
+      if (!chunk) continue;
+
+      const tRadius = 1.4 + (i % 3) * 0.4;
+      const tHeight = 22 + (i % 4) * 4;
+      const cRadius = 11 + (i % 3) * 3;
+      const cY = tHeight;
+
+      chunk.nearRecipes.push(() => {
+        const treeGroup = new THREE.Group();
+        treeGroup.position.set(def.x, 0, def.z);
+
+        const trunkGeo = new THREE.CylinderGeometry(tRadius * 0.75, tRadius, tHeight, 10);
+        trunkGeo.translate(0, tHeight * 0.5, 0);
+        const trunkMesh = new THREE.Mesh(trunkGeo, trunkMat);
+        trunkMesh.castShadow = true;
+        treeGroup.add(trunkMesh);
+
+        const canopyGeo = new THREE.SphereGeometry(cRadius, 10, 8);
+        canopyGeo.translate(0, cY, 0);
+        const canopyMesh = new THREE.Mesh(canopyGeo, leafMat);
+        canopyMesh.castShadow = true;
+        treeGroup.add(canopyMesh);
+
+        chunk.nearGroup.add(treeGroup);
+        this.registerClimbableTree(trunkMesh, def.x, def.z, tRadius, tHeight, cY, cRadius, `奥羽原生林の巨木#${i + 1}`);
+      });
+
+      chunk.midRecipes.push(() => {
+        const midTree = new THREE.Mesh(
+          new THREE.ConeGeometry(cRadius * 0.9, tHeight + cRadius * 0.8, 6),
+          this.shared.lowLodTreeMat
+        );
+        midTree.position.set(def.x, (tHeight + cRadius * 0.8) * 0.5, def.z);
+        chunk.midLodGroup.add(midTree);
+      });
+    }
+
+    // 北部山岳ロッジ（破壊可能＆登攀可能）
+    const cabinLocs = [
+      { x: -450, z: -780, name: '奥羽山系・山岳ロッヂ' },
+      { x: 380, z: -860, name: '北関東・森林調査ロッジ' },
+      { x: 0, z: -1050, name: '深山・峠の木造避難小屋' }
+    ];
+    for (const c of cabinLocs) {
+      const chunk = this.getChunkAt(c.x, c.z);
+      if (!chunk) continue;
+      chunk.nearRecipes.push(() => {
+        const cabinMat = new THREE.MeshStandardMaterial({
+          map: houseFacadeTex,
+          color: 0x8b5a2b,
+          roughness: 0.85
+        });
+        const cabinMesh = new THREE.Mesh(new THREE.BoxGeometry(16, 9.5, 20), cabinMat);
+        cabinMesh.position.set(c.x, 4.75, c.z);
+        cabinMesh.castShadow = true;
+        chunk.nearGroup.add(cabinMesh);
+        this.registerDestructibleBuilding(cabinMesh, c.x, c.z, 16, 20, 9.5, c.name, 90);
+      });
+    }
+
+    // =========================================================================
+    // 2. 西: 武蔵野田園・富士山麓（水田・農家・畦道）
+    // =========================================================================
+    const farmlandHouses = [
+      { x: -650, z: -100, name: '武蔵野田園・築百年の古民家' },
+      { x: -950, z: 250, name: '富士山麓・水田の大型農家' },
+      { x: -750, z: 650, name: '多摩川上流・農協集出荷場' },
+      { x: -1150, z: 850, name: '相模野・茅葺き農家母屋' }
+    ];
+    for (const h of farmlandHouses) {
+      const chunk = this.getChunkAt(h.x, h.z);
+      if (!chunk) continue;
+      chunk.nearRecipes.push(() => {
+        const farmMat = new THREE.MeshStandardMaterial({
+          map: houseFacadeTex,
+          color: 0xe2d9cc,
+          roughness: 0.88
+        });
+        const houseMesh = new THREE.Mesh(new THREE.BoxGeometry(20, 8.5, 18), farmMat);
+        houseMesh.position.set(h.x, 4.25, h.z);
+        houseMesh.castShadow = true;
+        chunk.nearGroup.add(houseMesh);
+        this.registerDestructibleBuilding(houseMesh, h.x, h.z, 20, 18, 8.5, h.name, 85);
+      });
+      chunk.midRecipes.push(() => {
+        const midHouse = new THREE.Mesh(new THREE.BoxGeometry(20, 8.5, 18), this.shared.lowLodHouseMat);
+        midHouse.position.set(h.x, 4.25, h.z);
+        chunk.midLodGroup.add(midHouse);
+      });
+    }
+
+    // =========================================================================
+    // 3. 南: 相模・多摩川郊外住宅地（郊外民家・生垣・庭木）
+    // =========================================================================
+    const suburbHouses = [
+      { x: -180, z: 580, name: '多摩川沿い・郊外分譲住宅A' },
+      { x: 120, z: 620, name: '多摩川沿い・郊外分譲住宅B' },
+      { x: -120, z: 920, name: '相模原台地・庭付き一戸建て' },
+      { x: 180, z: 1050, name: '相模湾岸・2階建テラスハウス' }
+    ];
+    for (const sh of suburbHouses) {
+      const chunk = this.getChunkAt(sh.x, sh.z);
+      if (!chunk) continue;
+      chunk.nearRecipes.push(() => {
+        const sMat = new THREE.MeshStandardMaterial({
+          map: houseFacadeTex,
+          color: 0xf1f5f9,
+          roughness: 0.82
+        });
+        const subMesh = new THREE.Mesh(new THREE.BoxGeometry(15, 9.2, 16), sMat);
+        subMesh.position.set(sh.x, 4.6, sh.z);
+        subMesh.castShadow = true;
+        chunk.nearGroup.add(subMesh);
+        this.registerDestructibleBuilding(subMesh, sh.x, sh.z, 15, 16, 9.2, sh.name, 80);
+      });
+      chunk.midRecipes.push(() => {
+        const midH = new THREE.Mesh(new THREE.BoxGeometry(15, 9.2, 16), this.shared.lowLodHouseMat);
+        midH.position.set(sh.x, 4.6, sh.z);
+        chunk.midLodGroup.add(midH);
+      });
+    }
+
+    // =========================================================================
+    // 4. 東: 東京湾巨大臨海コンテナ埠頭（港湾大型倉庫・コンテナ集積群）
+    // =========================================================================
+    const portWarehouses = [
+      { x: 620, z: 180, name: '東京湾第3号岸壁・巨大保税倉庫' },
+      { x: 920, z: 450, name: '臨海コンテナターミナル中央倉庫' },
+      { x: 750, z: 820, name: '東湾岸・大型低温物流センター' },
+      { x: 1100, z: 950, name: '東京湾外港・国際貨物保管上屋' }
+    ];
+    for (const pw of portWarehouses) {
+      const chunk = this.getChunkAt(pw.x, pw.z);
+      if (!chunk) continue;
+      chunk.nearRecipes.push(() => {
+        const whMat = new THREE.MeshStandardMaterial({
+          map: officeFacadeTex,
+          color: 0x94a3b8,
+          roughness: 0.65,
+          metalness: 0.3
+        });
+        const whMesh = new THREE.Mesh(new THREE.BoxGeometry(34, 15.5, 46), whMat);
+        whMesh.position.set(pw.x, 7.75, pw.z);
+        whMesh.castShadow = true;
+        chunk.nearGroup.add(whMesh);
+        this.registerDestructibleBuilding(whMesh, pw.x, pw.z, 34, 46, 15.5, pw.name, 160);
+      });
+      chunk.midRecipes.push(() => {
+        const midWh = new THREE.Mesh(new THREE.BoxGeometry(34, 15.5, 46), this.shared.lowLodBldgMat);
+        midWh.position.set(pw.x, 7.75, pw.z);
+        chunk.midLodGroup.add(midWh);
+      });
+    }
+
+    // コンテナ集積群（登攀可能！）
+    const containerLocations = [
+      { x: 550, z: 280, color: 0xd97706 },
+      { x: 820, z: 580, color: 0x2563eb },
+      { x: 680, z: 920, color: 0xdc2626 }
+    ];
+    for (const cl of containerLocations) {
+      const chunk = this.getChunkAt(cl.x, cl.z);
+      if (!chunk) continue;
+      chunk.nearRecipes.push(() => {
+        const cMat = new THREE.MeshStandardMaterial({ color: cl.color, roughness: 0.7, metalness: 0.4 });
+        const cMesh = new THREE.Mesh(new THREE.BoxGeometry(14, 8.0, 24), cMat);
+        cMesh.position.set(cl.x, 4.0, cl.z);
+        cMesh.castShadow = true;
+        chunk.nearGroup.add(cMesh);
+        this.registerClimbableBuilding(cMesh, cl.x, cl.z, 14, 24, 8.0, '埠頭海上コンテナ集積群');
+      });
+    }
+
+    // =========================================================================
+    // 5. 都心中央17地区の代表的建築を破壊可能＆登攀可能に登録 (§5-2, §2-2)
+    // =========================================================================
+    const centralCityDestructibles = [
+      { x: -110, z: -58, w: 26, d: 26, h: 54, name: '西新宿超高層オフィスビル', hp: 240 },
+      { x: -124, z: 68, w: 28, d: 24, h: 36, name: '渋谷スクランブル商業ビル', hp: 200 },
+      { x: 12, z: -12, w: 28, d: 26, h: 44, name: '丸の内総合金融タワー', hp: 220 },
+      { x: 36, z: -32, w: 22, d: 24, h: 32, name: '秋葉原電子街大型ビル', hp: 180 },
+      { x: 82, z: -82, w: 24, d: 22, h: 16, name: '浅草通り木造下町商業館', hp: 120 },
+      { x: -40, z: 72, w: 30, d: 28, h: 48, name: '六本木グランドヒルズ別館', hp: 220 },
+      { x: 132, z: -76, w: 32, d: 28, h: 24, name: '墨田タウンモール複合館', hp: 160 },
+      { x: -28, z: -92, w: 26, d: 30, h: 18, name: '上野恩賜公園文化会館', hp: 140 }
+    ];
+    for (const bd of centralCityDestructibles) {
+      const chunk = this.getChunkAt(bd.x, bd.z);
+      if (!chunk) continue;
+      chunk.nearRecipes.push(() => {
+        const bMat = new THREE.MeshStandardMaterial({
+          map: officeFacadeTex,
+          color: 0x94a3b8,
+          roughness: 0.6,
+          metalness: 0.3
+        });
+        const bMesh = new THREE.Mesh(new THREE.BoxGeometry(bd.w, bd.h, bd.d), bMat);
+        bMesh.position.set(bd.x, bd.h * 0.5, bd.z);
+        bMesh.castShadow = true;
+        chunk.nearGroup.add(bMesh);
+        this.registerDestructibleBuilding(bMesh, bd.x, bd.z, bd.w, bd.d, bd.h, bd.name, bd.hp);
+      });
+    }
+  }
+
+  /**
    * 街路樹・信号機・青看板・自動販売機・ベンチをチャンク単位で分割して登録
    */
   _registerTokyoStreetDetailsPerChunk() {
@@ -4171,6 +4458,20 @@ export class WorldManager {
   }
 
   /**
+   * チャンクストリーミング＆LOD更新 (updateLOD へのラッパー)
+   */
+  update(...args) {
+    if (typeof args[0] === 'number') {
+      return this.updateLOD(...args);
+    }
+    const pos = args[0];
+    const vel = args[2] || null;
+    const scale = typeof args[4] === 'number' ? args[4] : 1.0;
+    const stage = typeof args[5] === 'number' ? args[5] : 1;
+    return this.updateLOD(scale, pos, vel, stage);
+  }
+
+  /**
    * 毎フレーム呼ばれる GTA方式チャンクストリーミング＆LOD更新
    * - 移動速度・方向から進行方向のチャンクを先読み（プリフェッチ）
    * - ヒステリシス判定で境界のチラつきを防止
@@ -4368,9 +4669,183 @@ export class WorldManager {
   }
 
   /**
+   * 登攀可能建造物レジストリ登録 (§2-2)
+   */
+  registerClimbableBuilding(mesh, x, z, width, depth, height, name = 'Building') {
+    const halfW = width * 0.5;
+    const halfD = depth * 0.5;
+    const item = {
+      mesh,
+      x,
+      z,
+      width,
+      depth,
+      height,
+      name,
+      minX: x - halfW,
+      maxX: x + halfW,
+      minZ: z - halfD,
+      maxZ: z + halfD,
+      roofY: height
+    };
+    this.climbableBuildings.push(item);
+    return item;
+  }
+
+  /**
+   * 登攀可能樹木レジストリ登録 (§2-2)
+   */
+  registerClimbableTree(trunkMesh, x, z, trunkRadius, height, canopyY, canopyRadius, name = 'Tree') {
+    const item = {
+      trunkMesh,
+      x,
+      z,
+      trunkRadius,
+      height,
+      canopyY,
+      canopyRadius,
+      name
+    };
+    this.climbableTrees.push(item);
+    return item;
+  }
+
+  /**
+   * 破壊可能建造物レジストリ登録 (§5-2)
+   */
+  registerDestructibleBuilding(mesh, x, z, width, depth, height, name = 'Building', hp = 100) {
+    const halfW = width * 0.5;
+    const halfD = depth * 0.5;
+    const item = {
+      mesh,
+      x,
+      z,
+      width,
+      depth,
+      height,
+      name,
+      hp,
+      maxHp: hp,
+      state: 'pristine', // 'pristine' | 'cracked' | 'collapsed'
+      minX: x - halfW,
+      maxX: x + halfW,
+      minZ: z - halfD,
+      maxZ: z + halfD,
+      roofY: height,
+      initialScaleY: mesh.scale.y,
+      initialPosY: mesh.position.y
+    };
+    this.destructibleBuildings.push(item);
+    this.climbableBuildings.push(item);
+    return item;
+  }
+
+  /**
+   * プレイヤー位置における壁面・樹木接触の判定 (§2-2)
+   */
+  getClimbableAt(x, z, y, playerWorldScale = 0.5) {
+    const margin = 0.95 + playerWorldScale * 0.65;
+    // 1. 建造物の壁面判定
+    for (const b of this.climbableBuildings) {
+      if (b.state === 'collapsed') continue;
+      const dx = Math.max(0, Math.abs(x - b.x) - b.width * 0.5);
+      const dz = Math.max(0, Math.abs(z - b.z) - b.depth * 0.5);
+      const dist = Math.hypot(dx, dz);
+      if (dist <= margin && y < b.roofY + 0.3) {
+        return {
+          type: 'building',
+          building: b,
+          roofY: b.roofY,
+          height: b.height,
+          dist
+        };
+      }
+    }
+
+    // 2. 樹木の幹判定
+    for (const t of this.climbableTrees) {
+      const dist = Math.hypot(x - t.x, z - t.z);
+      if (Math.abs(dist - t.trunkRadius) <= margin && y < t.canopyY + 0.5) {
+        return {
+          type: 'tree',
+          tree: t,
+          roofY: t.canopyY,
+          height: t.height,
+          canopyY: t.canopyY,
+          dist
+        };
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * 建造物への攻撃判定と破壊状態更新 (§5-2 昆虫技差3種以上)
+   */
+  attackBuildingAt(pos, radius, damage, attackType = 'charge', speciesId = 'beetle', soundManager = null, juiceManager = null) {
+    const hits = [];
+    for (const b of this.destructibleBuildings) {
+      if (b.state === 'collapsed') continue;
+      const dist = Math.hypot(pos.x - b.x, pos.z - b.z);
+      if (dist <= radius + Math.max(b.width, b.depth) * 0.55) {
+        b.hp -= damage;
+        if (b.hp <= 0 && b.state !== 'collapsed') {
+          b.state = 'collapsed';
+          b.hp = 0;
+          if (speciesId === 'mantis' || attackType === 'slice' || attackType === 'slash') {
+            // カマキリ：水平両断切断！上部が横にズレて滑落
+            b.mesh.rotation.z += 0.38;
+            b.mesh.position.x += 1.8;
+            b.mesh.scale.y *= 0.42;
+            b.mesh.position.y = b.initialPosY - b.height * 0.28;
+          } else if (speciesId === 'dragonfly' || attackType === 'dive') {
+            // トンボ：空中急降下ダイブ！屋上から上部を押し潰す
+            b.mesh.scale.y *= 0.22;
+            b.mesh.position.y = b.initialPosY - b.height * 0.38;
+          } else {
+            // カブトムシ突進・体当たり：壁面粉砕突破・破片飛散！
+            b.mesh.rotation.x += (Math.random() - 0.5) * 0.45;
+            b.mesh.rotation.z += (Math.random() - 0.5) * 0.45;
+            b.mesh.scale.y *= 0.16;
+            b.mesh.position.y = b.initialPosY - b.height * 0.42;
+          }
+          hits.push({ building: b, destroyed: true, gpReward: 1600 });
+          soundManager?.playBuildingCrash(speciesId);
+          juiceManager?.triggerBuildingDestructionJuice(b.mesh.position, attackType);
+        } else if (b.state === 'pristine') {
+          b.state = 'cracked';
+          b.mesh.rotation.z += (Math.random() - 0.5) * 0.08;
+          hits.push({ building: b, destroyed: false, gpReward: 350 });
+          soundManager?.playBuildingCrash(speciesId);
+          juiceManager?.triggerCameraShake(0.35, 0.22);
+        }
+      }
+    }
+    return hits;
+  }
+
+  /**
    * 指定座標 (x, z) における地面・床・橋・水面の高さを返す
    */
   getGroundHeightAt(x, z, currentY = 0, playerWorldScale = 0.5) {
+    // 0. 登攀可能な建造物の屋上・樹木の樹冠の上にいる場合の上面当たり判定 (§2-2)
+    for (const b of this.climbableBuildings) {
+      if (b.state === 'collapsed') continue;
+      if (x >= b.minX - 0.3 && x <= b.maxX + 0.3 && z >= b.minZ - 0.3 && z <= b.maxZ + 0.3) {
+        if (currentY >= b.roofY - 1.8) {
+          return b.roofY;
+        }
+      }
+    }
+    for (const t of this.climbableTrees) {
+      const dist = Math.hypot(x - t.x, z - t.z);
+      if (dist <= t.canopyRadius) {
+        if (currentY >= t.canopyY - 2.0) {
+          return t.canopyY;
+        }
+      }
+    }
     // 1. 地中トンネル（上野公園地下: スロープ x in [-23, -13], z in [-68, -48]）
     if (playerWorldScale < 3.4) {
       if (x >= -23 && x <= -13 && z >= -68 && z <= -48) {

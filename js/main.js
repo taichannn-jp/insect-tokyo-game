@@ -9,6 +9,8 @@ import {
   ZONES,
   TOKYO_LANDMARKS,
   TIME_OF_DAY_PHASES,
+  INSECT_THREAT_LEVELS,
+  TERRITORY_SYSTEM,
   formatBodyLength
 } from './constants.js';
 import { createInsectModel, PlayerInsect } from './insects.js';
@@ -32,7 +34,8 @@ class InsectWorldGame {
       left: false,
       right: false,
       camLeft: false,
-      camRight: false
+      camRight: false,
+      abilityHold: false
     };
 
     // カメラ角度
@@ -298,6 +301,17 @@ class InsectWorldGame {
       if (code === 'KeyQ') this.input.camLeft = true;
       if (code === 'KeyE') this.input.camRight = true;
 
+      // Tキーでフェロモン縄張りマーキング発動（Stage 4+ 解禁、§6-2）
+      if (code === 'KeyT' && this.isPlaying && !this.isGameOver) {
+        e.preventDefault();
+        this.player?.markTerritory(
+          this.worldManager,
+          (msg) => this.showEventBanner(msg),
+          this.soundManager,
+          this.juiceManager
+        );
+      }
+
       // F3キーでデバッグパネルの表示/非表示をトグル
       if (code === 'F3') {
         e.preventDefault();
@@ -307,6 +321,7 @@ class InsectWorldGame {
 
       if (code === 'Space' && this.isPlaying && !this.isGameOver) {
         e.preventDefault();
+        this.input.abilityHold = true;
         this.player?.activateAbility(
           this.preyManager,
           (msg, stageUp) => {
@@ -333,6 +348,12 @@ class InsectWorldGame {
       if (code === 'KeyD' || code === 'ArrowRight') this.input.right = false;
       if (code === 'KeyQ') this.input.camLeft = false;
       if (code === 'KeyE') this.input.camRight = false;
+
+      // Spaceキー離し（カブトムシ突進の即時停止）
+      if (code === 'Space') {
+        this.input.abilityHold = false;
+        this.player?.releaseChargeAbility(this.soundManager, this.juiceManager);
+      }
     });
 
     // マウスドラッグによるカメラ回転
@@ -606,6 +627,49 @@ class InsectWorldGame {
       timeEl.textContent = `${phaseIcon} ${timeStr} (${phaseName})`;
     }
 
+    // 5.6 隠蔽・擬態ステータスバッジ（§3 隠蔽・擬態システム）
+    const stealthEl = document.getElementById('hud-stealth-badge');
+    const stealthVignetteEl = document.getElementById('stealth-vignette');
+    const stState = this.player.stealthState;
+    if (stState && stealthEl) {
+      if (stState.isStealthed) {
+        stealthEl.textContent = `🌿 隠蔽中：${stState.reason}`;
+        stealthEl.className = 'hud-stealth-badge stealth-active';
+        stealthVignetteEl?.classList.add('active');
+      } else {
+        stealthEl.textContent = '⚠️ 露出中！人間・車から見えやすい';
+        stealthEl.className = 'hud-stealth-badge stealth-exposed';
+        stealthVignetteEl?.classList.remove('active');
+      }
+    }
+
+    // 5.7 人間側エスカレーション手配度バッジ（§6-1）
+    const threatBadgeEl = document.getElementById('hud-threat-badge');
+    if (threatBadgeEl) {
+      const curStage = this.player.stageObj.stage;
+      let currentThreat = INSECT_THREAT_LEVELS[0];
+      for (let i = INSECT_THREAT_LEVELS.length - 1; i >= 0; i--) {
+        if (curStage >= INSECT_THREAT_LEVELS[i].minStage) {
+          currentThreat = INSECT_THREAT_LEVELS[i];
+          break;
+        }
+      }
+      threatBadgeEl.textContent = `警報 [${currentThreat.stars}]: ${currentThreat.name}`;
+      threatBadgeEl.className = `hud-threat-badge threat-lvl-${currentThreat.level}`;
+    }
+
+    // 5.8 フェロモン縄張り制覇バッジ（§6-2）
+    const territoryBadgeEl = document.getElementById('hud-territory-badge');
+    if (territoryBadgeEl) {
+      const count = this.player.capturedTerritories?.length || 0;
+      if (this.player.stageObj.stage >= TERRITORY_SYSTEM.minStageRequired) {
+        territoryBadgeEl.textContent = `🏰 縄張り制覇: ${count} 拠点 [Tキー]`;
+        territoryBadgeEl.style.display = 'inline-block';
+      } else {
+        territoryBadgeEl.style.display = 'none';
+      }
+    }
+
     if (this.currentZoneId !== zoneObj.id) {
       this.currentZoneId = zoneObj.id;
       const zoneToast = document.getElementById('zone-toast');
@@ -624,10 +688,18 @@ class InsectWorldGame {
     const abStatusEl = document.getElementById('hud-ability-status');
     const abBarEl = document.getElementById('hud-ability-bar');
     if (abNameEl) {
-      abNameEl.textContent = `[Space] ${this.player.spec.ability.name}`;
+      if (this.player.speciesId === 'beetle') {
+        abNameEl.textContent = `[Space長押し] ${this.player.spec.ability.name}`;
+      } else {
+        abNameEl.textContent = `[Space] ${this.player.spec.ability.name}`;
+      }
     }
     if (abStatusEl && abBarEl) {
-      if (this.player.abilityActiveTimer > 0) {
+      if (this.player.isCharging && this.player.isCharging()) {
+        abStatusEl.textContent = `突進中！[離して停止] (${this.player.abilityActiveTimer.toFixed(1)}s)`;
+        abStatusEl.className = 'ability-state active';
+        abBarEl.style.width = '100%';
+      } else if (this.player.abilityActiveTimer > 0) {
         abStatusEl.textContent = `発動中 (${this.player.abilityActiveTimer.toFixed(1)}s)`;
         abStatusEl.className = 'ability-state active';
         abBarEl.style.width = '100%';
@@ -975,14 +1047,11 @@ class InsectWorldGame {
     // ヒットストップ更新＆実効dt計算
     const effectiveDt = this.juiceManager ? this.juiceManager.update(dt) : dt;
 
-    // ゲーム内時間の進行（約15秒でゲーム内1時間、360秒で丸1日24時間サイクル）
-    this.gameHour = (this.gameHour + (effectiveDt / 15.0)) % 24.0;
-    if (this.worldManager) {
-      this.worldManager.setTimeOfDay(this.gameHour);
-    }
+    // ゲーム内時間の進行（§1-1 夜の長さ50%短縮）
+    this._updateGameTime(effectiveDt);
 
     if (!this.isGameOver && this.player && this.preyManager) {
-      this.player.update(effectiveDt, this.input, this.cameraYaw, this.worldManager);
+      this.player.update(effectiveDt, this.input, this.cameraYaw, this.worldManager, this.soundManager, this.juiceManager);
       this.worldManager.updateLOD(
         this.player.worldScale,
         this.player.position,
@@ -1003,6 +1072,20 @@ class InsectWorldGame {
 
     this.renderer.render(this.scene, this.camera);
     this._updateStreamingDebugUI(now, dt);
+  }
+
+  /**
+   * ゲーム内時間の進行処理（§1-1 夜の長さを半分に短縮）
+   * @param {number} effectiveDt ヒットストップ補正後のフレーム経過時間
+   */
+  _updateGameTime(effectiveDt) {
+    // 夜フェーズ（19.5h〜6.0h）は進行速度を2.0倍にし、夜の長さを現行の50%に短縮（§1-1）
+    const isNight = this.gameHour >= 19.5 || this.gameHour < 6.0;
+    const nightSpeedMult = isNight ? 2.0 : 1.0;
+    this.gameHour = (this.gameHour + (effectiveDt / 15.0) * nightSpeedMult) % 24.0;
+    if (this.worldManager) {
+      this.worldManager.setTimeOfDay(this.gameHour);
+    }
   }
 }
 

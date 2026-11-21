@@ -20,6 +20,8 @@
 
   <!-- 天敵接近デンジャーヴィネット警告オーバーレイ -->
   <div id="danger-vignette" class="danger-vignette-overlay"></div>
+  <!-- 隠蔽潜伏ステルスヴィネットオーバーレイ（§3） -->
+  <div id="stealth-vignette" class="stealth-vignette-overlay"></div>
 
   <!-- 1. 昆虫選択画面 -->
   <div id="selection-screen" class="screen-overlay">
@@ -119,10 +121,13 @@
     <!-- 中央上：現在ゾーン表示＆進化バナー -->
     <section class="hud-top-center">
       <div class="zone-indicator-box">
-        <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 3px;">
+        <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 3px; flex-wrap: wrap;">
           <span class="zone-prefix">現在ゾーン:</span>
           <strong id="hud-zone-name">公園の草むら</strong>
           <span id="hud-time-badge" class="hud-time-badge">🕒 12:00 (昼)</span>
+          <span id="hud-stealth-badge" class="hud-stealth-badge stealth-active">🌿 隠蔽中 (草むら)</span>
+          <span id="hud-threat-badge" class="hud-threat-badge threat-lvl-1">警報 [🐛]: 平穏</span>
+          <span id="hud-territory-badge" class="hud-territory-badge" style="display: none;">🏰 縄張り: 0</span>
         </div>
         <div id="hud-zone-desc" class="zone-subdesc">背の高い草の葉、クローバー、水滴、食べかすが点在する自然公園。</div>
       </div>
@@ -153,6 +158,7 @@
         <span>[WASD/矢印] 移動</span>
         <span>[Space] 固有能力</span>
         <span>[Shift] パウンス跳躍</span>
+        <span>[T] 縄張りマーキング(Stage4+)</span>
         <span>[Q/E] カメラ</span>
         <span>[F3] デバッグ</span>
       </div>
@@ -171,7 +177,7 @@
 
   <!-- 画面左下隅：v3 GTA方式チャンクストリーミング計測デバッグ表示（常時またはF3で切替可） -->
   <div id="streaming-debug-box" class="streaming-debug-box">
-    <div class="debug-title">⚡ GTA Streamer (16×16=256 Chunks)</div>
+    <div class="debug-title">⚡ GTA Streamer (32×32=1024 Chunks)</div>
     <div id="debug-line-fps">FPS: 60 | DrawCalls: -- | Tris: --</div>
     <div id="debug-line-chunks">Chunks: Near(LOD0) -- / Mid(LOD1) -- / Far(Culled) --</div>
     <div id="debug-line-objects">Meshes: -- / 1890 | Prey: -- / -- | Queue: 0</div>
