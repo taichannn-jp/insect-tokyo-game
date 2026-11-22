@@ -8,13 +8,14 @@ import {
   PREY_UNLOCK_LIST,
   ZONES,
   TOKYO_LANDMARKS,
+  WORLD_BOUNDS,
   TIME_OF_DAY_PHASES,
   INSECT_THREAT_LEVELS,
   TERRITORY_SYSTEM,
   formatBodyLength
 } from './constants.js';
 import { createInsectModel, PlayerInsect } from './insects.js';
-import { WorldManager, WORLD_BOUNDS } from './world.js';
+import { WorldManager } from './world.js';
 import { PreyManager } from './prey.js';
 import { SoundManager } from './sound.js';
 import { JuiceManager } from './juice.js';
@@ -228,6 +229,8 @@ class InsectWorldGame {
     this.isGameOver = false;
     this.reachedTenMeters = false;
     this.currentZoneId = null;
+    this._lastHudPreyStage = -1;
+    this._lastMinimapDrawTime = 0;
 
     document.getElementById('selection-screen').classList.add('hidden');
     document.getElementById('hud-overlay').classList.remove('hidden');
@@ -327,7 +330,9 @@ class InsectWorldGame {
           (msg, stageUp) => {
             this.showEventBanner(msg, stageUp);
           },
-          this.soundManager
+          this.soundManager,
+          this.worldManager,
+          this.juiceManager
         );
       }
 
@@ -384,10 +389,15 @@ class InsectWorldGame {
 
   showEventBanner(text, isStageUp = false) {
     const logEl = document.getElementById('hud-event-log');
+    const isDanger = typeof text === 'string' && text.includes('⚠️');
     if (logEl) {
       logEl.textContent = text;
-      logEl.classList.toggle('stage-up-highlight', !!isStageUp);
-      logEl.classList.toggle('danger-highlight', text.includes('⚠️'));
+      logEl.classList.toggle('stage-up-highlight', !!isStageUp && !isDanger);
+      logEl.classList.toggle('danger-highlight', isDanger);
+    }
+    const bottomBar = document.querySelector('.hud-bottom-bar');
+    if (bottomBar) {
+      bottomBar.classList.toggle('has-danger', isDanger);
     }
 
     if (isStageUp && this.player) {
@@ -581,10 +591,10 @@ class InsectWorldGame {
       Math.max(0, ((this.player.gp - st.minGp) / Math.max(1, st.nextGp - st.minGp)) * 100)
     );
     if (gpTextEl) {
-      if (st.stage < 6) {
+      if (st.stage < 7) {
         gpTextEl.textContent = `${this.player.gp} / ${st.nextGp} GP（次段階まであと ${Math.max(0, st.nextGp - this.player.gp)} GP）`;
       } else {
-        gpTextEl.textContent = `${this.player.gp} GP（最大段階・10m超成長モード）`;
+        gpTextEl.textContent = `${this.player.gp} GP（最大段階・無限巨大化＆全建造物破壊モード）`;
       }
     }
     if (gpBarEl) {
@@ -716,9 +726,10 @@ class InsectWorldGame {
       }
     }
 
-    // 7. 今食べられる獲物の一覧（未解放は「○○級で解放」と表示）
+    // 7. 今食べられる獲物の一覧（ステージ変化時のみDOM再構築して毎フレームのリフローを回避）
     const preyListEl = document.getElementById('hud-prey-list');
-    if (preyListEl) {
+    if (preyListEl && this._lastHudPreyStage !== this.player.stageObj.stage) {
+      this._lastHudPreyStage = this.player.stageObj.stage;
       preyListEl.innerHTML = '';
       for (const item of PREY_UNLOCK_LIST) {
         const unlocked = this.player.stageObj.stage >= item.requiredStage;
@@ -773,8 +784,12 @@ class InsectWorldGame {
       }
     }
 
-    // 8. ミニマップ描画
-    this._renderMinimap();
+    // 8. ミニマップ描画（100ms間隔スロットルで高解像度Canvas描画負荷を抑制）
+    const mapNow = performance.now();
+    if (!this._lastMinimapDrawTime || mapNow - this._lastMinimapDrawTime >= 100) {
+      this._lastMinimapDrawTime = mapNow;
+      this._renderMinimap();
+    }
   }
 
   _renderMinimap() {
@@ -783,174 +798,323 @@ class InsectWorldGame {
     const w = this.minimapCanvas.width;
     const h = this.minimapCanvas.height;
 
-    ctx.fillStyle = '#0f1722';
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#0b1320';
     ctx.fillRect(0, 0, w, h);
 
-    // 東京ワールド座標 (新740×690範囲) をミニマップに動的投影
-    const mapX = (x) => ((x - WORLD_BOUNDS.minX) / WORLD_BOUNDS.width) * w;
-    const mapZ = (z) => ((z - WORLD_BOUNDS.minZ) / WORLD_BOUNDS.depth) * h;
+    // 現行ワールド全域 (WORLD_BOUNDS: 3300×3085) を高解像度キャンバスへ投影
+    const pad = 16;
+    const innerW = w - pad * 2;
+    const innerH = h - pad * 2;
+    const mapX = (x) => pad + ((x - WORLD_BOUNDS.minX) / WORLD_BOUNDS.width) * innerW;
+    const mapZ = (z) => pad + ((z - WORLD_BOUNDS.minZ) / WORLD_BOUNDS.depth) * innerH;
 
-    // 水域（隅田川・東京湾・多摩川・神田川・井の頭池）のミニマップ描画
-    ctx.fillStyle = 'rgba(14, 165, 233, 0.35)';
-    // 隅田川
-    ctx.fillRect(mapX(66), mapZ(-162), Math.max(1, mapX(84) - mapX(66)), mapZ(62) - mapZ(-162));
-    // 東京湾
-    ctx.fillRect(mapX(46), mapZ(56), mapX(360) - mapX(46), mapZ(340) - mapZ(56));
-    // 多摩川
-    ctx.fillRect(mapX(-220), mapZ(300), mapX(30) - mapX(-220), Math.max(2, mapZ(336) - mapZ(300)));
-    // 井の頭池
-    ctx.fillRect(mapX(-310), mapZ(-10), mapX(-240) - mapX(-310), mapZ(30) - mapZ(-10));
-
-    // GTA方式 16×16=256 チャンクグリッド状態の可視化（NEAR=緑枠/薄緑、MID=水色枠、FAR=暗枠）
-    if (this.worldManager && this.worldManager.chunks) {
-      for (const ch of this.worldManager.chunks) {
-        const cx1 = mapX(ch.minX);
-        const cz1 = mapZ(ch.minZ);
-        const cw = Math.max(1, mapX(ch.maxX) - cx1);
-        const chH = Math.max(1, mapZ(ch.maxZ) - cz1);
-        if (ch.state === 'NEAR') {
-          ctx.fillStyle = 'rgba(34, 255, 102, 0.15)';
-          ctx.fillRect(cx1, cz1, cw, chH);
-          ctx.strokeStyle = 'rgba(34, 255, 102, 0.4)';
-          ctx.strokeRect(cx1, cz1, cw, chH);
-        } else if (ch.state === 'MID') {
-          ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
-          ctx.fillRect(cx1, cz1, cw, chH);
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
-          ctx.strokeRect(cx1, cz1, cw, chH);
-        } else {
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
-          ctx.strokeRect(cx1, cz1, cw, chH);
-        }
-      }
-    }
-
-    // ゾーン領域の枠線表示
-    const zoneColors = {
-      park_grass: 'rgba(46, 160, 67, 0.26)',
-      parking_lot: 'rgba(110, 118, 129, 0.22)',
-      convenience_store: 'rgba(255, 140, 0, 0.42)',
-      inside_car: 'rgba(239, 68, 68, 0.5)',
-      drainage_pipe: 'rgba(56, 189, 248, 0.45)',
-      underground_tunnel: 'rgba(168, 85, 247, 0.34)',
-      residential: 'rgba(234, 179, 8, 0.22)',
-      station_plaza: 'rgba(59, 130, 246, 0.24)',
-      akihabara: 'rgba(245, 158, 11, 0.28)',
-      marunouchi: 'rgba(239, 68, 68, 0.28)',
-      asakusa: 'rgba(225, 29, 72, 0.28)',
-      roppongi: 'rgba(139, 92, 246, 0.28)',
-      toyosu: 'rgba(6, 182, 212, 0.28)',
-      shinagawa: 'rgba(100, 116, 139, 0.28)',
-      ikebukuro: 'rgba(168, 85, 247, 0.28)',
-      inokashira: 'rgba(16, 185, 129, 0.28)',
-      tamagawa: 'rgba(132, 204, 22, 0.28)'
-    };
-
-    for (const z of ZONES) {
+    // 1. ミニ日本4大広域エリア（最背面・低彩度でラベルを埋めない）
+    const macroRegions = [
+      { id: 'north_forest', fill: 'rgba(22, 101, 52, 0.28)', stroke: 'rgba(74, 222, 128, 0.22)' },
+      { id: 'west_farmland', fill: 'rgba(133, 158, 56, 0.22)', stroke: 'rgba(234, 179, 8, 0.2)' },
+      { id: 'south_suburb', fill: 'rgba(71, 85, 105, 0.28)', stroke: 'rgba(148, 163, 184, 0.22)' },
+      { id: 'east_port', fill: 'rgba(14, 116, 144, 0.28)', stroke: 'rgba(56, 189, 248, 0.24)' }
+    ];
+    for (const mr of macroRegions) {
+      const z = ZONES.find((item) => item.id === mr.id);
+      if (!z) continue;
       const b = z.bounds;
       const x1 = mapX(b.minX);
       const z1 = mapZ(b.minZ);
       const rw = mapX(b.maxX) - x1;
       const rh = mapZ(b.maxZ) - z1;
-      ctx.fillStyle = zoneColors[z.id] || 'rgba(255,255,255,0.1)';
+      ctx.fillStyle = mr.fill;
       ctx.fillRect(x1, z1, rw, rh);
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.strokeStyle = mr.stroke;
+      ctx.lineWidth = 1.2;
       ctx.strokeRect(x1, z1, rw, rh);
     }
 
-    // 東京主要ランドマークのマーカー＆スマートラベル描画
-    // 1. 全ランドマークをピン（発光ドット＋グロー）で描画
-    const sortedLandmarks = [];
-    for (const lm of TOKYO_LANDMARKS) {
-      const lx = mapX(lm.x);
-      const lz = mapZ(lm.z);
-      const dist = Math.hypot(this.player.position.x - lm.x, this.player.position.z - lm.z);
-      sortedLandmarks.push({ lm, lx, lz, dist });
+    // 2. 水域（東京湾・隅田川・多摩川・井の頭池）
+    ctx.fillStyle = 'rgba(14, 165, 233, 0.36)';
+    // 東京湾（南東〜東湾岸）
+    ctx.fillRect(mapX(46), mapZ(56), mapX(420) - mapX(46), mapZ(380) - mapZ(56));
+    // 隅田川
+    ctx.fillRect(mapX(66), mapZ(-162), Math.max(2.5, mapX(84) - mapX(66)), mapZ(62) - mapZ(-162));
+    // 多摩川
+    ctx.fillRect(mapX(-260), mapZ(300), mapX(50) - mapX(-260), Math.max(3, mapZ(340) - mapZ(300)));
+    // 井の頭池
+    ctx.fillRect(mapX(-310), mapZ(-10), Math.max(4, mapX(-240) - mapX(-310)), Math.max(4, mapZ(30) - mapZ(-10)));
 
-      // 発光グロー
-      ctx.fillStyle = lm.color || '#38bdf8';
-      ctx.globalAlpha = 0.45;
-      ctx.beginPath();
-      ctx.arc(lx, lz, 3.8, 0, Math.PI * 2);
-      ctx.fill();
+    // 3. 中央「東京17地区」コア枠（過密な全30矩形重ね描きを廃し、視認性の高いコア領域として描画）
+    const coreX1 = mapX(-360);
+    const coreZ1 = mapZ(-285);
+    const coreW = mapX(360) - coreX1;
+    const coreH = mapZ(350) - coreZ1;
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.58)';
+    ctx.fillRect(coreX1, coreZ1, coreW, coreH);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(coreX1, coreZ1, coreW, coreH);
+    ctx.restore();
 
-      // 中心ピン
-      ctx.globalAlpha = 1.0;
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(lx, lz, 1.8, 0, Math.PI * 2);
-      ctx.fill();
+    // 4. アクティブチャンク（NEAR のみ淡く表示しグリッドの潰れを防止）
+    if (this.worldManager && this.worldManager.chunks) {
+      for (const ch of this.worldManager.chunks) {
+        if (ch.state !== 'NEAR') continue;
+        const cx1 = mapX(ch.minX);
+        const cz1 = mapZ(ch.minZ);
+        const cw = Math.max(2, mapX(ch.maxX) - cx1);
+        const chH = Math.max(2, mapZ(ch.maxZ) - cz1);
+        ctx.fillStyle = 'rgba(34, 255, 102, 0.14)';
+        ctx.fillRect(cx1, cz1, cw, chH);
+      }
     }
 
-    // 2. プレイヤーから最寄りの2件のランドマークのみ、背景ピル付きのクリアなテキストラベルを描画
-    // （全件描画による文字の重なり・潰れを100%解消）
-    sortedLandmarks.sort((a, b) => a.dist - b.dist);
-    const closestTwo = sortedLandmarks.slice(0, 2);
-
-    ctx.font = 'bold 8.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    for (const item of closestTwo) {
-      const text = item.lm.name;
-      const textWidth = ctx.measureText(text).width;
-      const boxW = textWidth + 8;
-      const boxH = 13;
-      const boxX = Math.max(2, Math.min(w - boxW - 2, item.lx - boxW / 2));
-      const boxY = Math.max(2, Math.min(h - boxH - 2, item.lz - 11));
-
-      // 背景ダークピル
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-      ctx.strokeStyle = item.lm.color || '#38bdf8';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(boxX, boxY, boxW, boxH, 3);
-      ctx.fill();
-      ctx.stroke();
-
-      // テキスト
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillText(text, boxX + boxW / 2, boxY + boxH / 2 + 0.5);
+    // 5. 制覇済み縄張り（半透明リングでラベルより背面に描画）
+    if (this.player.capturedTerritories && this.player.capturedTerritories.length > 0) {
+      ctx.save();
+      for (const zId of this.player.capturedTerritories) {
+        const z = ZONES.find((item) => item.id === zId);
+        if (!z) continue;
+        const cx = mapX((z.bounds.minX + z.bounds.maxX) * 0.5);
+        const cz = mapZ((z.bounds.minZ + z.bounds.maxZ) * 0.5);
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.18)';
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cz, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
-    // 獲物・捕食者ドット（現在具体化されているNEAR/MIDチャンク内の個体を表示）
+    // 6. 獲物・捕食者ドット（NEAR/MID のみ、控えめなサイズでマーカーを邪魔しない）
     if (this.preyManager) {
       for (const ent of this.preyManager.entities) {
         if (!ent.alive || ent.streamedState === 'FAR') continue;
         const ex = mapX(ent.position.x);
         const ez = mapZ(ent.position.z);
         const edible = this.preyManager.canPlayerEat(this.player, ent);
-        ctx.fillStyle = edible ? '#22ff66' : '#ff3344';
+        ctx.fillStyle = edible ? 'rgba(34, 255, 102, 0.72)' : 'rgba(255, 68, 85, 0.78)';
         ctx.beginPath();
-        ctx.arc(ex, ez, edible ? 2.2 : 2.6, 0, Math.PI * 2);
+        ctx.arc(ex, ez, edible ? 2.4 : 3.0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // 移動方向の先読み（Lookahead）ターゲット座標インジケータ
-    if (this.worldManager && this.worldManager.streamingStats) {
-      const st = this.worldManager.streamingStats;
-      const lx = mapX(st.lookaheadWorldX);
-      const lz = mapZ(st.lookaheadWorldZ);
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+    // 7. 主要ランドマークのピン描画＆重なり回避スマートラベル配置
+    const majorIds = new Set([
+      'north_forest',
+      'west_farmland',
+      'south_suburb',
+      'east_port',
+      'ueno',
+      'skytree',
+      'shinjuku',
+      'shibuya',
+      'tokyo_tower',
+      'odaiba',
+      'ikebukuro',
+      'inokashira',
+      'tamagawa',
+      'toyosu'
+    ]);
+    const shortLabels = {
+      north_forest: '奥羽・北関東森林',
+      west_farmland: '武蔵野・富士田園',
+      south_suburb: '相模・多摩川郊外',
+      east_port: '東京湾コンテナ港',
+      ueno: '上野公園',
+      skytree: 'スカイツリー',
+      shinjuku: '新宿(都庁)',
+      shibuya: '渋谷',
+      tokyo_tower: '東京タワー',
+      odaiba: 'お台場',
+      ikebukuro: '池袋',
+      inokashira: '井の頭公園',
+      tamagawa: '多摩川',
+      toyosu: '豊洲市場',
+      marunouchi: '東京駅',
+      akihabara: '秋葉原',
+      asakusa: '浅草',
+      roppongi: '六本木',
+      shinagawa: '品川',
+      rainbow_bridge: 'レインボーB',
+      sumida: '隅田川'
+    };
+
+    const allLandmarks = TOKYO_LANDMARKS.map((lm) => ({
+      lm,
+      lx: mapX(lm.x),
+      lz: mapZ(lm.z),
+      dist: Math.hypot(this.player.position.x - lm.x, this.player.position.z - lm.z),
+      isOuter: lm.id === 'north_forest' || lm.id === 'west_farmland' || lm.id === 'south_suburb' || lm.id === 'east_port',
+      isMajor: majorIds.has(lm.id)
+    }));
+
+    // 主要ランドマークのみピンを描画（中心密集の点群を間引き）
+    for (const item of allLandmarks) {
+      if (!item.isMajor) continue;
+      const pinR = item.isOuter ? 5.5 : 3.4;
+      ctx.fillStyle = item.lm.color || '#38bdf8';
+      ctx.globalAlpha = 0.42;
       ctx.beginPath();
-      ctx.arc(lx, lz, 3.5, 0, Math.PI * 2);
+      ctx.arc(item.lx, item.lz, pinR + 3.0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 1.0;
+      ctx.fillStyle = item.isOuter ? (item.lm.color || '#38bdf8') : '#ffffff';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(item.lx, item.lz, pinR * 0.72, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     }
 
-    // プレイヤー位置＆向き
+    // ラベル候補の優先順：最寄りランドマーク → 外周4大エリア → 主要ランドマーク（距離・外周優先）
+    const sortedByDist = [...allLandmarks].sort((a, b) => a.dist - b.dist);
+    const nearest = sortedByDist[0];
+    const outerItems = allLandmarks.filter((item) => item.isOuter);
+    const keyTokyoOrder = ['skytree', 'ikebukuro', 'inokashira', 'tamagawa', 'toyosu', 'shinjuku', 'tokyo_tower'];
+    const keyTokyoItems = keyTokyoOrder
+      .map((id) => allLandmarks.find((item) => item.lm.id === id))
+      .filter(Boolean);
+
+    const labelCandidates = [];
+    const addedIds = new Set();
+    const pushUnique = (item, priorityTag) => {
+      if (!item || addedIds.has(item.lm.id)) return;
+      addedIds.add(item.lm.id);
+      labelCandidates.push({ ...item, priorityTag });
+    };
+    pushUnique(nearest, 'nearest');
+    outerItems.forEach((it) => pushUnique(it, 'outer'));
+    keyTokyoItems.forEach((it) => pushUnique(it, 'tokyo'));
+
+    // 2D バウンディングボックス衝突回避で重なりを 0 に保証
+    const placedBoxes = [];
+    const boxMargin = 8;
+    const overlaps = (a, b) =>
+      !(a.x + a.w + boxMargin < b.x ||
+        b.x + b.w + boxMargin < a.x ||
+        a.y + a.h + boxMargin < b.y ||
+        b.y + b.h + boxMargin < a.y);
+
+    // プレイヤー位置付近も小ボックスとして予約（プレイヤーマーカーをラベルで隠さない）
     const px = mapX(this.player.position.x);
     const pz = mapZ(this.player.position.z);
+    placedBoxes.push({ x: px - 14, y: pz - 14, w: 28, h: 28 });
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    let tokyoLabelsPlaced = 0;
+    for (const item of labelCandidates) {
+      if (item.priorityTag === 'tokyo' && tokyoLabelsPlaced >= 3) continue;
+
+      const isNearest = item.priorityTag === 'nearest';
+      const fontSize = isNearest ? 17 : item.isOuter ? 16 : 15;
+      ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Noto Sans JP", "Hiragino Kaku Gothic ProN", sans-serif`;
+
+      const text = shortLabels[item.lm.id] || item.lm.name;
+      const textWidth = ctx.measureText(text).width;
+      const boxW = textWidth + 16;
+      const boxH = fontSize + 10;
+
+      // 配置オフセット候補（上・下・右・左）を順に試し、重ならない位置を採用
+      const offsets = item.isOuter
+        ? [
+            { dx: 0, dy: -boxH * 0.5 - 10 },
+            { dx: 0, dy: boxH * 0.5 + 10 }
+          ]
+        : [
+            { dx: 0, dy: -boxH * 0.5 - 12 },
+            { dx: boxW * 0.5 + 12, dy: 0 },
+            { dx: -boxW * 0.5 - 12, dy: 0 },
+            { dx: 0, dy: boxH * 0.5 + 12 }
+          ];
+
+      let chosen = null;
+      for (const off of offsets) {
+        const bx = Math.max(pad + 2, Math.min(w - pad - boxW - 2, item.lx + off.dx - boxW * 0.5));
+        const by = Math.max(pad + 2, Math.min(h - pad - boxH - 2, item.lz + off.dy - boxH * 0.5));
+        const candidateBox = { x: bx, y: by, w: boxW, h: boxH };
+        if (!placedBoxes.some((pb) => overlaps(candidateBox, pb))) {
+          chosen = candidateBox;
+          break;
+        }
+      }
+      if (!chosen) continue;
+
+      placedBoxes.push(chosen);
+      if (item.priorityTag === 'tokyo') tokyoLabelsPlaced++;
+
+      // ピンからラベルへの細い引き出し線（少し離れている場合のみ）
+      const labelCx = chosen.x + chosen.w * 0.5;
+      const labelCy = chosen.y + chosen.h * 0.5;
+      if (Math.hypot(labelCx - item.lx, labelCy - item.lz) > 22) {
+        ctx.strokeStyle = item.lm.color || 'rgba(148, 163, 184, 0.5)';
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(item.lx, item.lz);
+        ctx.lineTo(labelCx, labelCy);
+        ctx.stroke();
+        ctx.globalAlpha = 1.0;
+      }
+
+      // 背景ピル
+      ctx.fillStyle = isNearest ? 'rgba(15, 23, 42, 0.94)' : 'rgba(15, 23, 42, 0.84)';
+      ctx.strokeStyle = isNearest ? '#38bdf8' : (item.lm.color || '#64748b');
+      ctx.lineWidth = isNearest ? 2.2 : 1.4;
+      ctx.beginPath();
+      ctx.roundRect(chosen.x, chosen.y, chosen.w, chosen.h, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // テキスト
+      ctx.fillStyle = isNearest ? '#ffffff' : '#e2e8f0';
+      ctx.fillText(text, labelCx, labelCy + 0.5);
+    }
+
+    // 8. 方位・スケールガイド（四辺に小さく明瞭に）
+    ctx.font = '800 14px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+    ctx.fillText('N', w * 0.5, 10);
+    ctx.fillText('S', w * 0.5, h - 8);
+    ctx.fillText('W', 10, h * 0.5);
+    ctx.fillText('E', w - 10, h * 0.5);
+
+    ctx.font = '600 12px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
+    ctx.fillText(`${WORLD_BOUNDS.width}×${WORLD_BOUNDS.depth}m`, w - 10, h - 8);
+    ctx.textAlign = 'center';
+
+    // 9. プレイヤー位置＆向き（大きく高コントラストな方向矢印）
     ctx.save();
     ctx.translate(px, pz);
+
+    // 外周ハロー
+    ctx.fillStyle = 'rgba(0, 242, 255, 0.24)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 向きシェブロン
     ctx.rotate(-this.player.yaw + Math.PI);
     ctx.fillStyle = '#00f2ff';
+    ctx.strokeStyle = '#082f49';
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.moveTo(0, -5.5);
-    ctx.lineTo(4.2, 4.5);
-    ctx.lineTo(-4.2, 4.5);
+    ctx.moveTo(0, -12.5);
+    ctx.lineTo(9.5, 9.5);
+    ctx.lineTo(0, 4.5);
+    ctx.lineTo(-9.5, 9.5);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -1051,7 +1215,15 @@ class InsectWorldGame {
     this._updateGameTime(effectiveDt);
 
     if (!this.isGameOver && this.player && this.preyManager) {
-      this.player.update(effectiveDt, this.input, this.cameraYaw, this.worldManager, this.soundManager, this.juiceManager);
+      this.player.update(
+        effectiveDt,
+        this.input,
+        this.cameraYaw,
+        this.worldManager,
+        this.soundManager,
+        this.juiceManager,
+        (msg, stageUp) => this.showEventBanner(msg, stageUp)
+      );
       this.worldManager.updateLOD(
         this.player.worldScale,
         this.player.position,

@@ -10,6 +10,7 @@ export class JuiceManager {
 
     // 1. ヒットストップ
     this.hitStopRemaining = 0;
+    this.hitStopCooldown = 0;
     this.hitStopTimeScale = 0.05; // 完全停止ではなく極低速にすることで滑らかさを維持
 
     // 2. カメラシェイク
@@ -112,8 +113,10 @@ export class JuiceManager {
     }
   }
 
-  triggerHitStop(duration = 0.06) {
+  triggerHitStop(duration = 0.06, force = false) {
+    if (!force && this.hitStopCooldown > 0) return;
     this.hitStopRemaining = Math.max(this.hitStopRemaining, duration);
+    this.hitStopCooldown = Math.max(this.hitStopCooldown, 0.35);
   }
 
   triggerCameraShake(intensity = 0.15, duration = 0.18) {
@@ -250,6 +253,9 @@ export class JuiceManager {
     let effectiveDt = rawDt;
 
     // 1. ヒットストップ処理
+    if (this.hitStopCooldown > 0) {
+      this.hitStopCooldown = Math.max(0, this.hitStopCooldown - rawDt);
+    }
     if (this.hitStopRemaining > 0) {
       this.hitStopRemaining -= rawDt;
       effectiveDt = rawDt * this.hitStopTimeScale;
@@ -343,7 +349,7 @@ export class JuiceManager {
    */
   triggerBuildingDestructionJuice(pos, attackType = 'charge') {
     // 1. ヒットストップ
-    this.triggerHitStop(0.12);
+    this.triggerHitStop(0.12, true);
 
     // 2. 超重力カメラシェイク
     this.triggerCameraShake(0.68, 0.45);
