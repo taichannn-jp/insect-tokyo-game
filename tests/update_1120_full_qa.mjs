@@ -318,27 +318,28 @@ async function main() {
     const evolvedStage = p.stageObj.stage;
     const titanLength = p.bodyLength;
 
-    // 破壊対象の建造物2棟を準備
+    // 破壊対象の一般建造物2棟を準備（FIX_1121で全ランドマークも登録されたため一般ビルまたは建物maxHp基準で検証）
     const bldgs = game.worldManager.destructibleBuildings;
-    const b1 = bldgs[0];
-    const b2 = bldgs[1] || bldgs[0];
+    const generalBldgs = bldgs.filter((b) => !b.isLandmark && b.maxHp <= 240);
+    const b1 = generalBldgs[0] || bldgs[0];
+    const b2 = generalBldgs[1] || bldgs[1] || b1;
 
-    // 技1: カブトムシ突進（ホーンチャージ突破）
+    // 技1: カブトムシ突進（ホーンチャージ突破: 130ダメージ×2発相当）
     p.position.set(b1.x, 0, b1.z - (b1.depth * 0.5 + 2.0));
     p.isChargingHorn = true;
 
     // 1回目攻撃: 無傷 (pristine) -> ひび割れ (cracked)
-    const hit1 = game.worldManager.attackBuildingAt(p.position, p.worldScale * 2.5, 45, 'charge', 'beetle', game.soundManager, game.juiceManager);
+    const hit1 = game.worldManager.attackBuildingAt(p.position, p.worldScale * 2.5, Math.round(b1.maxHp * 0.45), 'charge', 'beetle', game.soundManager, game.juiceManager);
     const b1State1 = b1.state;
 
     // 2回目攻撃: ひび割れ (cracked) -> 崩壊 (collapsed)
-    const hit2 = game.worldManager.attackBuildingAt(p.position, p.worldScale * 2.5, 90, 'charge', 'beetle', game.soundManager, game.juiceManager);
+    const hit2 = game.worldManager.attackBuildingAt(p.position, p.worldScale * 2.5, b1.maxHp, 'charge', 'beetle', game.soundManager, game.juiceManager);
     const b1State2 = b1.state;
     const b1CollapsedScaleY = b1.mesh.scale.y;
 
     // 技2: カマキリ鎌スラッシュ（水平両断切断）
     p.position.set(b2.x, 0, b2.z - (b2.depth * 0.5 + 2.0));
-    const slashHits = game.worldManager.attackBuildingAt(p.position, p.worldScale * 3.0, 150, 'slash', 'mantis', game.soundManager, game.juiceManager);
+    const slashHits = game.worldManager.attackBuildingAt(p.position, p.worldScale * 3.0, b2.maxHp + 50, 'slash', 'mantis', game.soundManager, game.juiceManager);
     const b2State = b2.state;
     const b2MeshRotZ = b2.mesh.rotation.z;
 

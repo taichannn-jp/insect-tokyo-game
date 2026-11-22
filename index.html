@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>昆虫ワールド (Insect World 3D) - 3Dオープンワールド昆虫サバイバル</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./style.css" />
   <!-- ローカルインストールした Three.js を ES Modules + importmap で読み込み（CDN非依存） -->
   <script type="importmap">
@@ -30,7 +31,7 @@
         <h1>🐞 昆虫ワールド <span class="subtitle">INSECT WORLD 3D</span></h1>
         <p class="lead">
           5種の肉食昆虫から1匹を選び、周囲の生き物を捕食してGPを獲得！<br />
-          数ミリのミクロな草むらから体長10m超の怪獣サイズまで巨大化し、8つのゾーンを探検しよう！
+          数ミリのミクロな草むらから体長10m超の怪獣サイズまで巨大化し、東京17地区＆広大なミニ日本を探検しよう！
         </p>
       </header>
 
@@ -141,10 +142,10 @@
       <ul id="hud-prey-list" class="prey-unlock-list"></ul>
 
       <div class="minimap-wrap">
-        <div class="minimap-header">東京ワールドレーダー（全8ゾーン＆ランドマーク）</div>
-        <canvas id="minimap-canvas" width="210" height="165"></canvas>
+        <div class="minimap-header">日本・東京ワールドレーダー（17地区＋ミニ日本）</div>
+        <canvas id="minimap-canvas" width="540" height="504"></canvas>
         <div class="zone-mini-guide">
-          北: 上野・秋葉原 / 東: スカイツリー・隅田川 / 西: 新宿・渋谷 / 南: タワー・豊洲・品川
+          中央: 東京17地区 / 北: 奥羽森林 / 西: 武蔵野田園 / 南: 相模郊外 / 東: 東京湾埠頭
         </div>
       </div>
     </section>

@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-11-20T15:48:36.303Z",
+  "timestamp": "2026-11-21T16:14:05.458Z",
   "errors": [],
-  "consoleLogsCount": 102,
+  "consoleLogsCount": 99,
   "nightTest": {
     "dayAdvance": 0.0333,
     "nightAdvance": 0.0667,
@@ -42,12 +42,12 @@
     "badgeVisible": true,
     "hasVignetteEl": true
   },
-  "videoPath": "/home/hatch/workspace/insect-game/recordings/phase1_core_qa_1795189706915.mp4",
+  "videoPath": "/home/hatch/workspace/insect-game/recordings/phase1_core_qa_1795277638502.mp4",
   "capturedFrames": [
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795189527806_01_title_select.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795189586424_02_beetle_spawned.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795189613212_03_night_speed_test.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795189660826_04_beetle_charge_stopped_eat.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795189683626_05_stealth_grass_and_hud.png"
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277474437_01_title_select.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277518474_02_beetle_spawned.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277551580_03_night_speed_test.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277581565_04_beetle_charge_stopped_eat.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277609580_05_stealth_grass_and_hud.png"
   ]
 }

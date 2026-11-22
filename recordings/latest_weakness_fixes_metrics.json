@@ -1,5 +1,5 @@
 {
-  "timestamp": 1795107144086,
+  "timestamp": 1795280897393,
   "allPassed": true,
   "errorsCount": 0,
   "testResults": {
@@ -11,8 +11,8 @@
     },
     "fix2_minimap_smart_labels": {
       "success": true,
-      "canvasWidth": 210,
-      "canvasHeight": 165,
+      "canvasWidth": 540,
+      "canvasHeight": 504,
       "minimapActive": true
     },
     "fix1_instant_death_elimination": {
@@ -36,7 +36,7 @@
       "recoveredAmount": 8
     }
   },
-  "videoFile": "/home/hatch/workspace/insect-game/recordings/weakness_fixes_r3_1795107144086.mp4",
+  "videoFile": "/home/hatch/workspace/insect-game/recordings/weakness_fixes_r3_1795280897393.mp4",
   "capturedFrames": [
     "/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0000_01_clean_hud_and_minimap.png",
     "/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0001_02_after_fix3_debug_toggle.png",

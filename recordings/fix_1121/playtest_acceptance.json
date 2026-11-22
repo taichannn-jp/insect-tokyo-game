@@ -1,0 +1,24 @@
+{
+  "url": "http://localhost:3100/",
+  "startedAt": "2026-11-21T17:12:14.578Z",
+  "checkpoints": {
+    "titleReached": true,
+    "01-title": "/home/hatch/workspace/insect-game/recordings/fix_1121/playtest-shots/01-title.png",
+    "playingReached": true,
+    "02-ingame": "/home/hatch/workspace/insect-game/recordings/fix_1121/playtest-shots/02-ingame.png",
+    "03-after-play": "/home/hatch/workspace/insect-game/recordings/fix_1121/playtest-shots/03-after-play.png"
+  },
+  "consoleErrors": [],
+  "consoleErrorsFavicon": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "httpErrors": [],
+  "httpFavicon404": false,
+  "pass": true,
+  "counts": {
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  }
+}

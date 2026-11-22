@@ -148,17 +148,18 @@ async function main() {
     const startStage = p.stageObj.stage;
     const initialGp = p.gp;
 
-    // 正面にある導入同種獲物を4匹探す
-    const introPreys = pm.entities.filter((e) => e.alive && e.category === 'same_species').slice(0, 4);
+    // 正面・近傍にある導入同種獲物を捕食してStage 2（UPDATE_1120 §2-3 成長カーブ minGp: 450）到達まで連鎖検証
+    const introPreys = pm.entities.filter((e) => e.alive && e.category === 'same_species').slice(0, 12);
     const comboHistory = [];
     const ratingRanks = [];
 
-    introPreys.forEach((ent, idx) => {
+    for (const ent of introPreys) {
       // 獲物の位置へ移動して捕食発動
       p.position.set(ent.position.x, ent.position.y, ent.position.z);
       pm._consumeEntity(p, ent, (msg, isStageUp) => g.showEventBanner(msg, isStageUp), g.camera);
       comboHistory.push(p.comboCount);
-    });
+      if (p.stageObj.stage >= 2) break;
+    }
 
     const finalStage = p.stageObj.stage;
     const finalGp = p.gp;
@@ -262,8 +263,8 @@ async function main() {
     // 1. Stage 2 捕食吸引バキューム倍率検証
     const stage2Vacuum = p.getVacuumMultiplier();
 
-    // 2. Stage 3 へ昇格させてパウンス猛跳躍を検証
-    p.addGp(350); // GPを加算して正式にStage 3（小動物ハンター級）へ進化
+    // 2. Stage 3 へ昇格させてパウンス猛跳躍を検証（UPDATE_1120 §2-3 Stage 3 minGp: 1800）
+    p.addGp(1800); // GPを加算して正式にStage 3（小動物ハンター級）へ進化
     const canPounceBefore = p.canPounce();
     const pounceSuccess = p.triggerPounce(g.soundManager, (msg) => g.showEventBanner(msg));
     const isPouncingActive = p.isPouncing;

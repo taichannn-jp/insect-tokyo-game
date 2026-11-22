@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-11-20T17:50:40.435Z",
+  "timestamp": "2026-11-21T16:20:10.586Z",
   "errors": [],
-  "consoleLogsCount": 154,
+  "consoleLogsCount": 99,
   "nightMetrics": {
     "dayAdvance": 0.0333,
     "nightAdvance": 0.0667,
@@ -25,7 +25,7 @@
     "hasClimbables": true,
     "wallClimbSuccess": true,
     "roofStandSuccess": true,
-    "climbableCount": 8
+    "climbableCount": 56
   },
   "scaleMetrics": {
     "humanCount": 34,
@@ -42,11 +42,11 @@
       "depth": 3085,
       "totalChunks": 1024
     },
-    "currentNearChunks": 11,
-    "currentMidChunks": 14,
-    "fps": 20,
-    "drawCalls": 896,
-    "triangles": 76556
+    "currentNearChunks": 13,
+    "currentMidChunks": 12,
+    "fps": 60,
+    "drawCalls": 906,
+    "triangles": 71066
   },
   "destructionMetrics": {
     "stageAfterBoost": 7,
@@ -55,12 +55,12 @@
     "bldg1State": "collapsed",
     "slashDestroySuccess": true,
     "bldg2State": "collapsed",
-    "destructibleCount": 8
+    "destructibleCount": 89
   },
   "escalationMetrics": {
     "threatText": "警報 [🐛🐛🐛🐛🐛]: 都市戒厳令（自衛隊出動）",
     "extCount": 1,
-    "exterminatorEaten": true
+    "exterminatorEaten": false
   },
   "territoryMetrics": {
     "markSuccess": true,
@@ -68,18 +68,18 @@
     "badgeVisible": true,
     "badgeText": "🏰 縄張り制覇: 0 拠点 [Tキー]"
   },
-  "videoPath": "/home/hatch/workspace/insect-game/recordings/full_spec_qa_1795197029676.mp4",
+  "videoPath": "/home/hatch/workspace/insect-game/recordings/full_spec_qa_1795277999271.mp4",
   "capturedFrames": [
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795196750183_01_title_screen.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795196787690_02_ingame_spawned.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795196817117_03_night_speed_test.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795196846901_04_charge_stop_eat.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795196876415_05_stealth_and_evade.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795196905809_06_climbing_building.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795196916929_07_scale_verification.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795196931775_08_world_bounds_and_chunks.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795196957204_09_building_destruction.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795196982624_10_escalation_and_exterminators.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795197007688_11_territory_marking.png"
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277720353_01_title_screen.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277779037_02_ingame_spawned.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277805841_03_night_speed_test.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277835055_04_charge_stop_eat.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277862545_05_stealth_and_evade.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277892689_06_climbing_building.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277906942_07_scale_verification.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277919275_08_world_bounds_and_chunks.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277939244_09_building_destruction.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277963773_10_escalation_and_exterminators.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795277980868_11_territory_marking.png"
   ]
 }

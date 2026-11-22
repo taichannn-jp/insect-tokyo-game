@@ -1,0 +1,126 @@
+{
+  "timestamp": "2026-11-21T16:10:02.648Z",
+  "rendererBackend": "SwiftShader (headless Chromium)",
+  "errors": [],
+  "selectionCheck": {
+    "leadText": "5種の肉食昆虫から1匹を選び、周囲の生き物を捕食してGPを獲得！\n          数ミリのミクロな草むらから体長10m超の怪獣サイズまで巨大化し、東京17地区＆広大なミニ日本を探検しよう！",
+    "mapHeaderText": "日本・東京ワールドレーダー（17地区＋ミニ日本）",
+    "hasOldEightZones": false
+  },
+  "normalLogMetrics": {
+    "barW": 670,
+    "barH": 69,
+    "logW": 644,
+    "logH": 30,
+    "rightPanelBottom": 684,
+    "overlapWithHint": false,
+    "overlapWithRightPanel": false
+  },
+  "warningLogMetrics": {
+    "text": "⚠️ 丸の内役員専用黒塗りハイヤー から痛恨の一撃！ HP -46（ノックバック回避！）",
+    "hasDangerClass": true,
+    "barHasDanger": true,
+    "barW": 670,
+    "barH": 69,
+    "logW": 644,
+    "logH": 30,
+    "writingMode": "horizontal-tb",
+    "bgImage": "linear-gradient(90deg, rgba(153, 27, 27, 0.92), rgba(220, 38, 38, 0.88), rgba(153, 27, 27, 0.92))",
+    "overlapWithHint": false,
+    "readableHorizontal": true
+  },
+  "minimapMetrics": {
+    "internalW": 540,
+    "internalH": 504,
+    "cssW": 258,
+    "cssH": 241,
+    "header": "日本・東京ワールドレーダー（17地区＋ミニ日本）",
+    "guide": "中央: 東京17地区 / 北: 奥羽森林 / 西: 武蔵野田園 / 南: 相模郊外 / 東: 東京湾埠頭",
+    "hasOldLabel": false
+  },
+  "preStage7Check": {
+    "stage": 6,
+    "targetFound": true,
+    "hpBefore": 220,
+    "hpAfter": 220,
+    "intactBeforeStage7": true
+  },
+  "generalBuildingTest": {
+    "afterHit1": {
+      "name": "秋葉原ラジオ会館ビル",
+      "state": "cracked",
+      "hp": 90,
+      "maxHp": 220,
+      "hitCount": 1
+    },
+    "afterHit2": {
+      "name": "秋葉原ラジオ会館ビル",
+      "state": "collapsed",
+      "hp": 0,
+      "maxHp": 220,
+      "hitCount": 2,
+      "scaleY": 0.28,
+      "climbSkipped": true,
+      "roofSkipped": true
+    },
+    "videoPath": "/home/hatch/workspace/insect-game/recordings/fix_1121_general_building_collapse.mp4"
+  },
+  "skytreeTest": {
+    "chargeAttempts": 6,
+    "finalState": {
+      "name": "東京スカイツリー",
+      "state": "collapsed",
+      "hp": 0,
+      "maxHp": 760,
+      "hitCount": 6,
+      "rotZ": 0.88,
+      "scaleY": 0.59
+    },
+    "videoPath": "/home/hatch/workspace/insect-game/recordings/fix_1121_skytree_collapse.mp4",
+    "collapsedScreenshot": "/home/hatch/workspace/insect-game/recordings/fix_1121/04_skytree_collapsed.png"
+  },
+  "perfAndCounts": {
+    "loadedDestructibles": 92,
+    "totalDestructibleRecipes": 110,
+    "loadedLandmarks": [
+      "東京都庁",
+      "東京駅赤レンガ駅舎",
+      "浅草寺・雷門",
+      "六本木ヒルズ森タワー",
+      "SHIBUYA 109",
+      "東京タワー",
+      "レインボーブリッジ",
+      "浅草寺・五重塔",
+      "東京スカイツリー",
+      "渋谷駅ビル",
+      "お台場球体展望ビル",
+      "お台場大観覧車",
+      "池袋サンシャイン60",
+      "多摩川大橋",
+      "豊洲市場・水産仲卸棟",
+      "豊洲埠頭ガントリークレーン"
+    ],
+    "bucketCount": 23,
+    "statsAtSkytree": {
+      "fps": 20,
+      "drawCalls": 123,
+      "triangles": 8888,
+      "nearChunks": 26,
+      "midChunks": 26
+    },
+    "statsAtCenter": {
+      "fps": 20,
+      "drawCalls": 1236,
+      "triangles": 82968,
+      "nearChunks": 26,
+      "midChunks": 27
+    }
+  },
+  "screenshots": {
+    "selection": "/home/hatch/workspace/insect-game/recordings/fix_1121/00_selection_screen.png",
+    "normalHud": "/home/hatch/workspace/insect-game/recordings/fix_1121/01_hud_normal_and_minimap.png",
+    "warningHud": "/home/hatch/workspace/insect-game/recordings/fix_1121/02_hud_warning_banner.png",
+    "minimapCloseup": "/home/hatch/workspace/insect-game/recordings/fix_1121/03_minimap_closeup.png",
+    "skytreeCollapsed": "/home/hatch/workspace/insect-game/recordings/fix_1121/04_skytree_collapsed.png"
+  }
+}

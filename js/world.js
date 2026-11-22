@@ -4,19 +4,10 @@
 // 隅田川、新宿高層ビル街、渋谷スクランブル交差点、東京タワー、レインボーブリッジ、お台場＆東京湾）を構築。
 
 import * as THREE from 'three';
-import { ZONES, TIME_OF_DAY_PHASES } from './constants.js';
+import { ZONES, TIME_OF_DAY_PHASES, WORLD_BOUNDS } from './constants.js';
 import { TextureLibrary } from './textures.js';
 
-// ワールド座標範囲（3300 × 3085 ワールド単位、現行740×690の約20倍拡張）と 32×32 = 1024 チャンク定義
-// 既存の東京17地区（実在の相対位置）は中央グリッドに完全一致し、既存の相対位置・座標を100%維持する
-export const WORLD_BOUNDS = {
-  minX: -1650,
-  maxX: 1650,
-  minZ: -1540,
-  maxZ: 1545,
-  width: 3300,
-  depth: 3085
-};
+export { WORLD_BOUNDS };
 
 export const CHUNK_GRID = {
   cols: 32,
@@ -49,6 +40,14 @@ export class WorldManager {
     this.climbableBuildings = [];
     this.climbableTrees = [];
     this.destructibleBuildings = [];
+    this.destructibleBuckets = new Map();
+    this.climbableBuckets = new Map();
+    this._buildingQueryStamp = 0;
+    this._nextDestructibleId = 1;
+    this.totalDestructibleRecipes = 0;
+    this._collapsingAnimations = [];
+    this._skylineProxiesMeta = [];
+    this._midLodBuildingsMeta = [];
 
     // チャンク管理データ構造 (32x32 = 1024 chunks)
     this.chunks = [];
@@ -1327,6 +1326,12 @@ export class WorldManager {
     if (chunk) {
       chunk.skylineProxies.push(obj3D);
     }
+    this._skylineProxiesMeta.push({ x, z, obj: obj3D });
+  }
+
+  _registerMidLodBuilding(chunk, obj3D, x, z) {
+    chunk.midLodGroup.add(obj3D);
+    this._midLodBuildingsMeta.push({ x, z, obj: obj3D });
   }
 
   /**
@@ -1425,6 +1430,9 @@ export class WorldManager {
         hallRoof.position.y = 4.6;
         bentenGroup.add(hallRoof);
         chunk.nearGroup.add(bentenGroup);
+        this.registerDestructibleBuilding(bentenGroup, 24, -38, 8.8, 8.8, 6.2, '上野不忍池・弁天堂', 110, {
+          gpReward: 1400
+        });
       },
       () => {
         const chunk = this.getChunkAt(24, -38);
@@ -1440,9 +1448,10 @@ export class WorldManager {
           new THREE.MeshStandardMaterial({ color: 0xb91c1c })
         );
         lowBenten.position.set(24, 2.6, -38);
-        chunk.midLodGroup.add(lowBenten);
+        this._registerMidLodBuilding(chunk, lowBenten, 24, -38);
       }
     );
+    this.totalDestructibleRecipes += 1;
 
     // 上野公園のミクロディテール（v4: 透過写真草カード束＋3D草ブレード＋水滴＋食べかす）を各該当チャンクの microGroup に統合登録
     for (let cx = -42; cx <= 48; cx += 18) {
@@ -1856,6 +1865,9 @@ export class WorldManager {
         }
         chunk.microGroup.add(storeMicro);
         chunk.nearGroup.add(storeGroup);
+        this.registerDestructibleBuilding(storeGroup, 109, -17, 44, 40, 12.0, '浅草通りコンビニ INSECT MART', 200, {
+          gpReward: 1800
+        });
       },
       () => {
         // 中距離(MID)用：商品棚やライトを省いた軽量コンビニ外観ボックス
@@ -1874,9 +1886,10 @@ export class WorldManager {
         );
         stripe.position.y = 10.2;
         lowStore.add(stripe);
-        chunk.midLodGroup.add(lowStore);
+        this._registerMidLodBuilding(chunk, lowStore, 109, -17);
       }
     );
+    this.totalDestructibleRecipes += 1;
   }
 
   /**
@@ -1956,18 +1969,23 @@ export class WorldManager {
       spire2.position.y = 81.5;
       towerGroup.add(spire2);
 
-      // 芝公園駐車場の駐車枠白線
+      // 芝公園駐車場の駐車枠白線（地面装飾のためタワー本体から分離して配置）
       for (let z = 12; z <= 64; z += 13) {
         for (const px of [-26, 32]) {
           const line = new THREE.Mesh(new THREE.PlaneGeometry(12, 0.35), this.shared.whiteLineMat);
           line.rotation.x = -Math.PI * 0.5;
-          line.position.set(px - 10, 0.04, z - 50);
-          towerGroup.add(line);
+          line.position.set(px, 0.04, z);
+          chunk.nearGroup.add(line);
         }
       }
 
       chunk.nearGroup.add(towerGroup);
+      this.registerDestructibleBuilding(towerGroup, 10, 50, 18, 18, 84, '東京タワー', 780, {
+        isLandmark: true,
+        gpReward: 3200
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 5B. レインボーブリッジ フルディテール (x=74, z=100)
     this._addChunkRecipeAt(74, 100, () => {
@@ -2052,7 +2070,13 @@ export class WorldManager {
       }
 
       chunk.nearGroup.add(bridgeGroup);
+      this.registerDestructibleBuilding(bridgeGroup, midX, midZ, 68, 56, 34, 'レインボーブリッジ', 720, {
+        isLandmark: true,
+        climbable: false,
+        gpReward: 3000
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 5C. お台場フジテレビ本社風ビル (x=145, z=148) ＆ 大観覧車 (x=172, z=132)
     this._addChunkRecipeAt(145, 148, () => {
@@ -2114,7 +2138,12 @@ export class WorldManager {
       fujiGroup.add(odaibaSign);
 
       chunk.nearGroup.add(fujiGroup);
+      this.registerDestructibleBuilding(fujiGroup, 145, 148, 38, 16, 40, 'お台場球体展望ビル', 650, {
+        isLandmark: true,
+        gpReward: 2800
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     this._addChunkRecipeAt(172, 132, () => {
       const chunk = this.getChunkAt(172, 132);
@@ -2136,7 +2165,13 @@ export class WorldManager {
         wheelGroup.add(leg);
       }
       chunk.nearGroup.add(wheelGroup);
+      this.registerDestructibleBuilding(wheelGroup, 172, 132, 26, 10, 30, 'お台場大観覧車', 520, {
+        isLandmark: true,
+        climbable: false,
+        gpReward: 2400
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 5D. 隅田川の吾妻橋 (x=75, z=-86)、清洲橋 (x=75, z=16)、水上バス (x=75, z=-38)
     this._addChunkRecipeAt(
@@ -2455,7 +2490,12 @@ export class WorldManager {
       skytreeGroup.add(skytreeSign);
 
       chunk.nearGroup.add(skytreeGroup);
+      this.registerDestructibleBuilding(skytreeGroup, 142, -88, 34, 22, 114, '東京スカイツリー', 760, {
+        isLandmark: true,
+        gpReward: 4000
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 7B. 墨田区・押上の下町住宅街（各住宅をその座標のチャンクへ登録）
     const brickTex = this.textures.getCC0Texture('brick', 2, 2);
@@ -2472,7 +2512,9 @@ export class WorldManager {
       { x: 156, z: 38, w: 18, d: 14, h: 10.2, wall: 0xfef3c7, roof: 0x7c2d12, useBrick: false }
     ];
 
-    for (const hc of houseConfigs) {
+    for (let hIdx = 0; hIdx < houseConfigs.length; hIdx++) {
+      const hc = houseConfigs[hIdx];
+      this.totalDestructibleRecipes += 1;
       this._addChunkRecipeAt(
         hc.x,
         hc.z,
@@ -2501,6 +2543,17 @@ export class WorldManager {
           hGroup.add(roof);
 
           chunk.nearGroup.add(hGroup);
+          this.registerDestructibleBuilding(
+            hGroup,
+            hc.x,
+            hc.z,
+            hc.w,
+            hc.d,
+            hc.h + 2.3,
+            `墨田下町住宅#${hIdx + 1}`,
+            115,
+            { gpReward: 1200 }
+          );
         },
         () => {
           // 中距離(MID)用：屋根を統合した1個の低LODボックス
@@ -2510,7 +2563,7 @@ export class WorldManager {
             this.shared.lowLodHouseMat
           );
           lowBox.position.set(hc.x, (hc.h + 2.2) * 0.5, hc.z);
-          chunk.midLodGroup.add(lowBox);
+          this._registerMidLodBuilding(chunk, lowBox, hc.x, hc.z);
         }
       );
     }
@@ -2562,18 +2615,24 @@ export class WorldManager {
       shinjukuGroup.add(tochoSign);
 
       chunk.nearGroup.add(shinjukuGroup);
+      this.registerDestructibleBuilding(shinjukuGroup, -128, -86, 28, 16, 76, '東京都庁', 780, {
+        isLandmark: true,
+        gpReward: 3200
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 西新宿の超高層ビル群（各チャンクへ登録）
     const glassFacadeTex = this.textures.getBuildingFacadeTexture('shinjuku_glass', 2, 4);
     const shinjukuSkyscrapers = [
-      { x: -86, z: -64, w: 16, h: 62, d: 16, cocoon: true },
-      { x: -156, z: -48, w: 20, h: 66, d: 18, cocoon: false },
-      { x: -154, z: -126, w: 22, h: 58, d: 20, cocoon: false },
-      { x: -92, z: -128, w: 20, h: 54, d: 18, cocoon: false },
-      { x: -74, z: -28, w: 18, h: 48, d: 16, cocoon: false }
+      { x: -86, z: -64, w: 16, h: 62, d: 16, cocoon: true, name: '西新宿コクーンタワー' },
+      { x: -156, z: -48, w: 20, h: 66, d: 18, cocoon: false, name: '西新宿超高層ビルA' },
+      { x: -154, z: -126, w: 22, h: 58, d: 20, cocoon: false, name: '西新宿超高層ビルB' },
+      { x: -92, z: -128, w: 20, h: 54, d: 18, cocoon: false, name: '西新宿超高層ビルC' },
+      { x: -74, z: -28, w: 18, h: 48, d: 16, cocoon: false, name: '西新宿オフィスビルD' }
     ];
     for (const b of shinjukuSkyscrapers) {
+      this.totalDestructibleRecipes += 1;
       this._addChunkRecipeAt(b.x, b.z, () => {
         const chunk = this.getChunkAt(b.x, b.z);
         const mat = new THREE.MeshStandardMaterial({
@@ -2582,17 +2641,20 @@ export class WorldManager {
           roughness: 0.28,
           metalness: 0.55
         });
+        const hp = Math.round(180 + b.h * 2.5);
         if (b.cocoon) {
           const cocoon = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 8.2, b.h, 16), mat);
           cocoon.position.set(b.x, b.h * 0.5, b.z);
           cocoon.castShadow = true;
           chunk.nearGroup.add(cocoon);
+          this.registerDestructibleBuilding(cocoon, b.x, b.z, b.w, b.d, b.h, b.name, hp, { gpReward: 2000 });
         } else {
           const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), mat);
           mesh.position.set(b.x, b.h * 0.5, b.z);
           mesh.castShadow = true;
           mesh.receiveShadow = true;
           chunk.nearGroup.add(mesh);
+          this.registerDestructibleBuilding(mesh, b.x, b.z, b.w, b.d, b.h, b.name, hp, { gpReward: 1800 });
         }
       });
     }
@@ -2652,7 +2714,12 @@ export class WorldManager {
       sign109.rotation.y = Math.PI * 0.25;
       shibuya109Group.add(sign109);
       chunk.nearGroup.add(shibuya109Group);
+      this.registerDestructibleBuilding(shibuya109Group, -144, 54, 24, 22, 38, 'SHIBUYA 109', 460, {
+        isLandmark: true,
+        gpReward: 2400
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 渋谷駅ビル＆ハチ公前ロータリー (x=-112, z=126)
     this._addChunkRecipeAt(-112, 126, () => {
@@ -2699,7 +2766,12 @@ export class WorldManager {
       stationGroup.add(clockTower);
 
       chunk.nearGroup.add(stationGroup);
+      this.registerDestructibleBuilding(stationGroup, -112, 126, 68, 22, 34, '渋谷駅ビル', 540, {
+        isLandmark: true,
+        gpReward: 2600
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // QFRONT風ビル (x=-78, z=50)
     this._addChunkRecipeAt(-78, 50, () => {
@@ -2711,7 +2783,11 @@ export class WorldManager {
       qfront.position.set(-78, 16, 50);
       qfront.castShadow = true;
       chunk.nearGroup.add(qfront);
+      this.registerDestructibleBuilding(qfront, -78, 50, 22, 20, 32, '渋谷QFRONTビル', 220, {
+        gpReward: 1700
+      });
     });
+    this.totalDestructibleRecipes += 1;
   }
 
   /**
@@ -2746,7 +2822,11 @@ export class WorldManager {
       bldgGroup.add(signBoard);
 
       chunk.nearGroup.add(bldgGroup);
+      this.registerDestructibleBuilding(bldgGroup, 35, -36, 22, 20, 48, '秋葉原ラジオ会館ビル', 220, {
+        gpReward: 1800
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 2. 総武線高架橋＆アニメショップビル (x=24, z=-48)
     this._addChunkRecipeAt(24, -48, () => {
@@ -2767,18 +2847,25 @@ export class WorldManager {
         pier.castShadow = true;
         viaductGroup.add(pier);
       }
+      chunk.nearGroup.add(viaductGroup);
+      this.registerDestructibleBuilding(viaductGroup, 24, -48, 44, 8, 8.2, '秋葉原・総武線高架橋', 200, {
+        climbable: false,
+        gpReward: 1600
+      });
 
-      // 雑居ビル
+      // 雑居ビル（高架橋から独立させて個別崩壊可能に）
       const shopBldg = new THREE.Mesh(
         new THREE.BoxGeometry(18, 32, 16),
         new THREE.MeshStandardMaterial({ map: neonTex, color: 0xf43f5e, roughness: 0.5 })
       );
-      shopBldg.position.set(-6, 16, 16);
+      shopBldg.position.set(18, 16, -32);
       shopBldg.castShadow = true;
-      viaductGroup.add(shopBldg);
-
-      chunk.nearGroup.add(viaductGroup);
+      chunk.nearGroup.add(shopBldg);
+      this.registerDestructibleBuilding(shopBldg, 18, -32, 18, 16, 32, '秋葉原アニメショップビル', 130, {
+        gpReward: 1500
+      });
     });
+    this.totalDestructibleRecipes += 2;
 
     // 3. ミクロ拠点: 自販機裏の配線溝＆小銭・基板くず (x=38, z=-40)
     this._addChunkRecipeAt(38, -40, () => {
@@ -2826,7 +2913,7 @@ export class WorldManager {
       this.shared.lowLodBldgMat
     );
     akibaProxy.position.set(35, 22, -36);
-    this.skylineGroup.add(akibaProxy);
+    this._registerSkylineProxyAt(35, -36, akibaProxy);
   }
 
   /**
@@ -2876,7 +2963,12 @@ export class WorldManager {
       stationGroup.add(centerRoof);
 
       chunk.nearGroup.add(stationGroup);
+      this.registerDestructibleBuilding(stationGroup, 10, -5, 46, 12, 23, '東京駅赤レンガ駅舎', 650, {
+        isLandmark: true,
+        gpReward: 2800
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 2. 丸の内超高層ツインタワー (x=-14, z=-10 & x=-14, z=12)
     this._addChunkRecipeAt(-14, -10, () => {
@@ -2888,7 +2980,11 @@ export class WorldManager {
       tower1.position.set(-14, 34, -10);
       tower1.castShadow = true;
       chunk.nearGroup.add(tower1);
+      this.registerDestructibleBuilding(tower1, -14, -10, 24, 22, 68, '丸の内超高層タワー北棟', 360, {
+        gpReward: 2000
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     this._addChunkRecipeAt(-14, 12, () => {
       const chunk = this.getChunkAt(-14, 12);
@@ -2899,7 +2995,11 @@ export class WorldManager {
       tower2.position.set(-14, 36, 12);
       tower2.castShadow = true;
       chunk.nearGroup.add(tower2);
+      this.registerDestructibleBuilding(tower2, -14, 12, 24, 22, 72, '丸の内超高層タワー南棟', 380, {
+        gpReward: 2000
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 3. ミクロ拠点: 丸の内地下換気口グリル＆枯れ葉・パンくず (x=10, z=2)
     this._addChunkRecipeAt(10, 2, () => {
@@ -2951,7 +3051,7 @@ export class WorldManager {
       this.shared.lowLodBldgMat
     );
     marunouchiProxy.position.set(-14, 35, 0);
-    this.skylineGroup.add(marunouchiProxy);
+    this._registerSkylineProxyAt(-14, 0, marunouchiProxy);
   }
 
   /**
@@ -2998,32 +3098,49 @@ export class WorldManager {
       gateGroup.add(ring);
 
       chunk.nearGroup.add(gateGroup);
+      this.registerDestructibleBuilding(gateGroup, 82, -92, 15, 10, 13, '浅草寺・雷門', 240, {
+        isLandmark: true,
+        gpReward: 2000
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 2. 仲見世木造店舗通り (x=82, z=-106)
     this._addChunkRecipeAt(82, -106, () => {
       const chunk = this.getChunkAt(82, -106);
-      const streetGroup = new THREE.Group();
-      streetGroup.position.set(82, 0, -106);
-
-      // 東側・西側の長屋店舗
+      // 東側・西側の長屋店舗（個別に崩壊可能）
       for (const sideX of [-8, 8]) {
+        const nagayaGroup = new THREE.Group();
+        nagayaGroup.position.set(82 + sideX, 0, -106);
+
         const nagaya = new THREE.Mesh(
           new THREE.BoxGeometry(5.5, 5.8, 22),
           new THREE.MeshStandardMaterial({ map: woodTex, color: 0x78350f, roughness: 0.75 })
         );
-        nagaya.position.set(sideX, 2.9, 0);
+        nagaya.position.set(0, 2.9, 0);
         nagaya.castShadow = true;
-        streetGroup.add(nagaya);
+        nagayaGroup.add(nagaya);
 
         // 瓦屋根
         const nRoof = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.8, 22.4), tileMat);
-        nRoof.position.set(sideX, 6.0, 0);
-        streetGroup.add(nRoof);
-      }
+        nRoof.position.set(0, 6.0, 0);
+        nagayaGroup.add(nRoof);
 
-      chunk.nearGroup.add(streetGroup);
+        chunk.nearGroup.add(nagayaGroup);
+        this.registerDestructibleBuilding(
+          nagayaGroup,
+          82 + sideX,
+          -106,
+          6.2,
+          22.4,
+          6.5,
+          sideX < 0 ? '仲見世通り店舗・西棟' : '仲見世通り店舗・東棟',
+          110,
+          { gpReward: 1200 }
+        );
+      }
     });
+    this.totalDestructibleRecipes += 2;
 
     // 3. 五重塔 (x=68, z=-108)
     this._addChunkRecipeAt(68, -108, () => {
@@ -3058,7 +3175,12 @@ export class WorldManager {
       pagodaGroup.add(spire);
 
       chunk.nearGroup.add(pagodaGroup);
+      this.registerDestructibleBuilding(pagodaGroup, 68, -108, 12, 12, 46, '浅草寺・五重塔', 580, {
+        isLandmark: true,
+        gpReward: 2600
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 4. ミクロ拠点: 仲見世軒下の瓦隙間＆クモの巣 (x=82, z=-94)
     this._addChunkRecipeAt(82, -94, () => {
@@ -3100,7 +3222,7 @@ export class WorldManager {
     );
     pagodaProxy.rotation.y = Math.PI * 0.25;
     pagodaProxy.position.set(68, 19, -108);
-    this.skylineGroup.add(pagodaProxy);
+    this._registerSkylineProxyAt(68, -108, pagodaProxy);
   }
 
   /**
@@ -3149,7 +3271,12 @@ export class WorldManager {
       hillsGroup.add(podium);
 
       chunk.nearGroup.add(hillsGroup);
+      this.registerDestructibleBuilding(hillsGroup, -44, 58, 40, 30, 88, '六本木ヒルズ森タワー', 780, {
+        isLandmark: true,
+        gpReward: 3200
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 2. 歓楽街・ブティックビル (x=-34, z=72)
     this._addChunkRecipeAt(-34, 72, () => {
@@ -3161,7 +3288,11 @@ export class WorldManager {
       bldg.position.set(-34, 19, 72);
       bldg.castShadow = true;
       chunk.nearGroup.add(bldg);
+      this.registerDestructibleBuilding(bldg, -34, 72, 20, 18, 38, '六本木ブティックビル', 220, {
+        gpReward: 1600
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 3. ミクロ拠点: 高級オープンカーのホイールハウス＆アンダーカバー (x=-42, z=62)
     this._addChunkRecipeAt(-42, 62, () => {
@@ -3213,7 +3344,7 @@ export class WorldManager {
     );
     hillsProxy.scale.set(1.25, 1.0, 0.85);
     hillsProxy.position.set(-44, 41, 58);
-    this.skylineGroup.add(hillsProxy);
+    this._registerSkylineProxyAt(-44, 58, hillsProxy);
   }
 
   /**
@@ -3256,7 +3387,12 @@ export class WorldManager {
       marketGroup.add(canopy);
 
       chunk.nearGroup.add(marketGroup);
+      this.registerDestructibleBuilding(marketGroup, 245, 155, 56, 42, 16, '豊洲市場・水産仲卸棟', 650, {
+        isLandmark: true,
+        gpReward: 2800
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 2. 埠頭ガントリークレーン (x=285, z=175)
     this._addChunkRecipeAt(285, 175, () => {
@@ -3287,7 +3423,13 @@ export class WorldManager {
       craneGroup.add(boom);
 
       chunk.nearGroup.add(craneGroup);
+      this.registerDestructibleBuilding(craneGroup, 285, 175, 42, 14, 34, '豊洲埠頭ガントリークレーン', 520, {
+        isLandmark: true,
+        climbable: false,
+        gpReward: 2400
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 3. ミクロ拠点: 発泡スチロール集積所＆排水溝・魚のアラ (x=255, z=160)
     this._addChunkRecipeAt(255, 160, () => {
@@ -3338,7 +3480,7 @@ export class WorldManager {
       new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.7 })
     );
     toyosuProxy.position.set(245, 8, 155);
-    this.skylineGroup.add(toyosuProxy);
+    this._registerSkylineProxyAt(245, 155, toyosuProxy);
   }
 
   /**
@@ -3365,7 +3507,11 @@ export class WorldManager {
       bldgGroup.add(bldg1);
 
       chunk.nearGroup.add(bldgGroup);
+      this.registerDestructibleBuilding(bldgGroup, -10, 142, 26, 22, 58, '品川港南口高層オフィス', 340, {
+        gpReward: 1900
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 2. 新幹線車両基地・N700系風列車＆レール敷設 (x=8, z=165)
     this._addChunkRecipeAt(8, 165, () => {
@@ -3452,7 +3598,7 @@ export class WorldManager {
       this.shared.lowLodBldgMat
     );
     shinagawaProxy.position.set(-10, 29, 142);
-    this.skylineGroup.add(shinagawaProxy);
+    this._registerSkylineProxyAt(-10, 142, shinagawaProxy);
   }
 
   /**
@@ -3486,7 +3632,12 @@ export class WorldManager {
       sunshineGroup.add(obs);
 
       chunk.nearGroup.add(sunshineGroup);
+      this.registerDestructibleBuilding(sunshineGroup, -130, -210, 28, 26, 102, '池袋サンシャイン60', 780, {
+        isLandmark: true,
+        gpReward: 3200
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 2. 東口繁華街商業ビル (x=-115, z=-198)
     this._addChunkRecipeAt(-115, -198, () => {
@@ -3503,7 +3654,11 @@ export class WorldManager {
       bldgGroup.add(bldg);
 
       chunk.nearGroup.add(bldgGroup);
+      this.registerDestructibleBuilding(bldgGroup, -115, -198, 20, 18, 36, '池袋東口商業ビル', 220, {
+        gpReward: 1600
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 3. ミクロ拠点: 路地裏ゴミ集積コンテナ裏＆ダンボール (x=-125, z=-200)
     this._addChunkRecipeAt(-125, -200, () => {
@@ -3548,7 +3703,7 @@ export class WorldManager {
       this.shared.lowLodBldgMat
     );
     ikebukuroProxy.position.set(-130, 48, -210);
-    this.skylineGroup.add(ikebukuroProxy);
+    this._registerSkylineProxyAt(-130, -210, ikebukuroProxy);
   }
 
   /**
@@ -3668,7 +3823,13 @@ export class WorldManager {
       }
 
       chunk.nearGroup.add(bridgeGroup);
+      this.registerDestructibleBuilding(bridgeGroup, -95, 275, 92, 12, 10, '多摩川大橋', 520, {
+        isLandmark: true,
+        climbable: false,
+        gpReward: 2200
+      });
     });
+    this.totalDestructibleRecipes += 1;
 
     // 2. ミクロ拠点: 漂着流木の洞＆テトラポッド消波ブロック (x=-95, z=290)
     this._addChunkRecipeAt(-95, 290, () => {
@@ -3743,7 +3904,7 @@ export class WorldManager {
       new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 })
     );
     bridgeProxy.position.set(-95, 8.5, 275);
-    this.skylineGroup.add(bridgeProxy);
+    this._registerSkylineProxyAt(-95, 275, bridgeProxy);
   }
 
   /**
@@ -3815,6 +3976,7 @@ export class WorldManager {
     for (const c of cabinLocs) {
       const chunk = this.getChunkAt(c.x, c.z);
       if (!chunk) continue;
+      this.totalDestructibleRecipes += 1;
       chunk.nearRecipes.push(() => {
         const cabinMat = new THREE.MeshStandardMaterial({
           map: houseFacadeTex,
@@ -3841,6 +4003,7 @@ export class WorldManager {
     for (const h of farmlandHouses) {
       const chunk = this.getChunkAt(h.x, h.z);
       if (!chunk) continue;
+      this.totalDestructibleRecipes += 1;
       chunk.nearRecipes.push(() => {
         const farmMat = new THREE.MeshStandardMaterial({
           map: houseFacadeTex,
@@ -3856,7 +4019,7 @@ export class WorldManager {
       chunk.midRecipes.push(() => {
         const midHouse = new THREE.Mesh(new THREE.BoxGeometry(20, 8.5, 18), this.shared.lowLodHouseMat);
         midHouse.position.set(h.x, 4.25, h.z);
-        chunk.midLodGroup.add(midHouse);
+        this._registerMidLodBuilding(chunk, midHouse, h.x, h.z);
       });
     }
 
@@ -3872,6 +4035,7 @@ export class WorldManager {
     for (const sh of suburbHouses) {
       const chunk = this.getChunkAt(sh.x, sh.z);
       if (!chunk) continue;
+      this.totalDestructibleRecipes += 1;
       chunk.nearRecipes.push(() => {
         const sMat = new THREE.MeshStandardMaterial({
           map: houseFacadeTex,
@@ -3887,7 +4051,7 @@ export class WorldManager {
       chunk.midRecipes.push(() => {
         const midH = new THREE.Mesh(new THREE.BoxGeometry(15, 9.2, 16), this.shared.lowLodHouseMat);
         midH.position.set(sh.x, 4.6, sh.z);
-        chunk.midLodGroup.add(midH);
+        this._registerMidLodBuilding(chunk, midH, sh.x, sh.z);
       });
     }
 
@@ -3903,6 +4067,7 @@ export class WorldManager {
     for (const pw of portWarehouses) {
       const chunk = this.getChunkAt(pw.x, pw.z);
       if (!chunk) continue;
+      this.totalDestructibleRecipes += 1;
       chunk.nearRecipes.push(() => {
         const whMat = new THREE.MeshStandardMaterial({
           map: officeFacadeTex,
@@ -3919,11 +4084,11 @@ export class WorldManager {
       chunk.midRecipes.push(() => {
         const midWh = new THREE.Mesh(new THREE.BoxGeometry(34, 15.5, 46), this.shared.lowLodBldgMat);
         midWh.position.set(pw.x, 7.75, pw.z);
-        chunk.midLodGroup.add(midWh);
+        this._registerMidLodBuilding(chunk, midWh, pw.x, pw.z);
       });
     }
 
-    // コンテナ集積群（登攀可能！）
+    // コンテナ集積群（登攀可能＆破壊可能！）
     const containerLocations = [
       { x: 550, z: 280, color: 0xd97706 },
       { x: 820, z: 580, color: 0x2563eb },
@@ -3932,13 +4097,16 @@ export class WorldManager {
     for (const cl of containerLocations) {
       const chunk = this.getChunkAt(cl.x, cl.z);
       if (!chunk) continue;
+      this.totalDestructibleRecipes += 1;
       chunk.nearRecipes.push(() => {
         const cMat = new THREE.MeshStandardMaterial({ color: cl.color, roughness: 0.7, metalness: 0.4 });
         const cMesh = new THREE.Mesh(new THREE.BoxGeometry(14, 8.0, 24), cMat);
         cMesh.position.set(cl.x, 4.0, cl.z);
         cMesh.castShadow = true;
         chunk.nearGroup.add(cMesh);
-        this.registerClimbableBuilding(cMesh, cl.x, cl.z, 14, 24, 8.0, '埠頭海上コンテナ集積群');
+        this.registerDestructibleBuilding(cMesh, cl.x, cl.z, 14, 24, 8.0, '埠頭海上コンテナ集積群', 110, {
+          gpReward: 1100
+        });
       });
     }
 
@@ -3949,15 +4117,16 @@ export class WorldManager {
       { x: -110, z: -58, w: 26, d: 26, h: 54, name: '西新宿超高層オフィスビル', hp: 240 },
       { x: -124, z: 68, w: 28, d: 24, h: 36, name: '渋谷スクランブル商業ビル', hp: 200 },
       { x: 12, z: -12, w: 28, d: 26, h: 44, name: '丸の内総合金融タワー', hp: 220 },
-      { x: 36, z: -32, w: 22, d: 24, h: 32, name: '秋葉原電子街大型ビル', hp: 180 },
+      { x: 36, z: -32, w: 22, d: 24, h: 32, name: '秋葉原電子街大型ビル', hp: 130 },
       { x: 82, z: -82, w: 24, d: 22, h: 16, name: '浅草通り木造下町商業館', hp: 120 },
       { x: -40, z: 72, w: 30, d: 28, h: 48, name: '六本木グランドヒルズ別館', hp: 220 },
       { x: 132, z: -76, w: 32, d: 28, h: 24, name: '墨田タウンモール複合館', hp: 160 },
-      { x: -28, z: -92, w: 26, d: 30, h: 18, name: '上野恩賜公園文化会館', hp: 140 }
+      { x: -28, z: -92, w: 26, d: 30, h: 18, name: '上野恩賜公園文化会館', hp: 120 }
     ];
     for (const bd of centralCityDestructibles) {
       const chunk = this.getChunkAt(bd.x, bd.z);
       if (!chunk) continue;
+      this.totalDestructibleRecipes += 1;
       chunk.nearRecipes.push(() => {
         const bMat = new THREE.MeshStandardMaterial({
           map: officeFacadeTex,
@@ -4061,9 +4230,15 @@ export class WorldManager {
       { x: -44, z: 70, rotY: 0 }
     ];
     for (const sl of signalLocations) {
+      this.totalDestructibleRecipes += 1;
       this._addChunkRecipeAt(sl.x, sl.z, () => {
         const chunk = this.getChunkAt(sl.x, sl.z);
-        chunk.streetGroup.add(this._buildTrafficLightMesh(sl.x, sl.z, sl.rotY));
+        const mesh = this._buildTrafficLightMesh(sl.x, sl.z, sl.rotY);
+        chunk.streetGroup.add(mesh);
+        this.registerDestructibleBuilding(mesh, sl.x, sl.z, 3.0, 3.0, 9.0, '交差点信号機', 60, {
+          climbable: false,
+          gpReward: 400
+        });
       });
     }
 
@@ -4075,9 +4250,15 @@ export class WorldManager {
       { x: 88, z: -18, title: '↑東京スカイツリー', sub: '隅田川・浅草・押上エリア' }
     ];
     for (const rs of roadSigns) {
+      this.totalDestructibleRecipes += 1;
       this._addChunkRecipeAt(rs.x, rs.z, () => {
         const chunk = this.getChunkAt(rs.x, rs.z);
-        chunk.streetGroup.add(this._buildRoadGuideSignMesh(rs.x, rs.z, rs.title, rs.sub));
+        const mesh = this._buildRoadGuideSignMesh(rs.x, rs.z, rs.title, rs.sub);
+        chunk.streetGroup.add(mesh);
+        this.registerDestructibleBuilding(mesh, rs.x, rs.z, 12.0, 2.5, 11.0, `道路案内看板(${rs.title})`, 70, {
+          climbable: false,
+          gpReward: 450
+        });
       });
     }
 
@@ -4093,9 +4274,15 @@ export class WorldManager {
       { x: 126, z: 138, rotY: Math.PI * 0.5, color: '#0284c7' }
     ];
     for (const vs of vendingSpots) {
+      this.totalDestructibleRecipes += 1;
       this._addChunkRecipeAt(vs.x, vs.z, () => {
         const chunk = this.getChunkAt(vs.x, vs.z);
-        chunk.streetGroup.add(this._buildVendingMachineMesh(vs.x, vs.z, vs.rotY, vs.color));
+        const mesh = this._buildVendingMachineMesh(vs.x, vs.z, vs.rotY, vs.color);
+        chunk.streetGroup.add(mesh);
+        this.registerDestructibleBuilding(mesh, vs.x, vs.z, 2.4, 2.0, 4.2, '自動販売機', 50, {
+          climbable: false,
+          gpReward: 350
+        });
       });
     }
 
@@ -4109,9 +4296,15 @@ export class WorldManager {
       { x: -92, z: 98, rotY: -Math.PI * 0.5 }
     ];
     for (const bs of benchSpots) {
+      this.totalDestructibleRecipes += 1;
       this._addChunkRecipeAt(bs.x, bs.z, () => {
         const chunk = this.getChunkAt(bs.x, bs.z);
-        chunk.streetGroup.add(this._buildBenchMesh(bs.x, bs.z, bs.rotY));
+        const mesh = this._buildBenchMesh(bs.x, bs.z, bs.rotY);
+        chunk.streetGroup.add(mesh);
+        this.registerDestructibleBuilding(mesh, bs.x, bs.z, 3.6, 1.8, 1.8, '公園ベンチ', 45, {
+          climbable: false,
+          gpReward: 300
+        });
       });
     }
   }
@@ -4352,6 +4545,25 @@ export class WorldManager {
         dummy.scale.set(b.w, b.h, b.d);
         dummy.updateMatrix();
         instMesh.setMatrixAt(i, dummy.matrix);
+        const hp = Math.round(120 + b.h * 2.2);
+        this.totalDestructibleRecipes += 1;
+        this.registerDestructibleBuilding(
+          instMesh,
+          b.x,
+          b.z,
+          b.w,
+          b.d,
+          b.h,
+          `都心PLATEAU高層ビル#${i + 1}`,
+          hp,
+          {
+            climbable: true,
+            instancedMesh: instMesh,
+            instanceIndex: i,
+            baseMatrixParams: { x: b.x, z: b.z, w: b.w, h: b.h, d: b.d },
+            gpReward: 1600
+          }
+        );
       });
       instMesh.instanceMatrix.needsUpdate = true;
       this.skylineGroup.add(instMesh);
@@ -4366,13 +4578,14 @@ export class WorldManager {
    * - 巨大化時（Stage 4〜6）は視点が高くなるため、Nearを適度に広げつつ遠景のMid（低LOD）半径を大きく広げる
    */
   _computeStreamingRadiiForGrowth(playerWorldScale = 0.46, playerStage = 1) {
-    const stageFactor = Math.max(0, playerStage - 1);
-    const scaleBonus = Math.max(0, (playerWorldScale - 0.46) * 0.035);
+    const stageFactor = Math.min(6, Math.max(0, playerStage - 1));
+    const scaleBonus = Math.min(0.35, Math.max(0, (playerWorldScale - 0.46) * 0.025));
 
-    const nearIn = Number((1.35 + stageFactor * 0.14 + scaleBonus).toFixed(2));
-    const nearOut = Number((nearIn + 0.70).toFixed(2)); // ヒステリシス幅 +0.70 チャンク（約32ワールド単位）
-    const midIn = Number((2.25 + stageFactor * 0.36 + scaleBonus * 1.8).toFixed(2));
-    const midOut = Number((midIn + 0.80).toFixed(2));  // ヒステリシス幅 +0.80 チャンク（約36ワールド単位）
+    // 無限巨大化(Stage 7)でもチャンク爆発によるDrawCalls過多を防ぐため上限を適正化（遠景はskylineGroupで維持）
+    const nearIn = Number(Math.min(2.15, 1.35 + stageFactor * 0.10 + scaleBonus).toFixed(2));
+    const nearOut = Number((nearIn + 0.65).toFixed(2));
+    const midIn = Number(Math.min(3.55, 2.25 + stageFactor * 0.20 + scaleBonus * 1.4).toFixed(2));
+    const midOut = Number((midIn + 0.75).toFixed(2));
 
     this.currentRadii = { nearIn, nearOut, midIn, midOut };
     return this.currentRadii;
@@ -4423,7 +4636,7 @@ export class WorldManager {
       chunk.microGroup.visible = false;
       chunk.denseMicroGroup.visible = false;
       for (const proxy of chunk.skylineProxies) {
-        proxy.visible = true;
+        proxy.visible = !proxy.userData?.collapsed;
       }
     } else {
       // 遠距離チャンク（LOD2 / FAR）：チャンク固有オブジェクトをすべて非表示（ランドマーク低LODのみ常時表示）
@@ -4433,7 +4646,7 @@ export class WorldManager {
       chunk.microGroup.visible = false;
       chunk.denseMicroGroup.visible = false;
       for (const proxy of chunk.skylineProxies) {
-        proxy.visible = true;
+        proxy.visible = !proxy.userData?.collapsed;
       }
     }
   }
@@ -4478,8 +4691,9 @@ export class WorldManager {
    * - 1フレーム最大2チャンク（または 2.0ms 以内）に分散処理してカクつきを防止
    */
   updateLOD(playerWorldScale, playerPos, playerVelocity = null, playerStage = 1) {
-    // 水面UVアニメーション更新
+    // 水面UVアニメーション＆崩壊アニメーション更新
     this.textures.updateAnimations(0.016);
+    this._updateCollapsingAnimations(0.016);
 
     // 1. 成長段階・体長スケールに応じたヒステリシス半径の更新
     const radii = this._computeStreamingRadiiForGrowth(playerWorldScale, playerStage);
@@ -4669,6 +4883,50 @@ export class WorldManager {
   }
 
   /**
+   * 空間分割バケット（チャンク単位）へ建造物を登録（毎フレーム全件走査を回避）
+   */
+  _addToChunkBuckets(bucketMap, item, pad = 6) {
+    const cMin = this.worldToChunkCoords(item.minX - pad, item.minZ - pad);
+    const cMax = this.worldToChunkCoords(item.maxX + pad, item.maxZ + pad);
+    for (let cz = cMin.cz; cz <= cMax.cz; cz++) {
+      for (let cx = cMin.cx; cx <= cMax.cx; cx++) {
+        const key = `${cx}_${cz}`;
+        let list = bucketMap.get(key);
+        if (!list) {
+          list = [];
+          bucketMap.set(key, list);
+        }
+        list.push(item);
+      }
+    }
+  }
+
+  /**
+   * 指定座標と半径が交差するチャンクバケットから候補建造物のみを取得
+   */
+  _queryChunkBuckets(bucketMap, x, z, radius) {
+    const cMin = this.worldToChunkCoords(x - radius, z - radius);
+    const cMax = this.worldToChunkCoords(x + radius, z + radius);
+    this._buildingQueryStamp++;
+    const stamp = this._buildingQueryStamp;
+    const result = [];
+    for (let cz = cMin.cz; cz <= cMax.cz; cz++) {
+      for (let cx = cMin.cx; cx <= cMax.cx; cx++) {
+        const list = bucketMap.get(`${cx}_${cz}`);
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const item = list[i];
+          if (item._queryStamp !== stamp) {
+            item._queryStamp = stamp;
+            result.push(item);
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
    * 登攀可能建造物レジストリ登録 (§2-2)
    */
   registerClimbableBuilding(mesh, x, z, width, depth, height, name = 'Building') {
@@ -4686,9 +4944,11 @@ export class WorldManager {
       maxX: x + halfW,
       minZ: z - halfD,
       maxZ: z + halfD,
-      roofY: height
+      roofY: height,
+      _queryStamp: 0
     };
     this.climbableBuildings.push(item);
+    this._addToChunkBuckets(this.climbableBuckets, item);
     return item;
   }
 
@@ -4711,12 +4971,15 @@ export class WorldManager {
   }
 
   /**
-   * 破壊可能建造物レジストリ登録 (§5-2)
+   * 破壊可能建造物レジストリ登録 (§5-2 / FIX_1121 全ビル＋ランドマーク対応)
    */
-  registerDestructibleBuilding(mesh, x, z, width, depth, height, name = 'Building', hp = 100) {
+  registerDestructibleBuilding(mesh, x, z, width, depth, height, name = 'Building', hp = 100, options = {}) {
     const halfW = width * 0.5;
     const halfD = depth * 0.5;
+    const isInstanced = !!options.instancedMesh;
+    const isGroupPivotBase = !isInstanced && (mesh.isGroup || mesh.position.y < height * 0.25);
     const item = {
+      id: this._nextDestructibleId++,
       mesh,
       x,
       z,
@@ -4727,26 +4990,111 @@ export class WorldManager {
       hp,
       maxHp: hp,
       state: 'pristine', // 'pristine' | 'cracked' | 'collapsed'
+      isLandmark: !!options.isLandmark,
+      gpReward: options.gpReward || (options.isLandmark ? 2800 : 1400),
+      hitCount: 0,
       minX: x - halfW,
       maxX: x + halfW,
       minZ: z - halfD,
       maxZ: z + halfD,
       roofY: height,
-      initialScaleY: mesh.scale.y,
-      initialPosY: mesh.position.y
+      isGroupPivotBase,
+      initialScaleY: isInstanced ? 1 : mesh.scale.y,
+      initialPosX: isInstanced ? x : mesh.position.x,
+      initialPosY: isInstanced ? 0 : mesh.position.y,
+      initialPosZ: isInstanced ? z : mesh.position.z,
+      initialRotX: isInstanced ? 0 : mesh.rotation.x,
+      initialRotZ: isInstanced ? 0 : mesh.rotation.z,
+      instancedMesh: options.instancedMesh || null,
+      instanceIndex: options.instanceIndex ?? -1,
+      baseMatrixParams: options.baseMatrixParams || null,
+      _queryStamp: 0
     };
     this.destructibleBuildings.push(item);
-    this.climbableBuildings.push(item);
+    this._addToChunkBuckets(this.destructibleBuckets, item);
+    if (options.climbable !== false) {
+      this.climbableBuildings.push(item);
+      this._addToChunkBuckets(this.climbableBuckets, item);
+    }
     return item;
   }
 
   /**
-   * プレイヤー位置における壁面・樹木接触の判定 (§2-2)
+   * 崩壊した建物に対応する低LOD / 遠景スカイラインプロキシも同時に非表示化
+   */
+  _hideLinkedProxiesForBuilding(b) {
+    const matchRadius = Math.max(12, Math.max(b.width, b.depth) * 0.55);
+    for (const meta of this._skylineProxiesMeta) {
+      if (meta.obj.userData?.collapsed) continue;
+      if (Math.hypot(meta.x - b.x, meta.z - b.z) <= matchRadius) {
+        meta.obj.userData.collapsed = true;
+        meta.obj.visible = false;
+      }
+    }
+    for (const meta of this._midLodBuildingsMeta) {
+      if (meta.obj.userData?.collapsed) continue;
+      if (Math.hypot(meta.x - b.x, meta.z - b.z) <= matchRadius) {
+        meta.obj.userData.collapsed = true;
+        meta.obj.visible = false;
+      }
+    }
+  }
+
+  /**
+   * InstancedMesh（PLATEAUビル等）の個別インスタンスを変形・崩壊反映
+   */
+  _updateInstancedBuildingTransform(b, scaleYMult, rotX, rotZ, yOffset) {
+    if (!b.instancedMesh || b.instanceIndex < 0 || !b.baseMatrixParams) return;
+    const p = b.baseMatrixParams;
+    const dummy = new THREE.Object3D();
+    dummy.position.set(p.x, yOffset, p.z);
+    dummy.rotation.set(rotX, 0, rotZ);
+    dummy.scale.set(p.w, Math.max(0.5, p.h * scaleYMult), p.d);
+    dummy.updateMatrix();
+    b.instancedMesh.setMatrixAt(b.instanceIndex, dummy.matrix);
+    b.instancedMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * 崩壊中建造物の滑らかな倒壊・沈降アニメーション更新
+   */
+  _updateCollapsingAnimations(dt) {
+    if (this._collapsingAnimations.length === 0) return;
+    for (let i = this._collapsingAnimations.length - 1; i >= 0; i--) {
+      const anim = this._collapsingAnimations[i];
+      anim.elapsed += dt;
+      const t = Math.min(1, anim.elapsed / anim.duration);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const b = anim.building;
+
+      if (b.instancedMesh) {
+        const sy = THREE.MathUtils.lerp(anim.startScaleY, anim.targetScaleY, ease);
+        const rx = THREE.MathUtils.lerp(anim.startRotX, anim.targetRotX, ease);
+        const rz = THREE.MathUtils.lerp(anim.startRotZ, anim.targetRotZ, ease);
+        const py = THREE.MathUtils.lerp(anim.startPosY, anim.targetPosY, ease);
+        this._updateInstancedBuildingTransform(b, sy, rx, rz, py);
+      } else {
+        b.mesh.rotation.x = THREE.MathUtils.lerp(anim.startRotX, anim.targetRotX, ease);
+        b.mesh.rotation.z = THREE.MathUtils.lerp(anim.startRotZ, anim.targetRotZ, ease);
+        b.mesh.scale.y = THREE.MathUtils.lerp(anim.startScaleY, anim.targetScaleY, ease);
+        b.mesh.position.x = THREE.MathUtils.lerp(anim.startPosX, anim.targetPosX, ease);
+        b.mesh.position.y = THREE.MathUtils.lerp(anim.startPosY, anim.targetPosY, ease);
+      }
+
+      if (t >= 1) {
+        this._collapsingAnimations.splice(i, 1);
+      }
+    }
+  }
+
+  /**
+   * プレイヤー位置における壁面・樹木接触の判定 (§2-2・空間バケット最適化)
    */
   getClimbableAt(x, z, y, playerWorldScale = 0.5) {
     const margin = 0.95 + playerWorldScale * 0.65;
-    // 1. 建造物の壁面判定
-    for (const b of this.climbableBuildings) {
+    // 1. 建造物の壁面判定（近傍チャンクバケットのみ走査）
+    const nearbyBuildings = this._queryChunkBuckets(this.climbableBuckets, x, z, margin + 2);
+    for (const b of nearbyBuildings) {
       if (b.state === 'collapsed') continue;
       const dx = Math.max(0, Math.abs(x - b.x) - b.width * 0.5);
       const dz = Math.max(0, Math.abs(z - b.z) - b.depth * 0.5);
@@ -4781,44 +5129,150 @@ export class WorldManager {
   }
 
   /**
-   * 建造物への攻撃判定と破壊状態更新 (§5-2 昆虫技差3種以上)
+   * 建造物への攻撃判定と破壊状態更新 (§5-2 / FIX_1121 空間バケット走査＋全ビル＆ランドマーク崩壊対応)
    */
-  attackBuildingAt(pos, radius, damage, attackType = 'charge', speciesId = 'beetle', soundManager = null, juiceManager = null) {
+  attackBuildingAt(pos, radius, damage, attackType = 'charge', speciesId = 'beetle', soundManager = null, juiceManager = null, filterFn = null) {
     const hits = [];
-    for (const b of this.destructibleBuildings) {
+    const candidates = this._queryChunkBuckets(this.destructibleBuckets, pos.x, pos.z, radius + 4);
+
+    for (const b of candidates) {
       if (b.state === 'collapsed') continue;
-      const dist = Math.hypot(pos.x - b.x, pos.z - b.z);
-      if (dist <= radius + Math.max(b.width, b.depth) * 0.55) {
+      if (filterFn && !filterFn(b)) continue;
+
+      // 正確な矩形AABB〜点距離（長大な駅ビル・橋梁・高層ビルでも全周から確実にヒット）
+      const dx = Math.max(0, Math.abs(pos.x - b.x) - b.width * 0.5);
+      const dz = Math.max(0, Math.abs(pos.z - b.z) - b.depth * 0.5);
+      const edgeDist = Math.hypot(dx, dz);
+
+      if (edgeDist <= radius) {
         b.hp -= damage;
+        b.hitCount++;
+
         if (b.hp <= 0 && b.state !== 'collapsed') {
           b.state = 'collapsed';
           b.hp = 0;
-          if (speciesId === 'mantis' || attackType === 'slice' || attackType === 'slash') {
-            // カマキリ：水平両断切断！上部が横にズレて滑落
-            b.mesh.rotation.z += 0.38;
-            b.mesh.position.x += 1.8;
-            b.mesh.scale.y *= 0.42;
-            b.mesh.position.y = b.initialPosY - b.height * 0.28;
-          } else if (speciesId === 'dragonfly' || attackType === 'dive') {
-            // トンボ：空中急降下ダイブ！屋上から上部を押し潰す
-            b.mesh.scale.y *= 0.22;
-            b.mesh.position.y = b.initialPosY - b.height * 0.38;
+          this._hideLinkedProxiesForBuilding(b);
+
+          // 能力種別・ピボット位置に応じた崩壊目標姿勢を計算
+          const isSlash = speciesId === 'mantis' || attackType === 'slice' || attackType === 'slash';
+          const isDive = speciesId === 'dragonfly' || attackType === 'dive';
+          const collapseSign = (b.x + b.z) % 2 === 0 ? 1 : -1;
+
+          let targetRotX = b.initialRotX;
+          let targetRotZ = b.initialRotZ;
+          let targetScaleY = b.initialScaleY * 0.16;
+          let targetPosX = b.initialPosX;
+          let targetPosY = b.initialPosY - b.height * 0.42;
+
+          if (b.isGroupPivotBase) {
+            // スカイツリー・東京タワー・都庁・住宅グループなど底面ピボット構造物：大きく傾倒＋沈降
+            if (isSlash) {
+              targetRotZ = b.initialRotZ + 0.72 * collapseSign;
+              targetPosX = b.initialPosX + 3.5 * collapseSign;
+              targetScaleY = b.initialScaleY * 0.42;
+              targetPosY = b.initialPosY - Math.min(8, b.height * 0.15);
+            } else if (isDive) {
+              targetScaleY = b.initialScaleY * 0.22;
+              targetPosY = b.initialPosY - Math.min(6, b.height * 0.12);
+            } else {
+              targetRotZ = b.initialRotZ + (b.isLandmark ? 1.08 : 0.78) * collapseSign;
+              targetRotX = b.initialRotX + 0.24 * collapseSign;
+              targetScaleY = b.initialScaleY * (b.isLandmark ? 0.52 : 0.28);
+              targetPosY = b.initialPosY - Math.min(10, b.height * 0.16);
+            }
+          } else if (isSlash) {
+            targetRotZ = b.initialRotZ + 0.45 * collapseSign;
+            targetPosX = b.initialPosX + 2.2 * collapseSign;
+            targetScaleY = b.initialScaleY * 0.42;
+            targetPosY = b.initialPosY - b.height * 0.28;
+          } else if (isDive) {
+            targetScaleY = b.initialScaleY * 0.22;
+            targetPosY = b.initialPosY - b.height * 0.38;
           } else {
-            // カブトムシ突進・体当たり：壁面粉砕突破・破片飛散！
-            b.mesh.rotation.x += (Math.random() - 0.5) * 0.45;
-            b.mesh.rotation.z += (Math.random() - 0.5) * 0.45;
-            b.mesh.scale.y *= 0.16;
-            b.mesh.position.y = b.initialPosY - b.height * 0.42;
+            targetRotX = b.initialRotX + 0.28 * collapseSign;
+            targetRotZ = b.initialRotZ + 0.32 * collapseSign;
+            targetScaleY = b.initialScaleY * 0.16;
+            targetPosY = b.initialPosY - b.height * 0.42;
           }
-          hits.push({ building: b, destroyed: true, gpReward: 1600 });
+
+          // 即時反映（同期検証でも変形が見える）＋ 0.55秒で完全倒壊する滑らかアニメーション
+          const initLerp = 0.42;
+          const startRotX = b.instancedMesh ? 0 : b.mesh.rotation.x;
+          const startRotZ = b.instancedMesh ? 0 : b.mesh.rotation.z;
+          const startScaleY = b.instancedMesh ? 1 : b.mesh.scale.y;
+          const startPosX = b.instancedMesh ? b.x : b.mesh.position.x;
+          const startPosY = b.instancedMesh ? 0 : b.mesh.position.y;
+
+          const midRotX = THREE.MathUtils.lerp(startRotX, targetRotX, initLerp);
+          const midRotZ = THREE.MathUtils.lerp(startRotZ, targetRotZ, initLerp);
+          const midScaleY = THREE.MathUtils.lerp(startScaleY, targetScaleY, initLerp);
+          const midPosX = THREE.MathUtils.lerp(startPosX, targetPosX, initLerp);
+          const midPosY = THREE.MathUtils.lerp(startPosY, targetPosY, initLerp);
+
+          if (b.instancedMesh) {
+            this._updateInstancedBuildingTransform(b, midScaleY, midRotX, midRotZ, midPosY);
+          } else {
+            b.mesh.rotation.x = midRotX;
+            b.mesh.rotation.z = midRotZ;
+            b.mesh.scale.y = midScaleY;
+            b.mesh.position.x = midPosX;
+            b.mesh.position.y = midPosY;
+          }
+
+          this._collapsingAnimations.push({
+            building: b,
+            elapsed: 0,
+            duration: b.isLandmark ? 0.7 : 0.48,
+            startRotX: midRotX,
+            startRotZ: midRotZ,
+            startScaleY: midScaleY,
+            startPosX: midPosX,
+            startPosY: midPosY,
+            targetRotX,
+            targetRotZ,
+            targetScaleY,
+            targetPosX,
+            targetPosY
+          });
+
+          const impactWorldPos = new THREE.Vector3(b.x, Math.min(20, b.height * 0.35), b.z);
+          hits.push({
+            building: b,
+            destroyed: true,
+            damageDealt: damage,
+            remainingHp: 0,
+            maxHp: b.maxHp,
+            gpReward: b.gpReward
+          });
           soundManager?.playBuildingCrash(speciesId);
-          juiceManager?.triggerBuildingDestructionJuice(b.mesh.position, attackType);
-        } else if (b.state === 'pristine') {
+          juiceManager?.triggerBuildingDestructionJuice(impactWorldPos, attackType);
+        } else {
+          // ダメージ蓄積・ひび割れ進行
+          const wasPristine = b.state === 'pristine';
           b.state = 'cracked';
-          b.mesh.rotation.z += (Math.random() - 0.5) * 0.08;
-          hits.push({ building: b, destroyed: false, gpReward: 350 });
+          const dmgRatio = 1 - Math.max(0, b.hp) / Math.max(1, b.maxHp);
+          const crackTilt = (0.04 + dmgRatio * 0.14) * ((b.hitCount % 2 === 0) ? 1 : -1);
+
+          if (b.instancedMesh) {
+            this._updateInstancedBuildingTransform(b, 1 - dmgRatio * 0.08, 0, crackTilt, 0);
+          } else {
+            b.mesh.rotation.z = b.initialRotZ + crackTilt;
+            b.mesh.scale.y = b.initialScaleY * (1 - dmgRatio * 0.06);
+          }
+
+          const impactWorldPos = new THREE.Vector3(b.x, Math.min(12, b.height * 0.25), b.z);
+          hits.push({
+            building: b,
+            destroyed: false,
+            wasPristine,
+            damageDealt: damage,
+            remainingHp: Math.ceil(b.hp),
+            maxHp: b.maxHp,
+            gpReward: wasPristine ? 350 : 120
+          });
           soundManager?.playBuildingCrash(speciesId);
-          juiceManager?.triggerCameraShake(0.35, 0.22);
+          juiceManager?.triggerCameraShake(0.38, 0.24);
+          juiceManager?.spawnPredationBurst(impactWorldPos, 3.2, 16, [0x94a3b8, 0xcbd5e1, 0x78350f]);
         }
       }
     }
@@ -4829,8 +5283,9 @@ export class WorldManager {
    * 指定座標 (x, z) における地面・床・橋・水面の高さを返す
    */
   getGroundHeightAt(x, z, currentY = 0, playerWorldScale = 0.5) {
-    // 0. 登攀可能な建造物の屋上・樹木の樹冠の上にいる場合の上面当たり判定 (§2-2)
-    for (const b of this.climbableBuildings) {
+    // 0. 登攀可能な建造物の屋上・樹木の樹冠の上にいる場合の上面当たり判定 (§2-2・空間バケット最適化)
+    const nearbyClimbables = this._queryChunkBuckets(this.climbableBuckets, x, z, 2.0);
+    for (const b of nearbyClimbables) {
       if (b.state === 'collapsed') continue;
       if (x >= b.minX - 0.3 && x <= b.maxX + 0.3 && z >= b.minZ - 0.3 && z <= b.maxZ + 0.3) {
         if (currentY >= b.roofY - 1.8) {

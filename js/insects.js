@@ -465,6 +465,11 @@ export class PlayerInsect {
     this.pounceApexY = 0;     // パウンス時のジャンプ高度
     this.quakeEffectTimer = 0; // Stage 5: メガ地響きエフェクト
 
+    // Stage 7 建造物破壊インパクト制御（衝突インパクト主体＋重複連打防止）
+    this._buildingImpactCooldowns = new Map();
+    this._attackSeqId = 0;
+    this._hitBuildingsInSeq = new Set();
+
     // 3Dモデル生成
     const modelData = createInsectModel(speciesId);
     this.mesh = modelData.root;
@@ -590,8 +595,11 @@ export class PlayerInsect {
 
     this.isPouncing = true;
     this.pounceTimer = 0.48; // 跳躍持続時間
-    this.pounceCooldown = 2.4; // クールダウン
+    this.pounceCooldown = this.stageObj.stage >= 7 ? 1.4 : 2.4; // Stage 7 は怪獣跳躍を軽快に
     this.pounceApexY = Math.max(2.0, this.worldScale * 2.2);
+    this._attackSeqId++;
+    this._hitBuildingsInSeq.clear();
+    this._buildingImpactCooldowns.clear();
 
     // 前方へ瞬時に初速加算（大ジャンプ）
     const scaleFactor = Math.pow(this.worldScale, 0.62);
@@ -743,18 +751,73 @@ export class PlayerInsect {
   }
 
   /**
+   * Stage 7 建造物への衝突インパクトダメージ適用（dt 比例ではなく一撃インパクト主体）
+   */
+  _applyBuildingImpact(
+    worldManager,
+    radius,
+    damage,
+    attackType,
+    soundManager,
+    juiceManager,
+    onEventText,
+    { cooldownSec = 0.65, oncePerSeq = false } = {}
+  ) {
+    if (this.stageObj.stage < 7 || !worldManager?.attackBuildingAt) return [];
+    const hits = worldManager.attackBuildingAt(
+      this.position,
+      radius,
+      damage,
+      attackType,
+      this.speciesId,
+      soundManager,
+      juiceManager,
+      (b) => {
+        if (oncePerSeq && this._hitBuildingsInSeq.has(b.id)) return false;
+        if ((this._buildingImpactCooldowns.get(b.id) || 0) > 0) return false;
+        return true;
+      }
+    );
+
+    if (hits.length > 0) {
+      let collapsedMsg = null;
+      let hitMsg = null;
+      for (const hit of hits) {
+        this._buildingImpactCooldowns.set(hit.building.id, cooldownSec);
+        if (oncePerSeq) this._hitBuildingsInSeq.add(hit.building.id);
+        this.addGp(hit.gpReward);
+        if (hit.destroyed) {
+          collapsedMsg = `🏚️💥【完全崩壊】${hit.building.name} を粉砕！ (+${hit.gpReward} GP)`;
+        } else if (!hitMsg) {
+          hitMsg = `💥 ${hit.building.name} に激突！ (残り耐久 ${hit.remainingHp} / ${hit.maxHp})`;
+        }
+      }
+      if (collapsedMsg) {
+        onEventText?.(collapsedMsg);
+      } else if (hitMsg) {
+        onEventText?.(hitMsg);
+      }
+    }
+    return hits;
+  }
+
+  /**
    * Spaceキーで固有能力を発動
    */
-  activateAbility(preyManager, onEventText, soundManager) {
+  activateAbility(preyManager, onEventText, soundManager, worldManager = null, juiceManager = null) {
     if (this.abilityCooldownTimer > 0 || this.abilityActiveTimer > 0) {
       return false;
     }
 
     const ab = this.spec.ability;
+    const cdScale = this.stageObj.stage >= 7 ? 0.20 : 1.0;
+    this._attackSeqId++;
+    this._hitBuildingsInSeq.clear();
+    this._buildingImpactCooldowns.clear();
     soundManager?.playAbility(this.speciesId);
 
     if (this.speciesId === 'ant') {
-      this.abilityCooldownTimer = ab.cooldown;
+      this.abilityCooldownTimer = ab.cooldown * cdScale;
       this.abilityActiveTimer = ab.duration;
       onEventText?.('【高速ダッシュ】フェロモン加速発動！');
     } else if (this.speciesId === 'beetle') {
@@ -769,7 +832,7 @@ export class PlayerInsect {
       this.velocity.z = Math.cos(this.yaw) * speed;
       onEventText?.('【突進】ホーンチャージ！長押しで突進、離して即停止！');
     } else if (this.speciesId === 'mantis') {
-      this.abilityCooldownTimer = ab.cooldown;
+      this.abilityCooldownTimer = ab.cooldown * cdScale;
       this.abilityActiveTimer = ab.duration;
       // 前方の獲物を即座にスラッシュ＆捕食判定
       if (preyManager) {
@@ -780,15 +843,29 @@ export class PlayerInsect {
           onEventText?.('【つかみ＆鎌スラッシュ】前方を鋭く薙ぎ払った！');
         }
       }
+      if (this.stageObj.stage >= 7 && worldManager) {
+        const slashRad = Math.min(20, Math.max(6.0, this.worldScale * 0.95));
+        this._applyBuildingImpact(worldManager, slashRad, 150, 'slash', soundManager, juiceManager, onEventText, {
+          cooldownSec: 0.45,
+          oncePerSeq: true
+        });
+      }
     } else if (this.speciesId === 'dragonfly') {
-      this.abilityCooldownTimer = ab.cooldown;
+      this.abilityCooldownTimer = ab.cooldown * cdScale;
       this.abilityActiveTimer = ab.duration;
       onEventText?.('【飛行】上空へ飛翔！地上の敵を完全回避！');
     } else if (this.speciesId === 'spider') {
-      this.abilityCooldownTimer = ab.cooldown;
+      this.abilityCooldownTimer = ab.cooldown * cdScale;
       this.abilityActiveTimer = 0.4;
       this._deploySpiderWeb(ab.duration, ab.maxTraps);
       onEventText?.('【巣トラップ】粘着の巣を展開！触れた獲物を足止め！');
+      if (this.stageObj.stage >= 7 && worldManager) {
+        const webRad = Math.min(20, Math.max(6.0, this.worldScale * 0.95));
+        this._applyBuildingImpact(worldManager, webRad, 120, 'quake', soundManager, juiceManager, onEventText, {
+          cooldownSec: 0.45,
+          oncePerSeq: true
+        });
+      }
     }
     return true;
   }
@@ -809,7 +886,8 @@ export class PlayerInsect {
     if (this.speciesId === 'beetle' && (this.abilityActiveTimer > 0 || this.isChargingHorn)) {
       this.isChargingHorn = false;
       this.abilityActiveTimer = 0;
-      this.abilityCooldownTimer = this.spec.ability.cooldown;
+      const cdScale = this.stageObj.stage >= 7 ? 0.20 : 1.0;
+      this.abilityCooldownTimer = this.spec.ability.cooldown * cdScale;
       // 離した瞬間にその場で止まる（慣性を急激に遮断）
       this.velocity.x = 0;
       this.velocity.z = 0;
@@ -938,7 +1016,7 @@ export class PlayerInsect {
   /**
    * 毎フレーム更新
    */
-  update(dt, inputState, cameraYawOrWorldManager, worldManagerOrSound, soundManager = null, juiceManager = null) {
+  update(dt, inputState, cameraYawOrWorldManager, worldManagerOrSound, soundManager = null, juiceManager = null, onEventText = null) {
     let cameraYaw = 0;
     let worldManager = null;
     if (cameraYawOrWorldManager && typeof cameraYawOrWorldManager === 'object') {
@@ -969,6 +1047,18 @@ export class PlayerInsect {
     }
     if (this.abilityCooldownTimer > 0) {
       this.abilityCooldownTimer = Math.max(0, this.abilityCooldownTimer - dt);
+    }
+
+    // 建造物衝突クールダウンの減衰
+    if (this._buildingImpactCooldowns.size > 0) {
+      for (const [bId, rem] of this._buildingImpactCooldowns.entries()) {
+        const nextRem = rem - dt;
+        if (nextRem <= 0) {
+          this._buildingImpactCooldowns.delete(bId);
+        } else {
+          this._buildingImpactCooldowns.set(bId, nextRem);
+        }
+      }
     }
 
     // 隠蔽ステータスの常時更新
@@ -1079,9 +1169,14 @@ export class PlayerInsect {
     this.position.z = nextZ;
 
     // 建物・樹木の壁面登攀判定 (§2-2)
-    const climbable = worldManager?.getClimbableAt
-      ? worldManager.getClimbableAt(this.position.x, this.position.z, this.position.y, this.worldScale)
-      : null;
+    // Stage 7 の突進・跳躍・固有能力発動中は壁面へ吸着せず建物を粉砕突破する
+    const isStage7Attacking =
+      this.stageObj.stage >= 7 &&
+      (this.isChargingHorn || this.isPouncing || this.abilityActiveTimer > 0);
+    const climbable =
+      !isStage7Attacking && worldManager?.getClimbableAt
+        ? worldManager.getClimbableAt(this.position.x, this.position.z, this.position.y, this.worldScale)
+        : null;
 
     if (climbable && !this.isFlying()) {
       const topY = climbable.type === 'building' ? climbable.roofY : climbable.tree.canopyY;
@@ -1146,21 +1241,84 @@ export class PlayerInsect {
       this.position.y = Math.max(groundY, this.position.y);
     }
 
-    // Lv7相当からの建造物破壊アタック判定 (§5-2 昆虫技差3種以上)
+    // Stage 7 建造物破壊アタック判定（§5-2 / FIX_1121 衝突インパクト主体）
     if (this.stageObj.stage >= 7 && worldManager?.attackBuildingAt) {
-      const attackRad = this.worldScale * 2.8;
+      const baseAttackRad = Math.min(18, Math.max(4.8, this.worldScale * 0.72));
       if (this.isChargingHorn) {
-        // カブトムシ突進突破
-        worldManager.attackBuildingAt(this.position, attackRad, 65 * dt, 'charge', this.speciesId, soundManager, juiceManager);
+        // カブトムシ突進衝突インパクト（通常ビル1〜2発、大型ビル3〜4発、スカイツリー7発で崩壊）
+        this._applyBuildingImpact(
+          worldManager,
+          baseAttackRad * 1.15,
+          130,
+          'charge',
+          soundManager,
+          juiceManager,
+          onEventText,
+          { cooldownSec: 0.65, oncePerSeq: true }
+        );
       } else if (this.abilityActiveTimer > 0 && this.speciesId === 'mantis') {
-        // カマキリ鎌切断
-        worldManager.attackBuildingAt(this.position, attackRad * 1.4, 80 * dt, 'slash', 'mantis', soundManager, juiceManager);
+        // カマキリ鎌切断インパクト
+        this._applyBuildingImpact(
+          worldManager,
+          baseAttackRad * 1.35,
+          150,
+          'slash',
+          soundManager,
+          juiceManager,
+          onEventText,
+          { cooldownSec: 0.45, oncePerSeq: true }
+        );
       } else if (this.isFlying() && this.speciesId === 'dragonfly') {
-        // トンボ急降下陥没
-        worldManager.attackBuildingAt(this.position, attackRad * 1.2, 50 * dt, 'dive', 'dragonfly', soundManager, juiceManager);
+        // トンボ急降下ダイブ衝突インパクト
+        this._applyBuildingImpact(
+          worldManager,
+          baseAttackRad * 1.2,
+          120,
+          'dive',
+          soundManager,
+          juiceManager,
+          onEventText,
+          { cooldownSec: 0.65, oncePerSeq: false }
+        );
+      } else if (this.abilityActiveTimer > 0 && this.speciesId === 'ant') {
+        // アリ高速ダッシュ衝突インパクト
+        this._applyBuildingImpact(
+          worldManager,
+          baseAttackRad * 1.1,
+          110,
+          'charge',
+          soundManager,
+          juiceManager,
+          onEventText,
+          { cooldownSec: 0.65, oncePerSeq: false }
+        );
       } else if (this.isPouncing) {
-        // パウンスクエイク崩壊
-        worldManager.attackBuildingAt(this.position, attackRad * 1.5, 90 * dt, 'quake', this.speciesId, soundManager, juiceManager);
+        // パウンスクエイク衝撃波インパクト
+        this._applyBuildingImpact(
+          worldManager,
+          baseAttackRad * 1.35,
+          140,
+          'quake',
+          soundManager,
+          juiceManager,
+          onEventText,
+          { cooldownSec: 0.65, oncePerSeq: true }
+        );
+      } else {
+        // Stage 7 怪獣サイズ高速移動時の体当たりインパクト
+        const curSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+        if (curSpeed > maxSpeed * 0.6) {
+          this._applyBuildingImpact(
+            worldManager,
+            baseAttackRad * 0.85,
+            75,
+            'charge',
+            soundManager,
+            juiceManager,
+            onEventText,
+            { cooldownSec: 0.9, oncePerSeq: false }
+          );
+        }
       }
     }
 

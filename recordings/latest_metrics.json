@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-11-19T16:56:58.268Z",
+  "timestamp": "2026-11-21T16:38:29.174Z",
   "errors": [],
   "predationTestResult": {
     "success": true,
@@ -12,13 +12,13 @@
   "metricsList": [
     {
       "fps": 60,
-      "drawCalls": 1188,
-      "triangles": 93058,
-      "nearChunks": 7,
-      "midChunks": 14,
-      "farChunks": 235,
-      "totalChunks": 256,
-      "visibleMeshes": 411,
+      "drawCalls": 1273,
+      "triangles": 100614,
+      "nearChunks": 8,
+      "midChunks": 15,
+      "farChunks": 1001,
+      "totalChunks": 1024,
+      "visibleMeshes": 625,
       "pos": {
         "x": 10,
         "y": 0,
@@ -31,13 +31,13 @@
     },
     {
       "fps": 60,
-      "drawCalls": 1165,
-      "triangles": 91716,
-      "nearChunks": 7,
-      "midChunks": 14,
-      "farChunks": 235,
-      "totalChunks": 256,
-      "visibleMeshes": 411,
+      "drawCalls": 1263,
+      "triangles": 98734,
+      "nearChunks": 8,
+      "midChunks": 15,
+      "farChunks": 1001,
+      "totalChunks": 1024,
+      "visibleMeshes": 625,
       "pos": {
         "x": 10,
         "y": 0,
@@ -45,22 +45,22 @@
       },
       "zone": "park_grass",
       "preyCount": 224,
-      "gameHour": "12.1",
+      "gameHour": "12.0",
       "cameraFov": "60.0"
     },
     {
-      "fps": 60,
-      "drawCalls": 2133,
-      "triangles": 155120,
+      "fps": 59,
+      "drawCalls": 2258,
+      "triangles": 170108,
       "nearChunks": 8,
-      "midChunks": 16,
-      "farChunks": 232,
-      "totalChunks": 256,
-      "visibleMeshes": 406,
+      "midChunks": 14,
+      "farChunks": 1002,
+      "totalChunks": 1024,
+      "visibleMeshes": 661,
       "pos": {
-        "x": -17.5,
+        "x": -17.9,
         "y": 0,
-        "z": -43.4
+        "z": -44.3
       },
       "zone": "park_grass",
       "preyCount": 224,
@@ -68,18 +68,18 @@
       "cameraFov": "60.0"
     },
     {
-      "fps": 60,
-      "drawCalls": 2111,
-      "triangles": 153944,
+      "fps": 20,
+      "drawCalls": 2236,
+      "triangles": 168936,
       "nearChunks": 8,
-      "midChunks": 13,
-      "farChunks": 235,
-      "totalChunks": 256,
-      "visibleMeshes": 406,
+      "midChunks": 14,
+      "farChunks": 1002,
+      "totalChunks": 1024,
+      "visibleMeshes": 661,
       "pos": {
-        "x": -17.5,
+        "x": -17.9,
         "y": 0,
-        "z": -43.4
+        "z": -44.3
       },
       "zone": "park_grass",
       "preyCount": 224,
@@ -87,24 +87,364 @@
       "cameraFov": "60.0"
     },
     {
-      "fps": 60,
-      "drawCalls": 1965,
-      "triangles": 143644,
+      "fps": 20,
+      "drawCalls": 2081,
+      "triangles": 160404,
       "nearChunks": 8,
-      "midChunks": 13,
-      "farChunks": 235,
-      "totalChunks": 256,
-      "visibleMeshes": 406,
+      "midChunks": 14,
+      "farChunks": 1002,
+      "totalChunks": 1024,
+      "visibleMeshes": 661,
       "pos": {
-        "x": -17.5,
+        "x": -17.9,
         "y": 0,
-        "z": -43.4
+        "z": -44.3
       },
       "zone": "park_grass",
       "preyCount": 224,
       "gameHour": "22.0",
       "cameraFov": "60.0"
+    },
+    {
+      "target": "上野公園(不忍池)",
+      "fps": 20,
+      "drawCalls": 1276,
+      "triangles": 103268,
+      "nearChunks": 8,
+      "midChunks": 14,
+      "farChunks": 1002,
+      "totalChunks": 1024,
+      "visibleMeshes": 661,
+      "pos": {
+        "x": 0,
+        "y": 0,
+        "z": -82
+      },
+      "zone": "park_grass",
+      "preyCount": 224,
+      "gameHour": "22.1",
+      "cameraFov": "60.0"
+    },
+    {
+      "target": "東京スカイツリー",
+      "fps": 21,
+      "drawCalls": 290,
+      "triangles": 26292,
+      "nearChunks": 9,
+      "midChunks": 15,
+      "farChunks": 1000,
+      "totalChunks": 1024,
+      "visibleMeshes": 667,
+      "pos": {
+        "x": 142,
+        "y": 0,
+        "z": -88
+      },
+      "zone": "residential",
+      "preyCount": 224,
+      "gameHour": "22.1",
+      "cameraFov": "60.0"
+    },
+    {
+      "target": "隅田川(吾妻橋)",
+      "fps": 21,
+      "drawCalls": 1522,
+      "triangles": 124792,
+      "nearChunks": 10,
+      "midChunks": 12,
+      "farChunks": 1002,
+      "totalChunks": 1024,
+      "visibleMeshes": 671,
+      "pos": {
+        "x": 74,
+        "y": 0,
+        "z": -55
+      },
+      "zone": "residential",
+      "preyCount": 224,
+      "gameHour": "22.2",
+      "cameraFov": "60.0"
+    },
+    {
+      "target": "新宿都庁",
+      "fps": 20,
+      "drawCalls": 754,
+      "triangles": 59494,
+      "nearChunks": 8,
+      "midChunks": 19,
+      "farChunks": 997,
+      "totalChunks": 1024,
+      "visibleMeshes": 541,
+      "pos": {
+        "x": -124,
+        "y": 0,
+        "z": -82
+      },
+      "zone": "station_plaza",
+      "preyCount": 224,
+      "gameHour": "22.2",
+      "cameraFov": "60.0"
+    },
+    {
+      "target": "渋谷交差点",
+      "fps": 20,
+      "drawCalls": 545,
+      "triangles": 46256,
+      "nearChunks": 8,
+      "midChunks": 25,
+      "farChunks": 991,
+      "totalChunks": 1024,
+      "visibleMeshes": 390,
+      "pos": {
+        "x": -112,
+        "y": 0,
+        "z": 78.1
+      },
+      "zone": "station_plaza",
+      "preyCount": 224,
+      "gameHour": "22.2",
+      "cameraFov": "60.4"
+    },
+    {
+      "target": "東京タワー",
+      "fps": 20,
+      "drawCalls": 2450,
+      "triangles": 180110,
+      "nearChunks": 10,
+      "midChunks": 16,
+      "farChunks": 998,
+      "totalChunks": 1024,
+      "visibleMeshes": 762,
+      "pos": {
+        "x": 10,
+        "y": 0,
+        "z": 50
+      },
+      "zone": "parking_lot",
+      "preyCount": 224,
+      "gameHour": "22.3",
+      "cameraFov": "60.1"
+    },
+    {
+      "target": "車の中(芝公園)",
+      "fps": 20,
+      "drawCalls": 2711,
+      "triangles": 194838,
+      "nearChunks": 9,
+      "midChunks": 12,
+      "farChunks": 1003,
+      "totalChunks": 1024,
+      "visibleMeshes": 759,
+      "pos": {
+        "x": -27,
+        "y": 1.1,
+        "z": 24
+      },
+      "zone": "inside_car",
+      "preyCount": 224,
+      "gameHour": "22.3",
+      "cameraFov": "60.0"
+    },
+    {
+      "target": "お台場(球体ビル)",
+      "fps": 20,
+      "drawCalls": 396,
+      "triangles": 31802,
+      "nearChunks": 12,
+      "midChunks": 14,
+      "farChunks": 998,
+      "totalChunks": 1024,
+      "visibleMeshes": 576,
+      "pos": {
+        "x": 138,
+        "y": 0.4,
+        "z": 144
+      },
+      "zone": "parking_lot",
+      "preyCount": 224,
+      "gameHour": "22.4",
+      "cameraFov": "60.0"
+    },
+    {
+      "target": "秋葉原(電気街)",
+      "fps": 20,
+      "drawCalls": 2064,
+      "triangles": 156974,
+      "nearChunks": 15,
+      "midChunks": 14,
+      "farChunks": 995,
+      "totalChunks": 1024,
+      "visibleMeshes": 1008,
+      "pos": {
+        "x": 35,
+        "y": 0,
+        "z": -42
+      },
+      "zone": "micro_akiba_vending",
+      "preyCount": 224,
+      "gameHour": "22.4",
+      "cameraFov": "60.0"
+    },
+    {
+      "target": "東京駅丸の内",
+      "fps": 20,
+      "drawCalls": 3047,
+      "triangles": 227120,
+      "nearChunks": 9,
+      "midChunks": 18,
+      "farChunks": 997,
+      "totalChunks": 1024,
+      "visibleMeshes": 934,
+      "pos": {
+        "x": 10,
+        "y": 0,
+        "z": 0
+      },
+      "zone": "micro_marunouchi_grill",
+      "preyCount": 224,
+      "gameHour": "22.4",
+      "cameraFov": "60.0"
+    },
+    {
+      "target": "浅草両国",
+      "fps": 20,
+      "drawCalls": 1087,
+      "triangles": 76592,
+      "nearChunks": 9,
+      "midChunks": 16,
+      "farChunks": 999,
+      "totalChunks": 1024,
+      "visibleMeshes": 759,
+      "pos": {
+        "x": 82,
+        "y": 0.7,
+        "z": -92
+      },
+      "zone": "residential",
+      "preyCount": 224,
+      "gameHour": "22.4",
+      "cameraFov": "61.5"
+    },
+    {
+      "target": "六本木(森タワー)",
+      "fps": 20,
+      "drawCalls": 2027,
+      "triangles": 146944,
+      "nearChunks": 8,
+      "midChunks": 20,
+      "farChunks": 996,
+      "totalChunks": 1024,
+      "visibleMeshes": 747,
+      "pos": {
+        "x": -42,
+        "y": 0,
+        "z": 62
+      },
+      "zone": "micro_roppongi_car",
+      "preyCount": 224,
+      "gameHour": "22.5",
+      "cameraFov": "60.3"
+    },
+    {
+      "target": "豊洲市場",
+      "fps": 20,
+      "drawCalls": 412,
+      "triangles": 30222,
+      "nearChunks": 14,
+      "midChunks": 25,
+      "farChunks": 985,
+      "totalChunks": 1024,
+      "visibleMeshes": 761,
+      "pos": {
+        "x": 255,
+        "y": 0.3,
+        "z": 160
+      },
+      "zone": "micro_toyosu_styrofoam",
+      "preyCount": 224,
+      "gameHour": "22.5",
+      "cameraFov": "60.0"
+    },
+    {
+      "target": "品川(車両基地)",
+      "fps": 20,
+      "drawCalls": 918,
+      "triangles": 53404,
+      "nearChunks": 11,
+      "midChunks": 27,
+      "farChunks": 986,
+      "totalChunks": 1024,
+      "visibleMeshes": 523,
+      "pos": {
+        "x": 8,
+        "y": 0.3,
+        "z": 155
+      },
+      "zone": "micro_shinagawa_ballast",
+      "preyCount": 224,
+      "gameHour": "22.6",
+      "cameraFov": "60.0"
+    },
+    {
+      "target": "池袋(サンシャイン)",
+      "fps": 20,
+      "drawCalls": 217,
+      "triangles": 17166,
+      "nearChunks": 14,
+      "midChunks": 29,
+      "farChunks": 981,
+      "totalChunks": 1024,
+      "visibleMeshes": 458,
+      "pos": {
+        "x": -125,
+        "y": 0,
+        "z": -205
+      },
+      "zone": "micro_ikebukuro_trash",
+      "preyCount": 224,
+      "gameHour": "22.6",
+      "cameraFov": "60.0"
+    },
+    {
+      "target": "井の頭公園",
+      "fps": 20,
+      "drawCalls": 300,
+      "triangles": 41498,
+      "nearChunks": 20,
+      "midChunks": 30,
+      "farChunks": 974,
+      "totalChunks": 1024,
+      "visibleMeshes": 557,
+      "pos": {
+        "x": -275,
+        "y": 0.2,
+        "z": 10
+      },
+      "zone": "micro_inokashira_pier",
+      "preyCount": 224,
+      "gameHour": "22.7",
+      "cameraFov": "60.0"
+    },
+    {
+      "target": "多摩川河川敷",
+      "fps": 22,
+      "drawCalls": 517,
+      "triangles": 62996,
+      "nearChunks": 20,
+      "midChunks": 36,
+      "farChunks": 968,
+      "totalChunks": 1024,
+      "visibleMeshes": 408,
+      "pos": {
+        "x": -95,
+        "y": 0.1,
+        "z": 290
+      },
+      "zone": "micro_tamagawa_driftwood",
+      "preyCount": 224,
+      "gameHour": "22.7",
+      "cameraFov": "60.0"
     }
   ],
-  "videoPath": "/home/hatch/workspace/insect-game/recordings/density_comfort_quick_1795107406995.mp4"
+  "videoPath": "/home/hatch/workspace/insect-game/recordings/density_comfort_full_1795279095371.mp4"
 }
