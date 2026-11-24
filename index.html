@@ -107,6 +107,17 @@
         </div>
       </div>
 
+      <!-- §5-2 空腹（エネルギー/代謝：GP＝成長と分離）バー -->
+      <div class="bar-group">
+        <div class="bar-label-row">
+          <span>🍖 空腹（エネルギー）</span>
+          <span id="hud-energy-text">100 / 100 (良好)</span>
+        </div>
+        <div class="progress-track">
+          <div id="hud-energy-bar" class="progress-fill energy-fill" style="width: 100%"></div>
+        </div>
+      </div>
+
       <!-- 固有能力バー -->
       <div class="bar-group">
         <div class="bar-label-row">
@@ -117,20 +128,80 @@
           <div id="hud-ability-bar" class="progress-fill ability-fill" style="width: 100%"></div>
         </div>
       </div>
+
+      <!-- §5-2 部位負傷ステータス＆安全地帯休息治癒インジケーター -->
+      <div id="hud-injury-box" class="hud-survival-subbox">
+        <div class="bar-label-row">
+          <span id="hud-injury-status" class="injury-ok">🟢 部位: 正常 (脚・翅・顎)</span>
+          <span id="hud-rest-status" class="rest-hint">[R/静止] 安全地帯で休息</span>
+        </div>
+        <div id="hud-rest-track" class="progress-track hidden" style="height: 6px; margin-top: 3px;">
+          <div id="hud-rest-bar" class="progress-fill rest-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- §5-3 移動速度段階・地面材質・足音ノイズ表示 -->
+      <div class="hud-movement-row">
+        <span id="hud-movement-mode" class="move-mode-pill mode-normal">🚶 通常移動</span>
+        <span id="hud-surface-mat" class="surface-pill">🌿 草むら</span>
+        <span id="hud-noise-level" class="noise-pill">🔊 足音 0%</span>
+      </div>
     </section>
 
-    <!-- 中央上：現在ゾーン表示＆進化バナー -->
+    <!-- 中央上：現在ゾーン表示・警戒メーター・段階狩りプログレス・進化バナー -->
     <section class="hud-top-center">
       <div class="zone-indicator-box">
         <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 3px; flex-wrap: wrap;">
           <span class="zone-prefix">現在ゾーン:</span>
           <strong id="hud-zone-name">公園の草むら</strong>
           <span id="hud-time-badge" class="hud-time-badge">🕒 12:00 (昼)</span>
+          <span id="hud-weather-badge" class="hud-time-badge">☀️ 晴天</span>
           <span id="hud-stealth-badge" class="hud-stealth-badge stealth-active">🌿 隠蔽中 (草むら)</span>
           <span id="hud-threat-badge" class="hud-threat-badge threat-lvl-1">警報 [🐛]: 平穏</span>
           <span id="hud-territory-badge" class="hud-territory-badge" style="display: none;">🏰 縄張り: 0</span>
         </div>
         <div id="hud-zone-desc" class="zone-subdesc">背の高い草の葉、クローバー、水滴、食べかすが点在する自然公園。</div>
+
+        <!-- §5-4 プレイヤー側警戒メーター（視界＋音＋匂いの複合段階表示） -->
+        <div id="hud-alert-meter-wrap" class="alert-meter-wrap">
+          <div class="alert-meter-header">
+            <span id="hud-alert-label" class="alert-lvl-0">🟢 周囲警戒度: 未検知 (0%)</span>
+            <span id="hud-alert-channels" class="alert-channels-row">👁️視界:-- 🔊音:-- 🩸匂い:--</span>
+          </div>
+          <div class="progress-track alert-track">
+            <div id="hud-alert-bar" class="progress-fill alert-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- R2 人間社会の反応メーター＆指名度増減理由表示 -->
+        <div id="hud-society-wrap" class="society-meter-wrap">
+          <div class="society-meter-header">
+            <span id="hud-society-status" class="society-phase-calm">📡 社会反応: 平穏 (通報度 0/100)</span>
+            <span id="hud-society-measures" class="society-measures-row">対策: なし</span>
+          </div>
+          <div class="progress-track society-track">
+            <div id="hud-society-bar" class="progress-fill society-fill" style="width: 0%"></div>
+          </div>
+          <div id="hud-wanted-reason" class="wanted-reason-line">理由: 目撃なしの行動は通報されません</div>
+        </div>
+      </div>
+
+      <!-- R2 報道ヘリ・ニュース速報テロップ（Lv.2+ で社会反応をリアルタイム報道） -->
+      <div id="hud-news-ticker" class="news-ticker-box hidden">
+        <span id="hud-news-badge" class="news-live-badge">📺 LIVE 速報</span>
+        <div class="news-ticker-text">
+          <div id="hud-news-headline" class="news-headline">巨大昆虫の目撃通報！</div>
+          <div id="hud-news-subline" class="news-subline"></div>
+        </div>
+      </div>
+
+      <!-- §5-1 段階狩り（格闘/拘束・捕食進行・引きずり運搬）ライブステータス -->
+      <div id="hud-hunt-action-box" class="hunt-action-box hidden">
+        <div id="hud-hunt-action-title" class="hunt-action-title">⚔️ 格闘・拘束中</div>
+        <div class="progress-track hunt-action-track">
+          <div id="hud-hunt-action-bar" class="progress-fill hunt-action-fill" style="width: 100%"></div>
+        </div>
+        <div id="hud-hunt-action-sub" class="hunt-action-sub">獲物が暴れています！押さえ込んで仕留めよう！</div>
       </div>
       <div id="zone-toast" class="zone-toast hidden">📍 エリア進入：公園の草むら</div>
       <div id="stage-up-banner" class="stage-up-banner hidden"></div>
@@ -156,11 +227,13 @@
         周囲の緑色リングの獲物に触れて捕食しよう！赤色リングの捕食者からは逃げよう！
       </div>
       <div class="bottom-controls-hint">
-        <span>[WASD/矢印] 移動</span>
-        <span>[Space] 固有能力</span>
-        <span>[Shift] パウンス跳躍</span>
-        <span>[T] 縄張りマーキング(Stage4+)</span>
-        <span>[Q/E] カメラ</span>
+        <span>[WASD] 移動</span>
+        <span>[C] 忍び歩き</span>
+        <span>[V] 疾走</span>
+        <span>[Space] 固有能力/拘束</span>
+        <span>[G] 獲物引きずり</span>
+        <span>[R] 安全地帯休息</span>
+        <span>[Shift] 跳躍</span>
         <span>[F3] デバッグ</span>
       </div>
     </section>

@@ -509,6 +509,41 @@ export class SoundManager {
   }
 
   /**
+   * 小物・樹木・車両の破壊効果音（カテゴリ別の材質音＋技差）
+   */
+  playPropBreak(category = 'prop', speciesId = 'beetle', isDestroyed = true) {
+    if (this.isMuted) return;
+    this.ensureContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const dur = isDestroyed ? 0.34 : 0.18;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const isMetallic = ['vehicle', 'streetlight', 'guardrail', 'vending', 'sign', 'fence'].includes(category);
+    osc.type = speciesId === 'mantis' ? 'sawtooth' : isMetallic ? 'square' : 'triangle';
+
+    const baseFreq =
+      category === 'tree' || category === 'bench'
+        ? 165
+        : category === 'vehicle'
+        ? 95
+        : category === 'streetlight' || category === 'vending'
+        ? 360
+        : 240;
+    osc.frequency.setValueAtTime(baseFreq, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, baseFreq * 0.32), t + dur);
+
+    gain.gain.setValueAtTime(isDestroyed ? 0.32 : 0.18, t);
+    gain.gain.exponentialRampToValueAtTime(0.008, t + dur);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + dur);
+  }
+
+  /**
    * パトカー・警戒サイレン（ウーウー！）
    */
   playPoliceSiren() {
@@ -555,5 +590,75 @@ export class SoundManager {
     gain.connect(this.masterGain);
     osc.start(t);
     osc.stop(t + 0.5);
+  }
+
+  /**
+   * R2: 目撃者のスマホ通報発信音（プルル…／電子発信音）
+   */
+  playWitnessCall() {
+    if (this.isMuted) return;
+    this.ensureContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    [880, 1174.66].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t + idx * 0.08);
+      gain.gain.setValueAtTime(0.16, t + idx * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.005, t + idx * 0.08 + 0.07);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t + idx * 0.08);
+      osc.stop(t + idx * 0.08 + 0.08);
+    });
+  }
+
+  /**
+   * R2: 緊急ニュース速報チャイム（テレレレ♪）
+   */
+  playNewsFlash() {
+    if (this.isMuted) return;
+    this.ensureContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const notes = [587.33, 880.0, 1174.66];
+    notes.forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      const st = t + idx * 0.06;
+      osc.frequency.setValueAtTime(freq, st);
+      gain.gain.setValueAtTime(0.2, st);
+      gain.gain.exponentialRampToValueAtTime(0.005, st + 0.22);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(st);
+      osc.stop(st + 0.24);
+    });
+  }
+
+  /**
+   * R2: 粘着化学罠・捕獲ネット発動音（シュッ・ベチャッ！）
+   */
+  playTrapTrigger() {
+    if (this.isMuted) return;
+    this.ensureContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(420, t);
+    osc.frequency.exponentialRampToValueAtTime(110, t + 0.22);
+    gain.gain.setValueAtTime(0.28, t);
+    gain.gain.exponentialRampToValueAtTime(0.005, t + 0.24);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.25);
   }
 }

@@ -8,15 +8,24 @@ import {
   PREY_UNLOCK_LIST,
   ZONES,
   TOKYO_LANDMARKS,
+  JAPAN_REGIONS,
+  JAPAN_LANDMARKS,
+  WATER_CURRENTS,
   WORLD_BOUNDS,
   TIME_OF_DAY_PHASES,
   INSECT_THREAT_LEVELS,
   TERRITORY_SYSTEM,
+  UNDERGROUND_SYSTEMS,
+  MOVEMENT_MODES,
+  SURVIVAL_CONFIG,
+  getJapanRegionAt,
+  getNearestJapanLandmark,
   formatBodyLength
 } from './constants.js';
 import { createInsectModel, PlayerInsect } from './insects.js';
 import { WorldManager } from './world.js';
 import { PreyManager } from './prey.js';
+import { HumanSocietyManager } from './society.js';
 import { SoundManager } from './sound.js';
 import { JuiceManager } from './juice.js';
 
@@ -36,7 +45,10 @@ class InsectWorldGame {
       right: false,
       camLeft: false,
       camRight: false,
-      abilityHold: false
+      abilityHold: false,
+      sneakHold: false,
+      sprintHold: false,
+      restHold: false
     };
 
     // カメラ角度
@@ -46,8 +58,10 @@ class InsectWorldGame {
     this.lastPointerX = 0;
     this.lastPointerY = 0;
 
-    // ゲーム内時間（0.0〜24.0時、初期は12:00昼）
+    // ゲーム内時間（0.0〜24.0時、初期は12:00昼）と天候（clear / rain / fog）
     this.gameHour = 12.0;
+    this.weatherId = 'clear';
+    this.weatherTimer = 55.0;
 
     // サウンド＆ジュースシステム
     this.soundManager = new SoundManager();
@@ -59,6 +73,8 @@ class InsectWorldGame {
     this._bindEvents();
 
     this.lastTime = performance.now();
+    this.lastRawFrameTime = this.lastTime;
+    this.frameTimeHistory = [];
     this.fpsFrameCount = 0;
     this.fpsAccumTime = 0;
     this.currentFps = 60;
@@ -76,7 +92,7 @@ class InsectWorldGame {
       60,
       window.innerWidth / window.innerHeight,
       0.08,
-      900
+      2800
     );
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -222,6 +238,27 @@ class InsectWorldGame {
       this.juiceManager,
       this.soundManager
     );
+    this.societyManager = new HumanSocietyManager(
+      this.scene,
+      this.worldManager,
+      this.juiceManager,
+      this.soundManager
+    );
+    this.preyManager.setSocietyManager(this.societyManager);
+    this.player.onDestructionIncident = (hits, onEventText) => {
+      if (!this.societyManager || !hits || hits.length === 0) return;
+      const first = hits[0];
+      const name = first?.building?.name || '街頭施設';
+      this.societyManager.reportIncident({
+        type: 'destruction',
+        pos: this.player.position,
+        player: this.player,
+        preyManager: this.preyManager,
+        label: `${name}の破壊`,
+        onEventText
+      });
+    };
+    this.worldManager.preyManager = this.preyManager;
 
     this.cameraYaw = 0;
     this.cameraPitch = 0.36;
@@ -256,12 +293,22 @@ class InsectWorldGame {
       }
       this.preyManager = null;
     }
+    if (this.societyManager) {
+      this.societyManager.dispose();
+      this.societyManager = null;
+    }
+    if (this.worldManager) {
+      this.worldManager.preyManager = null;
+    }
   }
 
   respawnPlayer() {
     if (!this.player) return;
     this.player.hp = this.player.maxHp;
     this.player.invincibleTimer = 2.5;
+    this.player.trapSlowTimer = 0;
+    this.player.trapSlowMult = 1.0;
+    this.societyManager?.reset();
     this.player.position.set(
       this.player.spec.spawnPos.x,
       this.player.spec.spawnPos.y,
@@ -315,6 +362,48 @@ class InsectWorldGame {
         );
       }
 
+      // §5-3 [C]キーで忍び歩き（Sneak）トグル、[Ctrl]キーで忍び歩きホールド
+      if (code === 'KeyC' && this.isPlaying && !this.isGameOver) {
+        e.preventDefault();
+        if (this.player) {
+          const nextMode = this.player.movementMode === 'sneak' ? 'normal' : 'sneak';
+          this.player.setMovementMode(nextMode, (msg) => this.showEventBanner(msg));
+        }
+      }
+      if (code === 'ControlLeft' || code === 'ControlRight') {
+        this.input.sneakHold = true;
+      }
+
+      // §5-3 [V]キーで疾走（Sprint）トグル
+      if (code === 'KeyV' && this.isPlaying && !this.isGameOver) {
+        e.preventDefault();
+        if (this.player) {
+          const nextMode = this.player.movementMode === 'sprint' ? 'normal' : 'sprint';
+          this.player.setMovementMode(nextMode, (msg) => this.showEventBanner(msg));
+        }
+      }
+
+      // §5-1 [G]キーで仕留めた獲物（またはアリ拘束中の獲物）の引きずり運搬トグル
+      if (code === 'KeyG' && this.isPlaying && !this.isGameOver) {
+        e.preventDefault();
+        this.player?.toggleDragEntity(this.preyManager, (msg) => this.showEventBanner(msg));
+      }
+
+      // §5-2 [R]キーで安全地帯（地下・巣穴・茂み）での休息・部位負傷回復
+      if (code === 'KeyR' && this.isPlaying && !this.isGameOver) {
+        this.input.restHold = true;
+      }
+
+      // §6-4 [F]キーで高空巡航飛行・上昇気流滑空の切替（ファストトラベルなしの長距離移動）
+      if (code === 'KeyF' && this.isPlaying && !this.isGameOver) {
+        e.preventDefault();
+        this.player?.toggleHighAltitudeCruise(
+          this.worldManager,
+          (msg) => this.showEventBanner(msg),
+          this.soundManager
+        );
+      }
+
       // F3キーでデバッグパネルの表示/非表示をトグル
       if (code === 'F3') {
         e.preventDefault();
@@ -353,6 +442,8 @@ class InsectWorldGame {
       if (code === 'KeyD' || code === 'ArrowRight') this.input.right = false;
       if (code === 'KeyQ') this.input.camLeft = false;
       if (code === 'KeyE') this.input.camRight = false;
+      if (code === 'ControlLeft' || code === 'ControlRight') this.input.sneakHold = false;
+      if (code === 'KeyR') this.input.restHold = false;
 
       // Spaceキー離し（カブトムシ突進の即時停止）
       if (code === 'Space') {
@@ -543,7 +634,16 @@ class InsectWorldGame {
 
     const targetCamX = this.player.position.x + Math.sin(this.cameraYaw) * dist * Math.cos(this.cameraPitch);
     const targetCamZ = this.player.position.z + Math.cos(this.cameraYaw) * dist * Math.cos(this.cameraPitch);
-    const targetCamY = this.player.position.y + height;
+    let targetCamY = this.player.position.y + height;
+
+    // 地下階層ではカメラが天井より上に突き抜けて視界を遮らないよう天井下に収める（UPDATE_1122 §1-3）
+    if (this.player.isUnderground) {
+      const ugBox = this.worldManager?.getUndergroundBoxAt
+        ? this.worldManager.getUndergroundBoxAt(this.player.position.x, this.player.position.z, 2.0)
+        : null;
+      const ceilY = ugBox && ugBox.kind !== 'portal' ? (ugBox.ceilingY ?? -1.2) : -0.4;
+      targetCamY = Math.min(targetCamY, ceilY - 0.35);
+    }
 
     this.camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), Math.min(1, 12 * dt));
 
@@ -612,12 +712,119 @@ class InsectWorldGame {
       hpBarEl.style.width = `${hpRatio}%`;
     }
 
-    // 5. 現在ゾーン名
+    // 4.2 §5-2 空腹（エネルギー/代謝：GPと分離）
+    const energyTextEl = document.getElementById('hud-energy-text');
+    const energyBarEl = document.getElementById('hud-energy-bar');
+    const energyPct = Math.max(0, Math.min(100, (this.player.energy / this.player.maxEnergy) * 100));
+    if (energyTextEl) {
+      const stateTag = this.player.isStarving
+        ? '💀 飢餓 (速度・攻撃低下!)'
+        : this.player.isHungry
+        ? '⚠️ 空腹 (要捕食)'
+        : '良好';
+      energyTextEl.textContent = `${Math.ceil(this.player.energy)} / ${this.player.maxEnergy} (${stateTag})`;
+    }
+    if (energyBarEl) {
+      energyBarEl.style.width = `${energyPct}%`;
+    }
+
+    // 4.4 §5-2 部位負傷ステータス＆安全地帯休息インジケーター
+    const injStatusEl = document.getElementById('hud-injury-status');
+    const restStatusEl = document.getElementById('hud-rest-status');
+    const restTrackEl = document.getElementById('hud-rest-track');
+    const restBarEl = document.getElementById('hud-rest-bar');
+    const activeInjuries = this.player.getActiveInjuryList ? this.player.getActiveInjuryList() : [];
+    if (injStatusEl) {
+      if (activeInjuries.length === 0) {
+        injStatusEl.textContent = '🟢 部位: 正常 (脚・翅・顎)';
+        injStatusEl.className = 'injury-ok';
+      } else {
+        const names = activeInjuries.map((i) => `${i.icon}${i.name}`).join(' / ');
+        injStatusEl.textContent = `🩹 負傷: ${names}`;
+        injStatusEl.className = 'injury-warn';
+      }
+    }
+    if (restStatusEl && restTrackEl && restBarEl) {
+      if (this.player.isResting) {
+        restStatusEl.textContent = `🌿 休息回復中 (${this.player.safeZoneState?.placeName || '安全地帯'})`;
+        if (activeInjuries.length > 0) {
+          restTrackEl.classList.remove('hidden');
+          restBarEl.style.width = `${Math.round(this.player.injuryCureProgress)}%`;
+        } else {
+          restTrackEl.classList.add('hidden');
+        }
+      } else {
+        restTrackEl.classList.add('hidden');
+        restStatusEl.textContent = this.player.safeZoneState?.isSafe
+          ? `🌿 安全地帯 (${this.player.safeZoneState.placeName})`
+          : '⚠️ 露出地帯 (休息不可)';
+      }
+    }
+
+    // 4.6 §5-3 移動速度モード・地面材質・足音ノイズ表示
+    const moveModeEl = document.getElementById('hud-movement-mode');
+    const surfMatEl = document.getElementById('hud-surface-mat');
+    const noiseEl = document.getElementById('hud-noise-level');
+    const curModeId = this.player.activeMovementModeId || this.player.movementMode || 'normal';
+    const curModeCfg = MOVEMENT_MODES[curModeId] || MOVEMENT_MODES.normal;
+    if (moveModeEl) {
+      if (this.player.isHighAltitudeCruising) {
+        const upTag = this.player.activeUpdraft ? ' 🌪️上昇気流' : '';
+        moveModeEl.textContent = `🦅 高空巡航[F]${upTag}`;
+        moveModeEl.className = 'move-mode-pill mode-sprint';
+      } else if (this.player.activeWaterCurrent) {
+        moveModeEl.textContent = `🌊 海流ライド`;
+        moveModeEl.className = 'move-mode-pill mode-sprint';
+      } else {
+        moveModeEl.textContent = `${curModeCfg.icon} ${curModeCfg.name}`;
+        moveModeEl.className = `move-mode-pill mode-${curModeId}`;
+      }
+    }
+    if (surfMatEl && this.player.surfaceMaterial) {
+      surfMatEl.textContent = `${this.player.surfaceMaterial.icon} ${this.player.surfaceMaterial.name}`;
+    }
+    if (noiseEl) {
+      noiseEl.textContent = `🔊 足音 ${this.player.currentNoiseLevel || 0}%`;
+    }
+
+    // 5. 現在ゾーン名（地下階層にいる時は地下空間名と最寄り出口の距離・方向も案内 §1-3）
     const zoneObj = this.worldManager.getCurrentZone(this.player.position);
     const zoneNameEl = document.getElementById('hud-zone-name');
     const zoneDescEl = document.getElementById('hud-zone-desc');
-    if (zoneNameEl) zoneNameEl.textContent = zoneObj.name;
-    if (zoneDescEl) zoneDescEl.textContent = zoneObj.description;
+    if (this.player.isUnderground && this.worldManager.getUndergroundBoxAt) {
+      const ugBox = this.worldManager.getUndergroundBoxAt(this.player.position.x, this.player.position.z, 2.0);
+      const nearestExit = this.worldManager.getNearestUndergroundPortal(
+        this.player.position.x,
+        this.player.position.z,
+        ugBox?.systemId || this.player.currentUndergroundSystemId
+      );
+      if (zoneNameEl) {
+        zoneNameEl.textContent = ugBox ? `【地下階層】${ugBox.name}` : `【地下階層】${zoneObj.name}`;
+      }
+      if (zoneDescEl) {
+        const exitHint = nearestExit
+          ? `🧭 最寄り出口:「${nearestExit.portal.name}」まで約 ${Math.round(nearestExit.distance)}m`
+          : zoneObj.description;
+        zoneDescEl.textContent = `${exitHint}（地上から完全隠蔽）`;
+      }
+    } else {
+      const reg = getJapanRegionAt(this.player.position.x, this.player.position.z);
+      const nearestLm = getNearestJapanLandmark(this.player.position.x, this.player.position.z);
+      const lmHint = nearestLm
+        ? `🧭 最寄り目印: ${nearestLm.dirLabel} ${Math.round(nearestLm.distance)}m「${nearestLm.landmark.name}」`
+        : '';
+      const navExtra = this.player.activeWaterCurrent
+        ? ` | 🌊 ${this.player.activeWaterCurrent.name}`
+        : this.player.activeUpdraft
+        ? ` | 🌪️ ${this.player.activeUpdraft.name}`
+        : '';
+      if (zoneNameEl) {
+        zoneNameEl.textContent = reg && reg.id !== 'kanto' ? `【${reg.name}】${zoneObj.name}` : zoneObj.name;
+      }
+      if (zoneDescEl) {
+        zoneDescEl.textContent = lmHint ? `${lmHint}${navExtra} — ${zoneObj.description}` : zoneObj.description;
+      }
+    }
 
     // 5.5 時間帯バッジ
     const timeEl = document.getElementById('hud-time-badge');
@@ -637,6 +844,66 @@ class InsectWorldGame {
       timeEl.textContent = `${phaseIcon} ${timeStr} (${phaseName})`;
     }
 
+    // 5.55 §5-2 天候バッジ
+    const weatherEl = document.getElementById('hud-weather-badge');
+    if (weatherEl) {
+      const wCfg = SURVIVAL_CONFIG.weatherTypes[this.weatherId] || SURVIVAL_CONFIG.weatherTypes.clear;
+      weatherEl.textContent = `${wCfg.icon} ${wCfg.name}`;
+    }
+
+    // 5.58 §5-4 プレイヤー側警戒メーター（視界＋音＋匂いの段階表示）
+    const alertLabelEl = document.getElementById('hud-alert-label');
+    const alertChannelsEl = document.getElementById('hud-alert-channels');
+    const alertBarEl = document.getElementById('hud-alert-bar');
+    if (alertLabelEl && alertBarEl) {
+      const am = this.player.alertMeter || 0;
+      const alabel = this.player.alertStateLabel || '未検知';
+      const icon = am >= 75 ? '🔴' : am >= 50 ? '🟠' : am >= 20 ? '🟡' : '🟢';
+      const lvlClass = am >= 75 ? 'alert-lvl-3' : am >= 50 ? 'alert-lvl-2' : am >= 20 ? 'alert-lvl-1' : 'alert-lvl-0';
+      alertLabelEl.textContent = `${icon} 周囲警戒度: ${alabel} (${am}%)`;
+      alertLabelEl.className = lvlClass;
+      alertBarEl.style.width = `${am}%`;
+    }
+    if (alertChannelsEl) {
+      const tr = this.player.alertTriggers || { vision: false, sound: false, scent: false };
+      const vTxt = tr.vision ? '検知!' : '安全';
+      const sTxt = `${this.player.currentNoiseLevel || 0}%`;
+      const cTxt = `${this.player.currentScentLevel || 10}%`;
+      alertChannelsEl.textContent = `👁️視界:${vTxt} 🔊音:${sTxt} 🩸匂い:${cTxt}`;
+    }
+
+    // 5.59 §5-1 段階狩り（格闘/拘束・捕食進行・引きずり運搬）ライブボックス
+    const huntBoxEl = document.getElementById('hud-hunt-action-box');
+    const huntTitleEl = document.getElementById('hud-hunt-action-title');
+    const huntBarEl = document.getElementById('hud-hunt-action-bar');
+    const huntSubEl = document.getElementById('hud-hunt-action-sub');
+    if (huntBoxEl && huntTitleEl && huntBarEl && huntSubEl) {
+      if (this.player.isFeeding && this.player.feedingTarget) {
+        const ft = this.player.feedingTarget;
+        const pct = Math.min(100, Math.round((this.player.feedingProgress / Math.max(0.1, this.player.feedingDuration)) * 100));
+        const rem = Math.max(0, this.player.feedingDuration - this.player.feedingProgress).toFixed(1);
+        huntBoxEl.classList.remove('hidden');
+        huntTitleEl.textContent = `🍖 捕食中（無防備）: ${ft.displayName} (${pct}%)`;
+        huntBarEl.style.width = `${pct}%`;
+        huntSubEl.textContent = `完了まで ${rem}秒 — 匂いと音で天敵が接近中！危険なら移動キーまたは[Shift]で離脱！`;
+      } else if (this.player.grapplingTarget && this.player.grapplingTarget.alive) {
+        const gt = this.player.grapplingTarget;
+        const hpPct = Math.max(0, Math.round((gt.preyHp / Math.max(1, gt.maxPreyHp)) * 100));
+        huntBoxEl.classList.remove('hidden');
+        huntTitleEl.textContent = `⚔️ 格闘・拘束中【${this.player.huntStyle?.shortLabel || '拘束'}】: ${gt.displayName}`;
+        huntBarEl.style.width = `${hpPct}%`;
+        huntSubEl.textContent = `獲物体力 ${Math.ceil(gt.preyHp)} / ${gt.maxPreyHp} — ${this.player.huntStyle?.actionVerb || '押さえ込んで仕留めろ！'}`;
+      } else if (this.player.draggingEntity && this.player.draggingEntity.alive) {
+        const de = this.player.draggingEntity;
+        huntBoxEl.classList.remove('hidden');
+        huntTitleEl.textContent = `🐜 引きずり運搬中: ${de.displayName}`;
+        huntBarEl.style.width = '100%';
+        huntSubEl.textContent = '草むら・樹冠下・地下へ運んで立ち止まるか [G] キーで安全に捕食！';
+      } else {
+        huntBoxEl.classList.add('hidden');
+      }
+    }
+
     // 5.6 隠蔽・擬態ステータスバッジ（§3 隠蔽・擬態システム）
     const stealthEl = document.getElementById('hud-stealth-badge');
     const stealthVignetteEl = document.getElementById('stealth-vignette');
@@ -653,19 +920,77 @@ class InsectWorldGame {
       }
     }
 
-    // 5.7 人間側エスカレーション手配度バッジ（§6-1）
+    // 5.7 人間社会のシステム反応・手配度バッジ＆増減理由・ニュース速報（R2 & §6-1）
     const threatBadgeEl = document.getElementById('hud-threat-badge');
-    if (threatBadgeEl) {
-      const curStage = this.player.stageObj.stage;
-      let currentThreat = INSECT_THREAT_LEVELS[0];
+    const socStatusEl = document.getElementById('hud-society-status');
+    const socMeasuresEl = document.getElementById('hud-society-measures');
+    const socBarEl = document.getElementById('hud-society-bar');
+    const socReasonEl = document.getElementById('hud-wanted-reason');
+    const newsBoxEl = document.getElementById('hud-news-ticker');
+    const newsBadgeEl = document.getElementById('hud-news-badge');
+    const newsHeadEl = document.getElementById('hud-news-headline');
+    const newsSubEl = document.getElementById('hud-news-subline');
+
+    const socSnap = this.societyManager ? this.societyManager.getHudSnapshot() : null;
+    const curStage = this.player.stageObj.stage;
+    let currentThreat = INSECT_THREAT_LEVELS[0];
+    if (socSnap) {
+      const lvlIdx = Math.max(0, Math.min(INSECT_THREAT_LEVELS.length - 1, socSnap.wantedLevel - 1));
+      currentThreat = INSECT_THREAT_LEVELS[lvlIdx];
+    } else {
       for (let i = INSECT_THREAT_LEVELS.length - 1; i >= 0; i--) {
         if (curStage >= INSECT_THREAT_LEVELS[i].minStage) {
           currentThreat = INSECT_THREAT_LEVELS[i];
           break;
         }
       }
+    }
+    if (threatBadgeEl) {
       threatBadgeEl.textContent = `警報 [${currentThreat.stars}]: ${currentThreat.name}`;
       threatBadgeEl.className = `hud-threat-badge threat-lvl-${currentThreat.level}`;
+    }
+
+    if (socSnap && socStatusEl && socBarEl) {
+      const phaseMeta = {
+        calm: { label: '平穏', cls: 'society-phase-calm', icon: '📡' },
+        witness_calling: { label: '目撃者通報中!', cls: 'society-phase-witness', icon: '📞' },
+        active: { label: '包囲・追尾中!', cls: 'society-phase-active', icon: '🚨' },
+        searching: { label: '現場捜索中', cls: 'society-phase-searching', icon: '🔦' },
+        evading: { label: '離脱・沈静化中', cls: 'society-phase-evading', icon: '🌿' }
+      }[socSnap.responsePhase] || { label: '平穏', cls: 'society-phase-calm', icon: '📡' };
+
+      socStatusEl.textContent = `${phaseMeta.icon} 社会反応: ${phaseMeta.label} (通報度 ${socSnap.wantedScore}/100)`;
+      socStatusEl.className = phaseMeta.cls;
+      socBarEl.style.width = `${socSnap.wantedScore}%`;
+
+      if (socMeasuresEl) {
+        const list = [...socSnap.activeMeasures];
+        if (socSnap.captureProgress > 5) {
+          list.unshift(`🕸️捕獲拘束 ${socSnap.captureProgress}%`);
+        }
+        socMeasuresEl.textContent = list.length > 0 ? list.join(' / ') : '対策: なし';
+      }
+      if (socReasonEl) {
+        const latest = socSnap.recentReasons[0];
+        socReasonEl.textContent = `通報理由: ${socSnap.lastReasonText}`;
+        socReasonEl.className =
+          'wanted-reason-line' +
+          (latest ? (latest.type === 'up' ? ' reason-up' : ' reason-down') : '');
+      }
+    }
+
+    if (newsBoxEl && newsHeadEl && newsSubEl) {
+      if (socSnap && socSnap.newsActive && socSnap.newsHeadline) {
+        newsBoxEl.classList.remove('hidden');
+        newsBoxEl.classList.toggle('priority-breaking', socSnap.newsPriority === 'breaking');
+        if (newsBadgeEl) {
+          newsBadgeEl.textContent = socSnap.heliActive ? '🚁 LIVE ヘリ中継' : '📺 LIVE 速報';
+        }
+        newsHeadEl.textContent = socSnap.newsHeadline;
+        newsSubEl.textContent = socSnap.newsSubline || '';
+      } else {
+        newsBoxEl.classList.add('hidden');
+      }
     }
 
     // 5.8 フェロモン縄張り制覇バッジ（§6-2）
@@ -798,61 +1123,276 @@ class InsectWorldGame {
     const w = this.minimapCanvas.width;
     const h = this.minimapCanvas.height;
 
+    const mapHeaderEl = document.querySelector('.minimap-header');
+
+    // =====================================================================
+    // 【地下階層ミニマップ】プレイヤーが地下にいるときは地下ネットワーク専用レーダーに自動切替 (§1-3)
+    // =====================================================================
+    if (this.player.isUnderground) {
+      if (mapHeaderEl) {
+        mapHeaderEl.textContent = '🕳️ 地下階層ネットワークレーダー（出口・水路・トンネル）';
+      }
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, w, h);
+
+      // 地下ネットワーク投影範囲（関東は従来3系統の全体、地方地下は該当地域の地下系統へ自動フォーカス）
+      const systems = this.worldManager?.undergroundSystems || UNDERGROUND_SYSTEMS;
+      const activeUgSys = systems.find((s) => s.id === this.player.currentUndergroundSystemId);
+      let ugBounds = { minX: -165, maxX: 95, minZ: -245, maxZ: 135, width: 260, depth: 380 };
+      if (activeUgSys && activeUgSys.regionId && activeUgSys.regionId !== 'kanto_tokyo') {
+        const boxes = [...(activeUgSys.chambers || []), ...(activeUgSys.corridors || []), ...(activeUgSys.portals || [])];
+        if (boxes.length > 0) {
+          let bMinX = Infinity, bMaxX = -Infinity, bMinZ = Infinity, bMaxZ = -Infinity;
+          for (const bx of boxes) {
+            if (bx.minX < bMinX) bMinX = bx.minX;
+            if (bx.maxX > bMaxX) bMaxX = bx.maxX;
+            if (bx.minZ < bMinZ) bMinZ = bx.minZ;
+            if (bx.maxZ > bMaxZ) bMaxZ = bx.maxZ;
+          }
+          const span = Math.max(150, bMaxX - bMinX + 60, bMaxZ - bMinZ + 60);
+          const midX = (bMinX + bMaxX) * 0.5;
+          const midZ = (bMinZ + bMaxZ) * 0.5;
+          ugBounds = {
+            minX: midX - span * 0.5,
+            maxX: midX + span * 0.5,
+            minZ: midZ - span * 0.5,
+            maxZ: midZ + span * 0.5,
+            width: span,
+            depth: span
+          };
+        }
+      }
+      const pad = 20;
+      const innerW = w - pad * 2;
+      const innerH = h - pad * 2;
+      const uMapX = (x) => pad + ((x - ugBounds.minX) / ugBounds.width) * innerW;
+      const uMapZ = (z) => pad + ((z - ugBounds.minZ) / ugBounds.depth) * innerH;
+
+      // 背景グリッド線
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 8; i++) {
+        const gx = ugBounds.minX + (ugBounds.width * i) / 8;
+        const mx = uMapX(gx);
+        ctx.beginPath();
+        ctx.moveTo(mx, pad);
+        ctx.lineTo(mx, h - pad);
+        ctx.stroke();
+        const gz = ugBounds.minZ + (ugBounds.depth * i) / 8;
+        const mz = uMapZ(gz);
+        ctx.beginPath();
+        ctx.moveTo(pad, mz);
+        ctx.lineTo(w - pad, mz);
+        ctx.stroke();
+      }
+
+      // 全11系統のうち表示範囲内の地下部屋・通路を描画
+      for (const sys of systems) {
+        const fillCol =
+          sys.type === 'drainage'
+            ? 'rgba(6, 182, 212, 0.32)'
+            : sys.type === 'subway'
+            ? 'rgba(168, 85, 247, 0.30)'
+            : sys.type === 'cavern'
+            ? 'rgba(45, 212, 191, 0.32)'
+            : sys.type === 'shelter'
+            ? 'rgba(251, 191, 36, 0.30)'
+            : 'rgba(245, 158, 11, 0.30)';
+        const strokeCol = sys.themeColor || '#38bdf8';
+
+        const spaces = [...(sys.chambers || []), ...(sys.corridors || [])];
+        for (const sp of spaces) {
+          if (sp.maxX < ugBounds.minX - 20 || sp.minX > ugBounds.maxX + 20 || sp.maxZ < ugBounds.minZ - 20 || sp.minZ > ugBounds.maxZ + 20) continue;
+          const x1 = uMapX(sp.minX);
+          const z1 = uMapZ(sp.minZ);
+          const rw = Math.max(4, uMapX(sp.maxX) - x1);
+          const rh = Math.max(4, uMapZ(sp.maxZ) - z1);
+          ctx.fillStyle = fillCol;
+          ctx.fillRect(x1, z1, rw, rh);
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(x1, z1, rw, rh);
+        }
+      }
+
+      // 地下の獲物・天敵ドット描画
+      if (this.preyManager) {
+        for (const ent of this.preyManager.entities) {
+          if (!ent.alive || !ent.isUnderground) continue;
+          const ex = uMapX(ent.position.x);
+          const ez = uMapZ(ent.position.z);
+          const edible = this.preyManager.canPlayerEat(this.player, ent);
+          ctx.fillStyle = edible ? '#22ff66' : '#ff4455';
+          ctx.beginPath();
+          ctx.arc(ex, ez, edible ? 3.2 : 4.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 全出口（portals）と最寄り出口のハイライト＋誘導ライン描画
+      const nearestInfo = this.worldManager?.getNearestUndergroundPortal
+        ? this.worldManager.getNearestUndergroundPortal(
+            this.player.position.x,
+            this.player.position.z,
+            this.player.currentUndergroundSystemId
+          )
+        : null;
+      const nearestPortalId = nearestInfo?.portal?.id;
+      const px = uMapX(this.player.position.x);
+      const pz = uMapZ(this.player.position.z);
+
+      if (nearestInfo?.portal) {
+        const ex = uMapX(nearestInfo.portal.ugX);
+        const ez = uMapZ(nearestInfo.portal.ugZ);
+        ctx.save();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(px, pz);
+        ctx.lineTo(ex, ez);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const portals = this.worldManager?.undergroundPortals || [];
+      ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (const pt of portals) {
+        const ex = uMapX(pt.ugX);
+        const ez = uMapZ(pt.ugZ);
+        const isNearest = pt.id === nearestPortalId;
+        const isLarge = pt.maxStage >= 4;
+
+        ctx.fillStyle = isNearest ? '#facc15' : isLarge ? '#00f2ff' : '#4ade80';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ex, ez, isNearest ? 7.5 : 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (isNearest) {
+          const label = `★最寄り出口: ${pt.name} (${Math.round(nearestInfo.distance)}m)`;
+          const tw = ctx.measureText(label).width + 14;
+          const bx = Math.max(8, Math.min(w - tw - 8, ex - tw * 0.5));
+          const by = Math.max(24, ez - 22);
+          ctx.fillStyle = 'rgba(66, 32, 6, 0.94)';
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.roundRect(bx, by - 11, tw, 22, 5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#fef08a';
+          ctx.fillText(label, bx + tw * 0.5, by);
+        }
+      }
+
+      // プレイヤーマーカー
+      ctx.save();
+      ctx.translate(px, pz);
+      ctx.fillStyle = 'rgba(0, 242, 255, 0.28)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.rotate(-this.player.yaw + Math.PI);
+      ctx.fillStyle = '#00f2ff';
+      ctx.strokeStyle = '#082f49';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -12);
+      ctx.lineTo(9, 9);
+      ctx.lineTo(0, 4);
+      ctx.lineTo(-9, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // 階層・凡例バッジ
+      ctx.textAlign = 'left';
+      ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Noto Sans JP", sans-serif';
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText('【地下階層: B1】 水色=排水路 / 紫=地下トンネル / 橙=巣穴 / 黄線=最寄り出口', 12, 14);
+      return;
+    }
+
+    if (mapHeaderEl) {
+      mapHeaderEl.textContent = '🗺️ ミニ日本全土レーダー（北海道〜沖縄・全9地域）【地上階層】';
+    }
+
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#0b1320';
+    ctx.fillStyle = '#071726';
     ctx.fillRect(0, 0, w, h);
 
-    // 現行ワールド全域 (WORLD_BOUNDS: 3300×3085) を高解像度キャンバスへ投影
+    // 現行ワールド全域 (WORLD_BOUNDS: 4800×4400m ミニ日本全土) を高解像度キャンバスへ投影
     const pad = 16;
     const innerW = w - pad * 2;
     const innerH = h - pad * 2;
     const mapX = (x) => pad + ((x - WORLD_BOUNDS.minX) / WORLD_BOUNDS.width) * innerW;
     const mapZ = (z) => pad + ((z - WORLD_BOUNDS.minZ) / WORLD_BOUNDS.depth) * innerH;
 
-    // 1. ミニ日本4大広域エリア（最背面・低彩度でラベルを埋めない）
-    const macroRegions = [
-      { id: 'north_forest', fill: 'rgba(22, 101, 52, 0.28)', stroke: 'rgba(74, 222, 128, 0.22)' },
-      { id: 'west_farmland', fill: 'rgba(133, 158, 56, 0.22)', stroke: 'rgba(234, 179, 8, 0.2)' },
-      { id: 'south_suburb', fill: 'rgba(71, 85, 105, 0.28)', stroke: 'rgba(148, 163, 184, 0.22)' },
-      { id: 'east_port', fill: 'rgba(14, 116, 144, 0.28)', stroke: 'rgba(56, 189, 248, 0.24)' }
-    ];
-    for (const mr of macroRegions) {
-      const z = ZONES.find((item) => item.id === mr.id);
-      if (!z) continue;
-      const b = z.bounds;
-      const x1 = mapX(b.minX);
-      const z1 = mapZ(b.minZ);
-      const rw = mapX(b.maxX) - x1;
-      const rh = mapZ(b.maxZ) - z1;
-      ctx.fillStyle = mr.fill;
-      ctx.fillRect(x1, z1, rw, rh);
-      ctx.strokeStyle = mr.stroke;
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(x1, z1, rw, rh);
+    // 1. 海流・水流ガイド（淡い流線で海峡・黒潮を可視化）
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    for (const cur of WATER_CURRENTS) {
+      const cx = (cur.minX + cur.maxX) * 0.5;
+      const cz = (cur.minZ + cur.maxZ) * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(mapX(cx - cur.dirX * 140), mapZ(cz - cur.dirZ * 140));
+      ctx.lineTo(mapX(cx + cur.dirX * 140), mapZ(cz + cur.dirZ * 140));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 1.5 沖縄・珊瑚礁エメラルドラグーン
+    ctx.fillStyle = 'rgba(45, 212, 191, 0.28)';
+    ctx.beginPath();
+    ctx.arc(mapX(-2800), mapZ(2090), Math.max(14, (390 / WORLD_BOUNDS.width) * innerW), 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. 日本列島・全9地域ポリゴン（北海道〜沖縄の実在相対位置シルエット）
+    for (const reg of JAPAN_REGIONS) {
+      if (!reg.polygon || reg.polygon.length < 3) continue;
+      ctx.beginPath();
+      reg.polygon.forEach(([rx, rz], idx) => {
+        const mx = mapX(rx);
+        const mz = mapZ(rz);
+        if (idx === 0) ctx.moveTo(mx, mz);
+        else ctx.lineTo(mx, mz);
+      });
+      ctx.closePath();
+      ctx.fillStyle = reg.mapFill || 'rgba(34, 139, 94, 0.36)';
+      ctx.fill();
+      ctx.strokeStyle = reg.mapStroke || 'rgba(148, 163, 184, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
     }
 
-    // 2. 水域（東京湾・隅田川・多摩川・井の頭池）
-    ctx.fillStyle = 'rgba(14, 165, 233, 0.36)';
-    // 東京湾（南東〜東湾岸）
-    ctx.fillRect(mapX(46), mapZ(56), mapX(420) - mapX(46), mapZ(380) - mapZ(56));
-    // 隅田川
-    ctx.fillRect(mapX(66), mapZ(-162), Math.max(2.5, mapX(84) - mapX(66)), mapZ(62) - mapZ(-162));
-    // 多摩川
-    ctx.fillRect(mapX(-260), mapZ(300), mapX(50) - mapX(-260), Math.max(3, mapZ(340) - mapZ(300)));
-    // 井の頭池
-    ctx.fillRect(mapX(-310), mapZ(-10), Math.max(4, mapX(-240) - mapX(-310)), Math.max(4, mapZ(30) - mapZ(-10)));
+    // 2.5 主要湖沼・東京湾（琵琶湖・東京湾・隅田川）
+    ctx.fillStyle = 'rgba(14, 165, 233, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(mapX(-1260), mapZ(140), Math.max(4, (62 / WORLD_BOUNDS.width) * innerW), Math.max(6, (112 / WORLD_BOUNDS.depth) * innerH), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(mapX(46), mapZ(56), mapX(380) - mapX(46), mapZ(380) - mapZ(56));
 
-    // 3. 中央「東京17地区」コア枠（過密な全30矩形重ね描きを廃し、視認性の高いコア領域として描画）
+    // 3. 中央「東京17地区」コア枠
     const coreX1 = mapX(-360);
     const coreZ1 = mapZ(-285);
     const coreW = mapX(360) - coreX1;
     const coreH = mapZ(350) - coreZ1;
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.58)';
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.62)';
     ctx.fillRect(coreX1, coreZ1, coreW, coreH);
     ctx.save();
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.75)';
     ctx.lineWidth = 1.5;
-    ctx.setLineDash([5, 4]);
+    ctx.setLineDash([4, 3]);
     ctx.strokeRect(coreX1, coreZ1, coreW, coreH);
     ctx.restore();
 
@@ -888,97 +1428,144 @@ class InsectWorldGame {
       ctx.restore();
     }
 
+    // 5.5 地上ミニマップ上に地下入口マーカー（▼）を表示（Stage 3狭口=緑 / Stage 4大型口=シアン）
+    if (this.worldManager && this.worldManager.undergroundPortals) {
+      ctx.save();
+      for (const pt of this.worldManager.undergroundPortals) {
+        const ux = mapX(pt.surfaceX);
+        const uz = mapZ(pt.surfaceZ);
+        const isLarge = pt.maxStage >= 4;
+        ctx.fillStyle = isLarge ? '#00f2ff' : '#4ade80';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(ux, uz + 4.5);
+        ctx.lineTo(ux - 4.0, uz - 3.5);
+        ctx.lineTo(ux + 4.0, uz - 3.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // 6. 獲物・捕食者ドット（NEAR/MID のみ、控えめなサイズでマーカーを邪魔しない）
     if (this.preyManager) {
       for (const ent of this.preyManager.entities) {
         if (!ent.alive || ent.streamedState === 'FAR') continue;
         const ex = mapX(ent.position.x);
         const ez = mapZ(ent.position.z);
-        const edible = this.preyManager.canPlayerEat(this.player, ent);
-        ctx.fillStyle = edible ? 'rgba(34, 255, 102, 0.72)' : 'rgba(255, 68, 85, 0.78)';
-        ctx.beginPath();
-        ctx.arc(ex, ez, edible ? 2.4 : 3.0, 0, Math.PI * 2);
-        ctx.fill();
+        if (ent.subType === 'exterminator') {
+          // 駆除隊員：赤いダイヤマーカー
+          ctx.fillStyle = '#ef4444';
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(ex, ez - 4.5);
+          ctx.lineTo(ex + 4.5, ez);
+          ctx.lineTo(ex, ez + 4.5);
+          ctx.lineTo(ex - 4.5, ez);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (ent.isWitnessCalling) {
+          // 通報中の目撃者：黄色点滅リング
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.arc(ex, ez, 4.4, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const edible = this.preyManager.canPlayerEat(this.player, ent);
+          ctx.fillStyle = edible ? 'rgba(34, 255, 102, 0.72)' : 'rgba(255, 68, 85, 0.78)';
+          ctx.beginPath();
+          ctx.arc(ex, ez, edible ? 2.4 : 3.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
 
-    // 7. 主要ランドマークのピン描画＆重なり回避スマートラベル配置
-    const majorIds = new Set([
-      'north_forest',
-      'west_farmland',
-      'south_suburb',
-      'east_port',
-      'ueno',
-      'skytree',
-      'shinjuku',
-      'shibuya',
-      'tokyo_tower',
-      'odaiba',
-      'ikebukuro',
-      'inokashira',
-      'tamagawa',
-      'toyosu'
-    ]);
-    const shortLabels = {
-      north_forest: '奥羽・北関東森林',
-      west_farmland: '武蔵野・富士田園',
-      south_suburb: '相模・多摩川郊外',
-      east_port: '東京湾コンテナ港',
-      ueno: '上野公園',
-      skytree: 'スカイツリー',
-      shinjuku: '新宿(都庁)',
-      shibuya: '渋谷',
-      tokyo_tower: '東京タワー',
-      odaiba: 'お台場',
-      ikebukuro: '池袋',
-      inokashira: '井の頭公園',
-      tamagawa: '多摩川',
-      toyosu: '豊洲市場',
-      marunouchi: '東京駅',
-      akihabara: '秋葉原',
-      asakusa: '浅草',
-      roppongi: '六本木',
-      shinagawa: '品川',
-      rainbow_bridge: 'レインボーB',
-      sumida: '隅田川'
-    };
+    // 6.5 R2: 餌罠・道路封鎖・報道ヘリサーチライトの戦術マーカー
+    if (this.societyManager) {
+      ctx.save();
+      for (const trap of this.societyManager.activeBaitTraps) {
+        const tx = mapX(trap.position.x);
+        const tz = mapZ(trap.position.z);
+        ctx.fillStyle = '#e879f9';
+        ctx.beginPath();
+        ctx.arc(tx, tz, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (const rb of this.societyManager.activeRoadblocks) {
+        const rx = mapX(rb.position.x);
+        const rz = mapZ(rb.position.z);
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(rx - rb.rightX * 5, rz - rb.rightZ * 5);
+        ctx.lineTo(rx + rb.rightX * 5, rz + rb.rightZ * 5);
+        ctx.stroke();
+      }
+      if (this.societyManager.heliActive) {
+        const hx = mapX(this.societyManager.heliBeamTarget.x);
+        const hz = mapZ(this.societyManager.heliBeamTarget.z);
+        ctx.strokeStyle = this.societyManager.heliTracking ? '#ef4444' : '#38bdf8';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(hx, hz, 8.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
-    const allLandmarks = TOKYO_LANDMARKS.map((lm) => ({
-      lm,
-      lx: mapX(lm.x),
-      lz: mapZ(lm.z),
-      dist: Math.hypot(this.player.position.x - lm.x, this.player.position.z - lm.z),
-      isOuter: lm.id === 'north_forest' || lm.id === 'west_farmland' || lm.id === 'south_suburb' || lm.id === 'east_port',
-      isMajor: majorIds.has(lm.id)
-    }));
+    // 7. 全9地域・全29ランドマーク＋東京コア代表のピン描画＆重なり回避スマートラベル配置
+    const allJapanPins = [
+      ...JAPAN_LANDMARKS.map((lm) => ({
+        lm,
+        lx: mapX(lm.x),
+        lz: mapZ(lm.z),
+        dist: Math.hypot(this.player.position.x - lm.x, this.player.position.z - lm.z),
+        isRegionHead: false
+      })),
+      ...TOKYO_LANDMARKS.filter((t) => ['ueno', 'skytree', 'tokyo_tower', 'shinjuku', 'shibuya'].includes(t.id)).map((t) => ({
+        lm: { ...t, shortName: t.id === 'skytree' ? '東京' : t.name, regionId: 'kanto' },
+        lx: mapX(t.x),
+        lz: mapZ(t.z),
+        dist: Math.hypot(this.player.position.x - t.x, this.player.position.z - t.z),
+        isRegionHead: false
+      }))
+    ];
 
-    // 主要ランドマークのみピンを描画（中心密集の点群を間引き）
-    for (const item of allLandmarks) {
-      if (!item.isMajor) continue;
-      const pinR = item.isOuter ? 5.5 : 3.4;
+    // 全29地域ランドマーク＋東京代表のピンを描画
+    for (const item of allJapanPins) {
+      const pinR = 3.2;
       ctx.fillStyle = item.lm.color || '#38bdf8';
-      ctx.globalAlpha = 0.42;
+      ctx.globalAlpha = 0.45;
       ctx.beginPath();
-      ctx.arc(item.lx, item.lz, pinR + 3.0, 0, Math.PI * 2);
+      ctx.arc(item.lx, item.lz, pinR + 2.4, 0, Math.PI * 2);
       ctx.fill();
-
       ctx.globalAlpha = 1.0;
-      ctx.fillStyle = item.isOuter ? (item.lm.color || '#38bdf8') : '#ffffff';
+      ctx.fillStyle = item.lm.color || '#ffffff';
       ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.arc(item.lx, item.lz, pinR * 0.72, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
 
-    // ラベル候補の優先順：最寄りランドマーク → 外周4大エリア → 主要ランドマーク（距離・外周優先）
-    const sortedByDist = [...allLandmarks].sort((a, b) => a.dist - b.dist);
+    // ラベル候補の優先順：最寄りランドマーク → 全9地域ラベル（必ず全土の地理が読める）→ 代表ランドマーク
+    const sortedByDist = [...allJapanPins].sort((a, b) => a.dist - b.dist);
     const nearest = sortedByDist[0];
-    const outerItems = allLandmarks.filter((item) => item.isOuter);
-    const keyTokyoOrder = ['skytree', 'ikebukuro', 'inokashira', 'tamagawa', 'toyosu', 'shinjuku', 'tokyo_tower'];
-    const keyTokyoItems = keyTokyoOrder
-      .map((id) => allLandmarks.find((item) => item.lm.id === id))
+    const regionLabelItems = JAPAN_REGIONS.map((reg) => ({
+      lm: { id: `reg_${reg.id}`, name: reg.shortName, shortName: reg.shortName, color: reg.color },
+      lx: mapX(reg.center.x),
+      lz: mapZ(reg.center.z),
+      dist: Math.hypot(this.player.position.x - reg.center.x, this.player.position.z - reg.center.z),
+      isRegionHead: true
+    }));
+    const featuredLandmarkIds = ['lm_mt_fuji', 'lm_osaka_castle', 'lm_sapporo_clock', 'lm_sakurajima', 'lm_shuri_castle', 'lm_miyajima_torii', 'lm_naruto_whirlpool', 'lm_sendai_city'];
+    const featuredItems = featuredLandmarkIds
+      .map((id) => allJapanPins.find((it) => it.lm.id === id))
       .filter(Boolean);
 
     const labelCandidates = [];
@@ -989,50 +1576,49 @@ class InsectWorldGame {
       labelCandidates.push({ ...item, priorityTag });
     };
     pushUnique(nearest, 'nearest');
-    outerItems.forEach((it) => pushUnique(it, 'outer'));
-    keyTokyoItems.forEach((it) => pushUnique(it, 'tokyo'));
+    regionLabelItems.forEach((it) => pushUnique(it, 'region'));
+    featuredItems.forEach((it) => pushUnique(it, 'featured'));
 
     // 2D バウンディングボックス衝突回避で重なりを 0 に保証
     const placedBoxes = [];
-    const boxMargin = 8;
+    const boxMargin = 5;
     const overlaps = (a, b) =>
       !(a.x + a.w + boxMargin < b.x ||
         b.x + b.w + boxMargin < a.x ||
         a.y + a.h + boxMargin < b.y ||
         b.y + b.h + boxMargin < a.y);
 
-    // プレイヤー位置付近も小ボックスとして予約（プレイヤーマーカーをラベルで隠さない）
     const px = mapX(this.player.position.x);
     const pz = mapZ(this.player.position.z);
-    placedBoxes.push({ x: px - 14, y: pz - 14, w: 28, h: 28 });
+    placedBoxes.push({ x: px - 13, y: pz - 13, w: 26, h: 26 });
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    let tokyoLabelsPlaced = 0;
     for (const item of labelCandidates) {
-      if (item.priorityTag === 'tokyo' && tokyoLabelsPlaced >= 3) continue;
-
       const isNearest = item.priorityTag === 'nearest';
-      const fontSize = isNearest ? 17 : item.isOuter ? 16 : 15;
+      const isRegion = item.priorityTag === 'region';
+      const fontSize = isNearest ? 15 : isRegion ? 14 : 12;
       ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Noto Sans JP", "Hiragino Kaku Gothic ProN", sans-serif`;
 
-      const text = shortLabels[item.lm.id] || item.lm.name;
+      const text = item.lm.shortName || item.lm.name;
       const textWidth = ctx.measureText(text).width;
-      const boxW = textWidth + 16;
-      const boxH = fontSize + 10;
+      const boxW = textWidth + 12;
+      const boxH = fontSize + 7;
 
-      // 配置オフセット候補（上・下・右・左）を順に試し、重ならない位置を採用
-      const offsets = item.isOuter
+      const offsets = isRegion
         ? [
-            { dx: 0, dy: -boxH * 0.5 - 10 },
-            { dx: 0, dy: boxH * 0.5 + 10 }
+            { dx: 0, dy: 0 },
+            { dx: 0, dy: -boxH - 4 },
+            { dx: 0, dy: boxH + 4 },
+            { dx: boxW * 0.55, dy: 0 },
+            { dx: -boxW * 0.55, dy: 0 }
           ]
         : [
-            { dx: 0, dy: -boxH * 0.5 - 12 },
-            { dx: boxW * 0.5 + 12, dy: 0 },
-            { dx: -boxW * 0.5 - 12, dy: 0 },
-            { dx: 0, dy: boxH * 0.5 + 12 }
+            { dx: 0, dy: -boxH * 0.5 - 10 },
+            { dx: 0, dy: boxH * 0.5 + 10 },
+            { dx: boxW * 0.5 + 10, dy: 0 },
+            { dx: -boxW * 0.5 - 10, dy: 0 }
           ];
 
       let chosen = null;
@@ -1048,15 +1634,13 @@ class InsectWorldGame {
       if (!chosen) continue;
 
       placedBoxes.push(chosen);
-      if (item.priorityTag === 'tokyo') tokyoLabelsPlaced++;
 
-      // ピンからラベルへの細い引き出し線（少し離れている場合のみ）
       const labelCx = chosen.x + chosen.w * 0.5;
       const labelCy = chosen.y + chosen.h * 0.5;
-      if (Math.hypot(labelCx - item.lx, labelCy - item.lz) > 22) {
+      if (!isRegion && Math.hypot(labelCx - item.lx, labelCy - item.lz) > 18) {
         ctx.strokeStyle = item.lm.color || 'rgba(148, 163, 184, 0.5)';
         ctx.globalAlpha = 0.55;
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(item.lx, item.lz);
         ctx.lineTo(labelCx, labelCy);
@@ -1064,17 +1648,15 @@ class InsectWorldGame {
         ctx.globalAlpha = 1.0;
       }
 
-      // 背景ピル
-      ctx.fillStyle = isNearest ? 'rgba(15, 23, 42, 0.94)' : 'rgba(15, 23, 42, 0.84)';
+      ctx.fillStyle = isNearest ? 'rgba(15, 23, 42, 0.96)' : isRegion ? 'rgba(7, 23, 38, 0.84)' : 'rgba(15, 23, 42, 0.80)';
       ctx.strokeStyle = isNearest ? '#38bdf8' : (item.lm.color || '#64748b');
-      ctx.lineWidth = isNearest ? 2.2 : 1.4;
+      ctx.lineWidth = isNearest ? 2.0 : isRegion ? 1.5 : 1.1;
       ctx.beginPath();
-      ctx.roundRect(chosen.x, chosen.y, chosen.w, chosen.h, 6);
+      ctx.roundRect(chosen.x, chosen.y, chosen.w, chosen.h, 5);
       ctx.fill();
       ctx.stroke();
 
-      // テキスト
-      ctx.fillStyle = isNearest ? '#ffffff' : '#e2e8f0';
+      ctx.fillStyle = isNearest ? '#ffffff' : isRegion ? (item.lm.color || '#f8fafc') : '#e2e8f0';
       ctx.fillText(text, labelCx, labelCy + 0.5);
     }
 
@@ -1088,8 +1670,8 @@ class InsectWorldGame {
 
     ctx.font = '600 12px monospace';
     ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
-    ctx.fillText(`${WORLD_BOUNDS.width}×${WORLD_BOUNDS.depth}m`, w - 10, h - 8);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.82)';
+    ctx.fillText(`${WORLD_BOUNDS.width}×${WORLD_BOUNDS.depth}m | 全9地域`, w - 10, h - 8);
     ctx.textAlign = 'center';
 
     // 9. プレイヤー位置＆向き（大きく高コントラストな方向矢印）
@@ -1136,12 +1718,27 @@ class InsectWorldGame {
   getStreamingStats() {
     const st = this.worldManager ? this.worldManager.streamingStats : {};
     const info = this.renderer ? this.renderer.info.render : { calls: 0, triangles: 0 };
+    const samples = this.frameTimeHistory.length > 0 ? [...this.frameTimeHistory].sort((a, b) => a - b) : [16.7];
+    const pick = (q) => Number(samples[Math.min(samples.length - 1, Math.floor(samples.length * q))].toFixed(2));
+    const avg = Number((samples.reduce((a, b) => a + b, 0) / samples.length).toFixed(2));
     return {
       fps: this.currentFps,
       drawCalls: info.calls,
       triangles: info.triangles,
+      frameTimeMs: {
+        p50: pick(0.5),
+        p95: pick(0.95),
+        p99: pick(0.99),
+        max: Number(samples[samples.length - 1].toFixed(2)),
+        avg,
+        samples: samples.length
+      },
       v2BaselineDrawCalls: this.worldManager ? this.worldManager.v2BaselineDrawCalls : 640,
       v2BaselineMeshes: this.worldManager ? this.worldManager.v2BaselineMeshes : 1890,
+      destructionStats: this.worldManager ? { ...this.worldManager.destructionStats } : null,
+      destructibleCounts: this.worldManager?.getDestructibleCountsByCategory
+        ? this.worldManager.getDestructibleCountsByCategory()
+        : null,
       ...st
     };
   }
@@ -1188,6 +1785,15 @@ class InsectWorldGame {
   _animate(now) {
     requestAnimationFrame(this._animate);
 
+    const rawFrameMs = now - (this.lastRawFrameTime || now);
+    this.lastRawFrameTime = now;
+    if (rawFrameMs > 0 && rawFrameMs < 5000) {
+      this.frameTimeHistory.push(rawFrameMs);
+      if (this.frameTimeHistory.length > 180) {
+        this.frameTimeHistory.shift();
+      }
+    }
+
     const dt = Math.min(0.05, (now - this.lastTime) * 0.001);
     this.lastTime = now;
 
@@ -1228,7 +1834,8 @@ class InsectWorldGame {
         this.player.worldScale,
         this.player.position,
         this.player.velocity,
-        this.player.stageObj.stage
+        this.player.stageObj.stage,
+        effectiveDt
       );
       this.preyManager.update(
         effectiveDt,
@@ -1238,6 +1845,14 @@ class InsectWorldGame {
         this.gameHour,
         this.camera
       );
+      if (this.societyManager) {
+        this.societyManager.update(
+          effectiveDt,
+          this.player,
+          this.preyManager,
+          (msg, stageUp) => this.showEventBanner(msg, stageUp)
+        );
+      }
       this._updateCamera(dt);
       this._updateHUD();
     }
@@ -1255,8 +1870,29 @@ class InsectWorldGame {
     const isNight = this.gameHour >= 19.5 || this.gameHour < 6.0;
     const nightSpeedMult = isNight ? 2.0 : 1.0;
     this.gameHour = (this.gameHour + (effectiveDt / 15.0) * nightSpeedMult) % 24.0;
+
+    // §5-2 天候サイクルの進行（晴天 clear -> 雨天 rain -> 濃霧 fog）
+    this.weatherTimer -= effectiveDt;
+    if (this.weatherTimer <= 0) {
+      const order = ['clear', 'rain', 'fog'];
+      const nextIdx = (order.indexOf(this.weatherId) + 1) % order.length;
+      this.setWeather(order[nextIdx]);
+    }
+
     if (this.worldManager) {
       this.worldManager.setTimeOfDay(this.gameHour);
+    }
+  }
+
+  /**
+   * §5-2 天候を切り替え（晴天 'clear' / 雨天 'rain' / 濃霧 'fog'）
+   */
+  setWeather(weatherId) {
+    if (!SURVIVAL_CONFIG.weatherTypes[weatherId]) return;
+    this.weatherId = weatherId;
+    this.weatherTimer = weatherId === 'clear' ? 55.0 : 35.0;
+    if (this.worldManager?.applyWeatherAtmosphere) {
+      this.worldManager.applyWeatherAtmosphere(weatherId, this.gameHour);
     }
   }
 }
