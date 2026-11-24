@@ -1,0 +1,24 @@
+{
+  "url": "http://localhost:3100/",
+  "startedAt": "2026-11-22T12:30:39.239Z",
+  "checkpoints": {
+    "titleReached": true,
+    "01-title": "recordings/update_1122/harness_shots_p3_fix1/01-title.png",
+    "playingReached": true,
+    "02-ingame": "recordings/update_1122/harness_shots_p3_fix1/02-ingame.png",
+    "03-after-play": "recordings/update_1122/harness_shots_p3_fix1/03-after-play.png"
+  },
+  "consoleErrors": [],
+  "consoleErrorsFavicon": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "httpErrors": [],
+  "httpFavicon404": false,
+  "pass": true,
+  "counts": {
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  }
+}

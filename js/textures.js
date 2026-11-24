@@ -878,6 +878,203 @@ export class TextureLibrary {
   }
 
   /**
+   * §6 ミニ日本全土：地域差バイオーム＆ランドマーク用の写真風テクスチャ生成
+   * PHOTO_TEXTURE_TECHNIQUE.md & PLAYBOOK 第7章準拠（既存実写テクスチャと彩度・色調・解像度を均す）
+   */
+  getRegionalTexture(kind = 'snow_ground', repeatX = 12, repeatY = 12) {
+    const cacheKey = `regional_tex_v1_${kind}_${repeatX}_${repeatY}`;
+    if (this.proceduralCache.has(cacheKey)) {
+      return this.proceduralCache.get(cacheKey);
+    }
+
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    if (kind === 'snow_ground') {
+      // 北海道：自然な雪原（わずかな青影の風紋＋微細雪粒、白飛びを抑えた写真調）
+      const grad = ctx.createLinearGradient(0, 0, size, size);
+      grad.addColorStop(0, '#dde7f0');
+      grad.addColorStop(0.5, '#e8f0f7');
+      grad.addColorStop(1, '#d3e0ec');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 4200; i++) {
+        const x = (i * 89) % size;
+        const y = (i * 173) % size;
+        const drift = Math.sin(x * 0.03 + y * 0.015) * 0.5 + 0.5;
+        ctx.fillStyle = i % 3 === 0 ? `rgba(255,255,255,${0.25 + drift * 0.25})` : `rgba(148,175,204,${0.12 + drift * 0.14})`;
+        ctx.fillRect(x, y, 4 + (i % 6), 2 + (i % 3));
+      }
+    } else if (kind === 'laurel_ground') {
+      // 関西・中国・四国・九州：深い照葉樹林の苔と落ち葉土
+      ctx.fillStyle = '#2d4c2b';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 4800; i++) {
+        const x = (i * 73) % size;
+        const y = (i * 139) % size;
+        const c = i % 4 === 0 ? 'rgba(65,105,52,0.38)' : i % 4 === 1 ? 'rgba(34,58,30,0.45)' : i % 4 === 2 ? 'rgba(92,74,45,0.28)' : 'rgba(110,145,76,0.22)';
+        ctx.fillStyle = c;
+        ctx.fillRect(x, y, 3 + (i % 5), 3 + (i % 4));
+      }
+    } else if (kind === 'volcanic_rock') {
+      // 九州（桜島・阿蘇）・蔵王・富士山：玄武岩と火山灰
+      ctx.fillStyle = '#3f3d3c';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 5200; i++) {
+        const x = (i * 61) % size;
+        const y = (i * 127) % size;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(28,26,25,0.42)' : i % 3 === 1 ? 'rgba(92,86,82,0.30)' : 'rgba(125,112,100,0.20)';
+        ctx.fillRect(x, y, 3 + (i % 5), 2 + (i % 4));
+      }
+    } else if (kind === 'coral_sand') {
+      // 沖縄：亜熱帯の珊瑚白砂＋琉球石灰岩の質感
+      ctx.fillStyle = '#dfd4b8';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 4500; i++) {
+        const x = (i * 97) % size;
+        const y = (i * 151) % size;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(255,250,235,0.35)' : i % 3 === 1 ? 'rgba(196,178,142,0.32)' : 'rgba(122,158,92,0.12)';
+        ctx.fillRect(x, y, 3 + (i % 4), 2 + (i % 3));
+      }
+    } else if (kind === 'coral_water') {
+      // 沖縄：珊瑚礁の浅瀬（エメラルド〜ターコイズの水色と砂紋）
+      const grad = ctx.createRadialGradient(256, 256, 30, 256, 256, 320);
+      grad.addColorStop(0, '#38e8d6');
+      grad.addColorStop(0.55, '#14b8a6');
+      grad.addColorStop(1, '#0891b2');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 1800; i++) {
+        const x = (i * 83) % size;
+        const y = (i * 137) % size;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(224,255,250,0.24)' : 'rgba(6,95,115,0.16)';
+        ctx.fillRect(x, y, 10 + (i % 14), 3);
+      }
+    } else if (kind === 'whirlpool') {
+      // 四国・鳴門の渦（同心螺旋と白波の泡）
+      ctx.fillStyle = '#0369a1';
+      ctx.fillRect(0, 0, size, size);
+      const cx = 256;
+      const cy = 256;
+      const g = ctx.createRadialGradient(cx, cy, 8, cx, cy, 240);
+      g.addColorStop(0, '#082f49');
+      g.addColorStop(0.32, '#0284c7');
+      g.addColorStop(0.75, '#0ea5e9');
+      g.addColorStop(1, 'rgba(3,105,161,0.1)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
+      ctx.lineCap = 'round';
+      for (let arm = 0; arm < 5; arm++) {
+        const baseA = (arm / 5) * Math.PI * 2;
+        ctx.beginPath();
+        for (let t = 0; t < 65; t++) {
+          const frac = t / 64;
+          const r = 16 + frac * 220;
+          const a = baseA + frac * Math.PI * 3.8;
+          const px = cx + Math.cos(a) * r;
+          const py = cy + Math.sin(a) * r;
+          if (t === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = arm % 2 === 0 ? 'rgba(240,249,255,0.78)' : 'rgba(186,230,253,0.52)';
+        ctx.lineWidth = arm % 2 === 0 ? 10 : 6;
+        ctx.stroke();
+      }
+    } else if (kind === 'castle_stone') {
+      // 日本の城郭石垣（大阪城・名古屋城・熊本城・松山城・五稜郭）
+      ctx.fillStyle = '#6b7280';
+      ctx.fillRect(0, 0, size, size);
+      const rows = 10;
+      const rowH = size / rows;
+      for (let r = 0; r < rows; r++) {
+        const y = r * rowH;
+        let x = (r % 2) * -28;
+        while (x < size) {
+          const w = 48 + ((r * 37 + Math.abs(x) * 13) % 44);
+          const shade = 92 + ((r * 19 + Math.abs(x)) % 45);
+          ctx.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade - 4})`;
+          ctx.fillRect(x + 2, y + 2, w - 4, rowH - 4);
+          ctx.strokeStyle = '#374151';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(x + 2, y + 2, w - 4, rowH - 4);
+          x += w;
+        }
+      }
+    } else if (kind === 'castle_wall') {
+      // 白漆喰＆格子窓の天守外壁
+      ctx.fillStyle = '#e5e7eb';
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#334155';
+      for (let r = 0; r < 6; r++) {
+        const wy = 24 + r * 84;
+        ctx.fillRect(0, wy - 10, size, 8);
+        for (let c = 0; c < 6; c++) {
+          const wx = 18 + c * 84;
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(wx, wy + 8, 46, 42);
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(wx, wy + 8, 46, 42);
+        }
+      }
+    } else if (kind === 'shuri_wall') {
+      // 首里城：朱塗りの板壁と金色装飾帯
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#991b1b';
+      for (let x = 0; x < size; x += 32) {
+        ctx.fillRect(x, 0, 4, size);
+      }
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(0, 42, size, 12);
+      ctx.fillRect(0, 250, size, 14);
+      ctx.fillStyle = '#450a0a';
+      for (let c = 0; c < 4; c++) {
+        ctx.fillRect(28 + c * 124, 90, 74, 130);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(28 + c * 124, 90, 74, 130);
+      }
+    } else if (kind === 'clock_tower_wood') {
+      // 札幌時計台：白い木造下見板＋緑枠窓
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#cbd5e1';
+      for (let y = 0; y < size; y += 16) {
+        ctx.fillRect(0, y, size, 2);
+      }
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 4; c++) {
+          const wx = 32 + c * 120;
+          const wy = 40 + r * 160;
+          ctx.fillStyle = '#1e3a5f';
+          ctx.fillRect(wx, wy, 56, 92);
+          ctx.strokeStyle = '#15803d';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(wx, wy, 56, 92);
+        }
+      }
+    } else {
+      ctx.fillStyle = '#4d7c32';
+      ctx.fillRect(0, 0, size, size);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.anisotropy = this.maxAnisotropy;
+    this.proceduralCache.set(cacheKey, tex);
+    return tex;
+  }
+
+  /**
    * テクスチャ容量・キャッシュ統計を返す（パフォーマンス検証・報告用）
    */
   getTextureMemoryStats() {

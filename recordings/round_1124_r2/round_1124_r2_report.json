@@ -1,0 +1,144 @@
+{
+  "passed": true,
+  "timestamp": "2026-11-23T22:59:11.011Z",
+  "consoleErrors": 0,
+  "errors": [],
+  "initialLightCount": 4,
+  "finalLightCount": 4,
+  "lightsFixedAtStartup": true,
+  "unwitnessedResult": {
+    "witnessed": false,
+    "wantedScore": 0,
+    "wantedLevel": 1,
+    "witnessCallsStarted": 0,
+    "unwitnessedCrimesIgnored": 1
+  },
+  "earlyTagResult": {
+    "stage": 1,
+    "humanMovedTowardPlayerM": 13.85,
+    "wantedLevelAtStage1": 1,
+    "exterminatorsSpawnedAtStage1": 0
+  },
+  "witnessCallingCheck": {
+    "activeCalls": 2,
+    "wantedScoreDuringCall": 0,
+    "callerName": "上野公園の朝ランナー",
+    "callerProgress": 0.02,
+    "armRaising": true,
+    "armRotX": 0,
+    "hudStatusText": "📞 社会反応: 目撃者通報中! (通報度 0/100)"
+  },
+  "delayedReportCheck": {
+    "interruptedCount": 1,
+    "observedPendingBeforeRise": true,
+    "scoreAtCallEnd": 0,
+    "scoreAfterDelay": 22,
+    "wantedLevelAfterReport": 2,
+    "reportsDispatched": 1,
+    "lastReasonText": "+22 目撃通報（上野公園の朝ランナー・巨大昆虫の街頭目撃）",
+    "hudReasonText": "通報理由: +22 目撃通報（上野公園の朝ランナー・巨大昆虫の街頭目撃）",
+    "newsVisible": true,
+    "newsHeadline": "【速報】駐車場（東京タワー・お台場湾岸）で巨大昆虫の目撃通報！"
+  },
+  "highLevelCheck": {
+    "wantedLevel": 5,
+    "wantedScore": 100,
+    "exterminatorCount": 4,
+    "distinctSquadRoles": [
+      "point_chaser",
+      "flanker_left",
+      "flanker_right",
+      "interceptor"
+    ],
+    "activeBaitTraps": 1,
+    "activeRoadblocks": 1,
+    "roadblocksInForest": 0,
+    "vehiclesInForest": 0,
+    "heliActive": true,
+    "heliTracking": true,
+    "newsVisible": true,
+    "newsBadge": "🚁 LIVE ヘリ中継",
+    "newsHeadline": "【都市戒厳令】報道ヘリ完全生中継！駆除特殊班が総力包囲網",
+    "activeMeasures": [
+      "📞通報中(2)",
+      "📡送信中(1)",
+      "🎯連携包囲",
+      "🧪餌罠(1)",
+      "🚧道路封鎖(1)",
+      "🚁ヘリ照射中!"
+    ]
+  },
+  "roadblockAndFlightCheck": {
+    "groundedZ": 14.04,
+    "blockedOnGround": true
+  },
+  "afterFlightBypass": {
+    "isFlying": true,
+    "altitudeY": 31.01,
+    "zAfterFlight": -57.62,
+    "clearedRoadblock": true,
+    "roadblocksBypassedByFlight": 1,
+    "trapsEvadedByFlightOrUnderground": 1,
+    "encirclementBreaks": 1
+  },
+  "undergroundEvadeCheck": {
+    "isUnderground": true,
+    "y": -6.64,
+    "heliTracking": false,
+    "visualLockCount": 0,
+    "scoreBefore": 100,
+    "scoreAfter": 71,
+    "droppedAmount": 29,
+    "undergroundEvades": 2,
+    "lastReasonText": "-20 地下移動で追跡網を完全離脱",
+    "hudReasonText": "通報理由: -20 地下移動で追跡網を完全離脱",
+    "hudStatusText": "🌿 社会反応: 離脱・沈静化中 (通報度 71/100)"
+  },
+  "stealthEvadeCheck": {
+    "isStealthed": true,
+    "stealthReason": "森林・樹冠下 (擬態)",
+    "movementMode": "sneak",
+    "heliTracking": false,
+    "visualLockCount": 0,
+    "scoreBefore": 69,
+    "scoreAfter": 50,
+    "droppedAmount": 19,
+    "stealthEvades": 2,
+    "lastReasonText": "-15 潜伏・擬態（森林・樹冠下 (擬態)）で発見不能",
+    "hudReasonText": "通報理由: -15 潜伏・擬態（森林・樹冠下 (擬態)）で発見不能"
+  },
+  "perf": {
+    "drawCalls": 1679,
+    "triangles": 120006,
+    "frameTimeMs": {
+      "p50": 4533.1,
+      "p95": 4983.2,
+      "p99": 4983.2,
+      "max": 4983.2,
+      "avg": 3008.22,
+      "samples": 8
+    }
+  },
+  "societyStats": {
+    "witnessCallsStarted": 8,
+    "witnessCallsCompleted": 7,
+    "witnessCallsInterrupted": 1,
+    "unwitnessedCrimesIgnored": 1,
+    "reportsDispatched": 7,
+    "trapsDeployed": 2,
+    "trapsTriggered": 0,
+    "trapsEvadedByFlightOrUnderground": 1,
+    "roadblocksDeployed": 1,
+    "roadblocksBypassedByFlight": 1,
+    "roadblocksBypassedByUnderground": 0,
+    "roadblocksSmashed": 0,
+    "encirclementBreaks": 1,
+    "stealthEvades": 2,
+    "undergroundEvades": 2,
+    "flightEvades": 0,
+    "heliLocks": 1,
+    "heliLostLocks": 1,
+    "newsBroadcasts": 2
+  },
+  "videoPath": "/home/hatch/workspace/insect-game/recordings/round_1124_r2/r2_society_reaction_showcase.mp4"
+}

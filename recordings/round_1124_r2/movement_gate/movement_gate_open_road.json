@@ -1,0 +1,53 @@
+{
+  "roadMetrics": {
+    "species": "ant",
+    "climbCheckAtRoad": false,
+    "humanChaseSpeed": 10.39,
+    "st1Normal": {
+      "modeId": "normal",
+      "peakSpeed": 10.73,
+      "accel80Sec": 0.1,
+      "turn90Sec": 0.23,
+      "rev180Sec": 0.45,
+      "revOvershootM": 1.97,
+      "stopSec": 0.17
+    },
+    "st1Sprint": {
+      "modeId": "sprint",
+      "peakSpeed": 15.6,
+      "accel80Sec": 0.08,
+      "turn90Sec": -0.02,
+      "rev180Sec": 0.5,
+      "revOvershootM": 3,
+      "stopSec": 0.15
+    },
+    "tagTrials": {
+      "tagNormalStraight": {
+        "modeId": "normal",
+        "useZigZag": false,
+        "minGap": 9.51,
+        "endGap": 39.55,
+        "hits": 2,
+        "survived": true
+      },
+      "tagSprintStraight": {
+        "modeId": "sprint",
+        "useZigZag": false,
+        "minGap": 10.02,
+        "endGap": 56.51,
+        "hits": 0,
+        "survived": true
+      },
+      "tagSprintZigZag": {
+        "modeId": "sprint",
+        "useZigZag": true,
+        "minGap": 10.02,
+        "endGap": 56.42,
+        "hits": 1,
+        "survived": true
+      }
+    }
+  },
+  "consoleErrors": 0,
+  "errors": []
+}

@@ -1,0 +1,73 @@
+root agent idle; waiting for 1 background task(s) to finish
+Overpass API からの東京ランドマーク・河川座標データの取得を実行中です。完了次第、東京マップの再構築とテクスチャ適用を進めます。
+PLATEAUの東京都6区（港区・新宿区・台東区・墨田区・江東区・渋谷区）の3D都市モデルデータおよびOpenStreetMap（Overpass API）からのランドマーク・河川データの取得を実行中です。完了次第、実装に移ります。
+[BUILD_PROMPT_V2.md](file:///home/hatch/workspace/insect-game/BUILD_PROMPT_V2.md) の仕様に基づき、v1 のゲームプレイ（5種の昆虫・固有能力・捕食と成長6段階・全8ゾーン・HUD・操作系）を維持したまま、東京リアリズム＆テクスチャ強化版の **昆虫ワールド v2** へ進化させました。
+
+---
+
+### 1. サーバー起動および HTTP 200 確認結果
+
+`npm start`（`http://localhost:3000`）を起動し、トップページおよび全主要アセットが **HTTP 200** を返すことを確認済みです。
+
+- `200 /` ([index.html](file:///home/hatch/workspace/insect-game/index.html))
+- `200 /style.css` ([style.css](file:///home/hatch/workspace/insect-game/style.css))
+- `200 /js/main.js`, `/js/constants.js`, `/js/textures.js`, `/js/world.js`, `/js/insects.js`, `/js/prey.js`
+- `200 /node_modules/three/build/three.module.js`
+- `200 /assets/textures/*.jpg`（全7種のローカル同梱 CC0 テクスチャ）
+- `200 /assets/data/tokyo_open_data.json`（PLATEAU・OpenStreetMap ローカルデータ）
+
+---
+
+### 2. マップ構成と導入した東京ランドマーク
+
+実在の東京の方角（**北 = `-Z`、南 = `+Z`、西 = `-X`、東 = `+X`**）に合わせて全8ゾーンを再配置し、主要ランドマークと水域をシームレスな1つの3Dマップ（[js/world.js](file:///home/hatch/workspace/insect-game/js/world.js)、[js/constants.js](file:///home/hatch/workspace/insect-game/js/constants.js)）に統合しました。
+
+1. **北エリア — 上野公園（`park_grass`：公園の草むら）＆ 地中トンネル（`underground_tunnel`）**
+   - ソメイヨシノ（桜）・ケヤキの大樹、**不忍池** と中之島の **弁天堂（八角堂）**、公園ベンチを配置。
+   - 従来の草の葉・水滴・食べかす・小石のミクロディテールを維持し、蟻塚スロープ（`x:-18, z:-48`）から発光キノコと木の根が広がる **地中トンネル** へ潜れます。
+2. **北東〜東エリア — 隅田川・東京スカイツリー・墨田住宅街（`residential`）＆ コンビニ店内（`convenience_store`）**
+   - 北から南の東京湾へ流れる **隅田川** に **吾妻橋**（朱色の欄干）・**清洲橋**・**水上バス** を配置。
+   - 隅田川東岸（押上エリア `x:142, z:-88`）に **東京スカイツリー**（東京ソラマチ・鉄骨トラス構造・天望デッキ・天望回廊・ゲイン塔・粋ブルー照明）と墨田区の下町住宅街、浅草通り沿いの24時間営業コンビニ「**INSECT MART**」店内を配置。
+3. **北西〜南西エリア — 新宿高層ビル街 ＆ 渋谷スクランブル交差点（`station_plaza`：駅前）**
+   - **北西（新宿 `x:-128, z:-86`）**: **東京都庁第一本庁舎（ツインタワー）**、コクーンタワー風曲面ビル等の西新宿超高層ビル群。
+   - **南西（渋谷 `x:-112, z:78`）**: 全方位＋X字斜め横断歩道を備えた **渋谷スクランブル交差点**、**SHIBUYA 109 風シリンダービル**、大型LEDビジョンを備えた渋谷駅ビル、ハチ公前ロータリー。
+4. **中央南〜南東エリア — 東京タワー・芝公園駐車場（`parking_lot`）・車の中（`inside_car`）・排水溝（`drainage_pipe`）・レインボーブリッジ・東京湾・お台場**
+   - 上野公園南端と港区を南北に結ぶ **排水溝パイプ内部**（`x:22, z:-24..+10`）。
+   - 中央南（港区 `x:10, z:50`）に紅白ラティス構造の **東京タワー**（フットタウン・メインデッキ・トップデッキ）と駐車場、スロープから内部に入れる **車の中**（赤いセダン `x:-27, z:24`）を配置。
+   - 南東の **東京湾** 上に2基の白いH型主塔とケーブルを持つ **レインボーブリッジ**（徒歩・車両で通行可能）を架橋し、その先に **お台場（球体展望室「はちたま」のあるフジテレビ本社風ビル・パレットタウン風大観覧車・湾岸大型駐車場）** を配置。
+5. **東京らしいストリートディテール**
+   - 幹線道路（車線破線・中央線・横断歩道・歩道縁石・点字ブロック）、**街路樹**、**3色LED信号機**、**東京の道路案内青看板**、**自動販売機**、**ベンチ**、**ネオン看板** を各エリアに追加。
+
+---
+
+### 3. 使用したオープンデータ／テクスチャの出典とライセンス
+
+すべての外部素材はプロジェクト内の `assets/` にローカル同梱し、詳細は [README.md](file:///home/hatch/workspace/insect-game/README.md) に記載しています。
+
+1. **実写テクスチャ素材（[assets/textures/](file:///home/hatch/workspace/insect-game/assets/textures)）**
+   - **出典**: **Poly Haven** (`https://polyhaven.com/textures`)
+   - **ライセンス**: **CC0 1.0 Universal (Public Domain)**
+   - **内訳**: 道路アスファルト (`asphalt_02`)、歩道・広場舗装 (`concrete_pavement`)、上野公園の芝生 (`leafy_grass`)、地中トンネルの土 (`dirt_floor`)、コンクリート壁 (`concrete_wall_008`)、住宅レンガ壁 (`brick_wall_001`)、樹皮 (`bark_brown_02`) の計7種（1k JPG）。
+2. **プロシージャル生成テクスチャ（[js/textures.js](file:///home/hatch/workspace/insect-game/js/textures.js)）**
+   - ビル外壁の窓ガラス＆カーテンウォール、渋谷スクランブル交差点の斜め横断歩道、水面（UVスクロールによる波アニメーション）、道路案内青看板・ランドマーク看板、自動販売機前面を Canvas で動的生成。
+3. **3D都市モデル・地理空間データ（[assets/data/tokyo_open_data.json](file:///home/hatch/workspace/insect-game/assets/data/tokyo_open_data.json)）**
+   - **国土交通省 Project PLATEAU**: 東京都6区（港区・新宿区・台東区・墨田区・江東区・渋谷区）建築物モデル LOD1 3D Tiles から抽出した街区バウンディング・高さ分布データ（**CC BY 4.0 / 政府標準利用規約 第2.0版**）。
+   - **OpenStreetMap**: 主要ランドマークおよび隅田川・東京湾の地理座標データ（**ODbL — © OpenStreetMap contributors**）。
+
+---
+
+### 4. 処理を軽くする工夫（パフォーマンス最適化）
+
+- **`THREE.InstancedMesh` の活用**: 街路樹（幹・葉冠）、道路の白線破線、主要交差点の横断歩道ストライプ、および PLATEAU オープンデータに基づく周辺街区ビル群を `InstancedMesh` で一括描画し、ドローコール数を大幅に削減しました。
+- **成長段階と距離に応じた多段階 LOD（[js/world.js](file:///home/hatch/workspace/insect-game/js/world.js#L822-L872)）**:
+  - ミクロディテール（草の葉・水滴・食べかす）はチャンク単位で距離カリングを行い、体長が大きくなった段階（`playerWorldScale > 2.4`）で一括非表示化。
+  - 信号機・自動販売機・標識・ベンチ等のストリート小物（`streetClusters`）もプレイヤーからの距離に応じて動的にカリング。
+  - 成長に合わせてフォグ距離（`scene.fog`）を動的に拡大し、巨大化時は東京全域のランドマークを見渡せるように調整。
+
+---
+
+### 5. 既知の制限
+
+- 8mm の微小昆虫から 10m 超の怪獣サイズまで同一マップで快適にプレイできるよう、東京23区の広大な地理空間を約 `370 × 345` ワールド単位にデフォルメ圧縮しています（東西南北の相対位置は実物に準拠）。
+- PLATEAU の全建物ポリゴンをそのまま読み込むとブラウザのメモリ・描画負荷が過大になるため、主要ランドマークは特徴を捉えた軽量プロシージャルメッシュ＋テクスチャで構築し、周辺街区は抽出した高さ分布データの `InstancedMesh` で表現しています。
+terminating 1 daemon task(s) on exit

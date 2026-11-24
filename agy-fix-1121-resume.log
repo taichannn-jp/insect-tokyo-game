@@ -1,0 +1,72 @@
+[agy-run] trying model: gemini-4-argon-high at 2026-11-21T16:27:00+00:00
+root agent idle; waiting for 1 background task(s) to finish
+ローカル配信サーバー（port 3100）を起動し、既存テスト 3/6 [tests/playtest_qa.mjs](file:///home/hatch/workspace/insect-game/tests/playtest_qa.mjs) を実行中です。完了まで待機します。
+既存テスト 3/6 [tests/playtest_qa.mjs](file:///home/hatch/workspace/insect-game/tests/playtest_qa.mjs) が合格（エラー 0件）し、[FIX_1121_LOG.md](file:///home/hatch/workspace/insect-game/FIX_1121_LOG.md) に記録しました。続いて既存テスト 4/6 [tests/reward_growth_qa.mjs](file:///home/hatch/workspace/insect-game/tests/reward_growth_qa.mjs) を実行中です。完了まで待機します。
+VM負荷低下後（load average 0.16）に既存テスト 4/6 [tests/reward_growth_qa.mjs](file:///home/hatch/workspace/insect-game/tests/reward_growth_qa.mjs) を再実行中です。完了まで待機します。
+[tests/reward_growth_qa.mjs](file:///home/hatch/workspace/insect-game/tests/reward_growth_qa.mjs) のStage 2/3進化GP閾値を `UPDATE_1120_SPEC.md` §2-3 の現行成長カーブ（450 / 1800 GP）に合わせて修正し、[FIX_1121_LOG.md](file:///home/hatch/workspace/insect-game/FIX_1121_LOG.md) に記録のうえ再実行中です。完了まで待機します。
+既存テスト 4/6 [tests/reward_growth_qa.mjs](file:///home/hatch/workspace/insect-game/tests/reward_growth_qa.mjs) が全項目合格（ALL PASSED, エラー 0件）し、[FIX_1121_LOG.md](file:///home/hatch/workspace/insect-game/FIX_1121_LOG.md) に記録しました。続いて既存テスト 5/6 [tests/update_1120_full_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1120_full_qa.mjs) を実行中です。完了まで待機します。
+[tests/update_1120_full_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1120_full_qa.mjs) の建物破壊テスト対象を一般ビル（および建物 `maxHp` 基準の2段階攻撃）に合わせて修正し、[FIX_1121_LOG.md](file:///home/hatch/workspace/insect-game/FIX_1121_LOG.md) に記録のうえ再実行中です。完了まで待機します。
+既存テスト 5/6 [tests/update_1120_full_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1120_full_qa.mjs) が全項目合格（ERRORS = 0, 全項目 PASSED）し、[FIX_1121_LOG.md](file:///home/hatch/workspace/insect-game/FIX_1121_LOG.md) に記録しました。続いて既存テスト 6/6 [tests/weakness_fix_qa.mjs](file:///home/hatch/workspace/insect-game/tests/weakness_fix_qa.mjs) を実行中です。完了まで待機します。
+既存テスト 6/6 [tests/weakness_fix_qa.mjs](file:///home/hatch/workspace/insect-game/tests/weakness_fix_qa.mjs) が全項目合格（ALL PASSED, エラー 0件）し、[FIX_1121_LOG.md](file:///home/hatch/workspace/insect-game/FIX_1121_LOG.md) に記録しました。続いて最終受け入れテスト [~/workspace/game-harness/playtest.mjs](file:///home/hatch/workspace/game-harness/playtest.mjs) を実行中です。完了まで待機します。
+VM再起動で停止していた `Xvfb :99`（[game-harness/lib/browser.mjs](file:///home/hatch/workspace/game-harness/lib/browser.mjs) の前提環境）を起動し、[~/workspace/game-harness/playtest.mjs](file:///home/hatch/workspace/game-harness/playtest.mjs) を再実行中です。完了まで待機します。
+[FIX_1121_LOG.md](file:///home/hatch/workspace/insect-game/FIX_1121_LOG.md) の監査から再開し、残りの既存テスト 3/6〜6/6 の順次同期実行、最終受け入れテスト [~/workspace/game-harness/playtest.mjs](file:///home/hatch/workspace/game-harness/playtest.mjs) の実行、および最終報告の追記を完了しました。GitHub への push は実施していません。
+
+---
+
+### 1. テスト結果（全 8 / 8 本合格、コンソールエラー 0件）
+
+| 区分 | スクリプト | 結果 | 詳細・備考 |
+|---|---|---|---|
+| 新規QA（完了済） | [tests/fix_1121_qa.mjs](file:///home/hatch/workspace/insect-game/tests/fix_1121_qa.mjs) | **合格** | 要件 A・B・C 実操作合格、ERRORS = `0`（[fix_1121_qa_report.json](file:///home/hatch/workspace/insect-game/recordings/fix_1121/fix_1121_qa_report.json)） |
+| 既存 1/6（完了済） | [tests/core_phase1_qa.mjs](file:///home/hatch/workspace/insect-game/tests/core_phase1_qa.mjs) | **合格** | exit 0, ERRORS = `0` |
+| 既存 2/6（完了済） | [tests/full_spec_qa.mjs](file:///home/hatch/workspace/insect-game/tests/full_spec_qa.mjs) | **合格** | exit 0, ERRORS = `0` |
+| 既存 3/6 | [tests/playtest_qa.mjs](file:///home/hatch/workspace/insect-game/tests/playtest_qa.mjs) | **合格** | exit 0, Total Errors = `0`, 捕食ジュース・時間帯切替・全17地区巡回 PASSED |
+| 既存 4/6 | [tests/reward_growth_qa.mjs](file:///home/hatch/workspace/insect-game/tests/reward_growth_qa.mjs) | **合格** | exit 0, Total Errors = `0`, Test 1/2/3 ALL PASSED（※`UPDATE_1120` §2-3 の Stage 2/3 GP閾値 `450 / 1800` にテスト側期待値を整合） |
+| 既存 5/6 | [tests/update_1120_full_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1120_full_qa.mjs) | **合格** | exit 0, ERRORS = `0`, (a)〜(e)・§2・§6 全項目 PASSED（※一般ビル対象選択および建物 `maxHp` 基準2段階ダメージにテスト側を整合） |
+| 既存 6/6 | [tests/weakness_fix_qa.mjs](file:///home/hatch/workspace/insect-game/tests/weakness_fix_qa.mjs) | **合格** | exit 0, Total Errors = `0`, Fix 1/1b/2/3 ALL PASSED |
+| 最終受け入れ | [~/workspace/game-harness/playtest.mjs](file:///home/hatch/workspace/game-harness/playtest.mjs) | **合格** | exit 0, `pass: true`, `titleReached: true`, `playingReached: true`, `consoleErrors: 0`, `pageErrors: 0`, `failedRequests: 0`, `httpErrors: 0`（[playtest_acceptance.json](file:///home/hatch/workspace/insect-game/recordings/fix_1121/playtest_acceptance.json)） |
+
+---
+
+### 2. 要件 A・B・C の達成状況と主要数値
+
+- **要件 A（警告・イベント表示の可読性）**:
+  - `.hud-bottom-bar`（`670×69px`）内の `#hud-event-log` を横書き（`writing-mode: horizontal-tb`）・全幅（`644×30px`）・赤系グラデーション背景バナー（`.danger-highlight` / `.has-danger`）として定義。操作ヒントおよび右上ミニマップとの重なり `0px`（`overlapWithHint: false`, `overlapWithRightPanel: false`）を確認。
+  - 証跡: [01_hud_normal_and_minimap.png](file:///home/hatch/workspace/insect-game/recordings/fix_1121/01_hud_normal_and_minimap.png)、[02_hud_warning_banner.png](file:///home/hatch/workspace/insect-game/recordings/fix_1121/02_hud_warning_banner.png)、[02-ingame.png](file:///home/hatch/workspace/insect-game/recordings/fix_1121/playtest-shots/02-ingame.png)
+- **要件 B（ミニマップの可読性）**:
+  - 投影範囲を `WORLD_BOUNDS`（`3300×3085`）へ更新し、Canvas 解像度を `210×165` → `540×504`（CSS `258×241px`）へ拡大。進行方向シェブロン付き大型シアンプレイヤーマーカー、2D衝突回避ピルラベル間引き、選択画面＆レーダー見出しの「17地区＋ミニ日本」現行化を完了。
+  - 証跡: [00_selection_screen.png](file:///home/hatch/workspace/insect-game/recordings/fix_1121/00_selection_screen.png)、[03_minimap_closeup.png](file:///home/hatch/workspace/insect-game/recordings/fix_1121/03_minimap_closeup.png)
+- **要件 C（Stage 7 で全オブジェクト破壊可能化）**:
+  - **破壊可能オブジェクト総数**: 修正前 **`8棟（全レシピ23棟）`** → 修正後 **`初期＋主要チャンク92棟ロード / 全チャンクレシピ110棟（＋PLATEAU InstancedMeshビル群）`**（全16主要ランドマーク・一般街区ビル・住宅・街路物を網羅、23チャンクバケット空間分割）。
+  - **Stage 7 未満非破壊**: Stage 6 での突進衝突で HP `220 → 220`（無傷維持）。
+  - **一般街区ビル実操作破壊（秋葉原ラジオ会館ビル HP220）**: 突進1発目 `cracked (HP 90/220)` → 2発目 `collapsed (HP 0/220, hits=2)`、崩壊後の登攀・屋上判定除外（`climbSkipped: true`, `roofSkipped: true`）を確認（録画: [fix_1121_general_building_collapse.mp4](file:///home/hatch/workspace/insect-game/recordings/fix_1121_general_building_collapse.mp4)）。
+  - **東京スカイツリー実操作破壊（HP760）**: 突進6発（130×6）で `collapsed (HP 760 → 0, rotZ=0.88, scaleY=0.59)`、遠景プロキシ同時非表示を確認（録画: [fix_1121_skytree_collapse.mp4](file:///home/hatch/workspace/insect-game/recordings/fix_1121_skytree_collapse.mp4)、スクショ: [04_skytree_collapsed.png](file:///home/hatch/workspace/insect-game/recordings/fix_1121/04_skytree_collapsed.png)）。
+- **DrawCalls / FPS（SwiftShader 実測）**:
+  - Stage 1 上野スポーン通常時: **DrawCalls `1,239〜1,277` / FPS `60`**（SwiftShader）
+  - Stage 7 スカイツリー周辺: **DrawCalls `123` (Tris `8,888`) / FPS `20`**（SwiftShader）
+  - Stage 7 都心中央: **DrawCalls `906〜1,236` (Tris `71,066〜82,968`) / FPS `20〜60`**（SwiftShader）
+
+---
+
+### 3. 変更ファイル一覧
+
+- [index.html](file:///home/hatch/workspace/insect-game/index.html)
+- [style.css](file:///home/hatch/workspace/insect-game/style.css)
+- [js/constants.js](file:///home/hatch/workspace/insect-game/js/constants.js)
+- [js/main.js](file:///home/hatch/workspace/insect-game/js/main.js)
+- [js/world.js](file:///home/hatch/workspace/insect-game/js/world.js)
+- [js/insects.js](file:///home/hatch/workspace/insect-game/js/insects.js)
+- [js/juice.js](file:///home/hatch/workspace/insect-game/js/juice.js)
+- [tests/fix_1121_qa.mjs](file:///home/hatch/workspace/insect-game/tests/fix_1121_qa.mjs)
+- [tests/reward_growth_qa.mjs](file:///home/hatch/workspace/insect-game/tests/reward_growth_qa.mjs)
+- [tests/update_1120_full_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1120_full_qa.mjs)
+- [FIX_1121_LOG.md](file:///home/hatch/workspace/insect-game/FIX_1121_LOG.md)
+
+---
+
+### 4. 未検証のまま残した点
+
+- **実機GPU（Mac / PC ハードウェアWebGL）での実測FPS・フレームタイム分布**: 本VM環境は GPU 非搭載の `SwiftShader`（CPUソフトウェア描画）のため、上記の FPS はすべて SwiftShader 実測値であり、実機GPUでのフレームレート・フレーム提示間隔は未検証です。
+- **モバイル／タッチ端末での表示・F3デバッグトグル代替操作**: 検証は `1280×720` デスクトップビューポート（キーボード／マウス入力）のみで実施しています。
+- **全1,024チャンクの外周末端全棟の個別崩壊目視**: 都心主要地区・ランドマークおよび空間バケット登録110レシピは検証済みですが、外周ミニ日本エリアの全棟を1棟ずつ巡回して崩壊を目視する確認までは実施していません。
+[agy-run] success with model: gemini-4-argon-high

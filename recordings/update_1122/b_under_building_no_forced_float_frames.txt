@@ -1,0 +1,13 @@
+file '/home/hatch/workspace/insect-game/recordings/update_1122/b_00_under_shinjuku_skyscraper_start.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/b_01_walking_under_skyscraper_0.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/b_02_walking_under_skyscraper_2.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/b_03_walking_under_skyscraper_4.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/b_04_walking_under_skyscraper_6.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/b_05_walking_under_skyscraper_8.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/b_05_walking_under_skyscraper_8.png'

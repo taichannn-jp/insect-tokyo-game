@@ -1,0 +1,27 @@
+{
+  "physicsMetrics": {
+    "species": "beetle",
+    "stage1": {
+      "peakNormalSpeed": 0.12,
+      "accel80Sec": -0.02,
+      "reverse180Sec": 0.83,
+      "reverseOvershootM": 0.43,
+      "stopSec": 0.02,
+      "peakSprintSpeed": 0.21,
+      "sprintReverse180Sec": 1.08,
+      "sprintOvershootM": 0.99
+    },
+    "stage2Chase": {
+      "playerNormalSpeed": 0.13,
+      "playerSprintSpeed": 5.7,
+      "humanChaseSpeed": 10.39,
+      "speedRatioNormalToHuman": 0.01,
+      "speedRatioSprintToHuman": 0.55,
+      "minGapNormal": 8.04,
+      "endGapNormal": 16.11,
+      "hitCountNormal": 2
+    }
+  },
+  "consoleErrors": 0,
+  "errors": []
+}

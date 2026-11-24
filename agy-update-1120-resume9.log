@@ -1,0 +1,6 @@
+[agy-run] skip default (known exhausted)
+[agy-run] skip claude-sonnet-5-5-medium (known exhausted)
+[agy-run] skip claude-opus-5-5-high (known exhausted)
+[agy-run] trying model: gemini-3.8-flash-high at 2026-11-20T17:43:52+00:00
+root agent idle; waiting for 1 background task(s) to finish
+`tests/full_spec_qa.mjs` の単一同期実行を開始しました。結果を待ち受けます。

@@ -1,0 +1,336 @@
+{
+  "timestamp": "2026-11-24T02:30:43.803Z",
+  "passed": true,
+  "consoleErrors": [],
+  "audit": {
+    "worldBounds": {
+      "width": 4800,
+      "depth": 4400
+    },
+    "totalChunks": 2112,
+    "undergroundSystemCount": 11,
+    "undergroundRegionIds": [
+      "kanto_tokyo",
+      "hokkaido",
+      "tohoku",
+      "chubu",
+      "kansai",
+      "chugoku",
+      "shikoku",
+      "kyushu",
+      "okinawa"
+    ],
+    "totalJapanLandmarks": 29,
+    "landmarksByRegion": {
+      "hokkaido": 3,
+      "tohoku": 3,
+      "kanto": 1,
+      "chubu": 4,
+      "kansai": 5,
+      "chugoku": 3,
+      "shikoku": 3,
+      "kyushu": 4,
+      "okinawa": 3
+    },
+    "totalEntities": 306,
+    "vehiclesInForestCount": 0,
+    "minimapHeader": "🗺️ ミニ日本全土レーダー（北海道〜沖縄・全9地域）【地上階層】",
+    "cameraFar": 2800
+  },
+  "realTravel": {
+    "visitedRegions": [
+      "kanto",
+      "chubu",
+      "kansai",
+      "hokkaido",
+      "kyushu",
+      "okinawa"
+    ],
+    "visitedRegionCount": 6,
+    "crossedKantoToChubu": true,
+    "crossedChubuToKansai": true,
+    "legYokohama": {
+      "reached": true,
+      "visitedRegions": [
+        "kanto"
+      ],
+      "lastState": {
+        "x": 60,
+        "y": 30.4,
+        "z": 428.1,
+        "dist": 19.9,
+        "regionId": "kanto",
+        "regionName": "関東",
+        "nearestLm": "横浜みなとみらい",
+        "nearestLmDist": 72,
+        "cruising": true,
+        "updraft": null,
+        "current": null,
+        "surface": "concrete"
+      }
+    },
+    "legFuji": {
+      "reached": true,
+      "visitedRegions": [
+        "kanto",
+        "chubu"
+      ],
+      "lastState": {
+        "x": -417.1,
+        "y": 35.5,
+        "z": 60,
+        "dist": 7.1,
+        "regionId": "chubu",
+        "regionName": "中部",
+        "nearestLm": "富士山",
+        "nearestLmDist": 205,
+        "cruising": true,
+        "updraft": null,
+        "current": null,
+        "surface": "fallen_leaves"
+      }
+    },
+    "legNagoya": {
+      "reached": true,
+      "visitedRegions": [
+        "chubu"
+      ],
+      "lastState": {
+        "x": -925.4,
+        "y": 35.5,
+        "z": 260,
+        "dist": 54.6,
+        "regionId": "chubu",
+        "regionName": "中部",
+        "nearestLm": "名古屋城",
+        "nearestLmDist": 55,
+        "cruising": true,
+        "updraft": null,
+        "current": null,
+        "surface": "fallen_leaves"
+      }
+    },
+    "legKansaiBorder": {
+      "reached": true,
+      "visitedRegions": [
+        "chubu",
+        "kansai"
+      ],
+      "lastState": {
+        "x": -1208.4,
+        "y": 35.5,
+        "z": 172.3,
+        "dist": 60.9,
+        "regionId": "kansai",
+        "regionName": "関西",
+        "nearestLm": "琵琶湖",
+        "nearestLmDist": 61,
+        "cruising": true,
+        "updraft": null,
+        "current": null,
+        "surface": "water"
+      }
+    },
+    "legKansai": {
+      "reached": true,
+      "visitedRegions": [
+        "kansai"
+      ],
+      "lastState": {
+        "x": -1466.2,
+        "y": 35.5,
+        "z": 380,
+        "dist": 53.8,
+        "regionId": "kansai",
+        "regionName": "関西",
+        "nearestLm": "大阪城",
+        "nearestLmDist": 54,
+        "cruising": true,
+        "updraft": null,
+        "current": null,
+        "surface": "concrete"
+      }
+    },
+    "legTsutenkaku": {
+      "reached": true,
+      "visitedRegions": [
+        "kansai"
+      ],
+      "lastState": {
+        "x": -1544.2,
+        "y": 35.5,
+        "z": 455.3,
+        "dist": 25.4,
+        "regionId": "kansai",
+        "regionName": "関西",
+        "nearestLm": "通天閣",
+        "nearestLmDist": 25,
+        "cruising": true,
+        "updraft": null,
+        "current": null,
+        "surface": "concrete"
+      }
+    },
+    "legHokkaido": {
+      "reached": true,
+      "visitedRegions": [
+        "hokkaido"
+      ],
+      "lastState": {
+        "x": 760,
+        "y": 0,
+        "z": -1520.5,
+        "dist": 21.5,
+        "regionId": "hokkaido",
+        "regionName": "北海道",
+        "nearestLm": "札幌時計台",
+        "nearestLmDist": 40,
+        "cruising": false,
+        "updraft": null,
+        "current": null,
+        "surface": "snow"
+      }
+    },
+    "legNaruto": {
+      "reached": false,
+      "visitedRegions": [
+        "ocean"
+      ],
+      "lastState": {
+        "x": -1537.7,
+        "y": 0,
+        "z": 681.7,
+        "dist": 72,
+        "regionId": "ocean",
+        "regionName": "日本列島沿岸海域",
+        "nearestLm": "鳴門の渦",
+        "nearestLmDist": 72,
+        "cruising": false,
+        "updraft": null,
+        "current": "太平洋・黒潮本流（四国沖→紀伊→関東）",
+        "surface": "water"
+      }
+    },
+    "legSakurajima": {
+      "reached": true,
+      "visitedRegions": [
+        "kyushu"
+      ],
+      "lastState": {
+        "x": -2760.5,
+        "y": 58.2,
+        "z": 1322.4,
+        "dist": 117.6,
+        "regionId": "kyushu",
+        "regionName": "九州",
+        "nearestLm": "桜島",
+        "nearestLmDist": 118,
+        "cruising": true,
+        "updraft": "桜島・火山熱上昇気流",
+        "current": null,
+        "surface": "volcanic"
+      }
+    },
+    "legOkinawa": {
+      "reached": false,
+      "visitedRegions": [
+        "okinawa"
+      ],
+      "lastState": {
+        "x": -2760,
+        "y": 0.3,
+        "z": 2113.6,
+        "dist": 28.6,
+        "regionId": "okinawa",
+        "regionName": "沖縄",
+        "nearestLm": "首里城",
+        "nearestLmDist": 54,
+        "cruising": false,
+        "updraft": null,
+        "current": null,
+        "surface": "sand_coral"
+      }
+    }
+  },
+  "observedLandmarks": [
+    "横浜みなとみらい",
+    "富士山",
+    "名古屋城",
+    "大阪城",
+    "通天閣",
+    "札幌時計台",
+    "鳴門の渦",
+    "桜島",
+    "首里城"
+  ],
+  "regionalUndergroundCheck": {
+    "isUnderground": true,
+    "systemId": "ug_kansai_subway",
+    "y": -2.41,
+    "zoneName": "【地下階層】関西・大型放水路トンネル口",
+    "minimapHeader": "🕳️ 地下階層ネットワークレーダー（出口・水路・トンネル）"
+  },
+  "hokkaidoBiomeCheck": {
+    "regionId": "hokkaido",
+    "surfaceMaterial": "snow",
+    "zoneName": "【北海道】北海道（雪原・札幌時計台・五稜郭・大雪山）"
+  },
+  "waterCurrentRideCheck": {
+    "regionId": "ocean",
+    "activeWaterCurrent": "太平洋・黒潮本流（四国沖→紀伊→関東）",
+    "hudMoveMode": "🌊 海流ライド"
+  },
+  "okinawaBiomeCheck": {
+    "regionId": "okinawa",
+    "surfaceMaterial": "sand_coral",
+    "zoneName": "【沖縄】沖縄（首里城・珊瑚礁の浅瀬・亜熱帯の島）"
+  },
+  "stage7LandmarkDestructionCheck": {
+    "playerStage": 7,
+    "foundDestructibleLandmark": true,
+    "landmarkState": "cracked",
+    "landmarkHp": 380,
+    "landmarkMaxHp": 620
+  },
+  "performance": {
+    "worldWidth": 4800,
+    "worldDepth": 4400,
+    "totalChunks": 2112,
+    "nearChunks": 52,
+    "midChunks": 97,
+    "farChunks": 1963,
+    "drawCalls": 118,
+    "triangles": 5885,
+    "visibleMeshes": 220,
+    "frameTimeMs": {
+      "p50": 1416.6,
+      "p95": 2416.6,
+      "p99": 2716.6,
+      "max": 2799.9,
+      "avg": 1586.6,
+      "samples": 180
+    }
+  },
+  "artifacts": {
+    "videos": [
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_a_kanto_to_chubu_fuji_flight.mp4",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_b_chubu_to_kansai_landmarks.mp4",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_c_japan_regions_tour_and_currents.mp4"
+    ],
+    "screenshots": [
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_01_tokyo_start_and_full_japan_minimap.png",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_02_minimap_full_japan_crop.png",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_lm1_yokohama_minatomirai.png",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_lm2_mt_fuji_chubu.png",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_lm3_nagoya_castle.png",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_lm4_osaka_castle_kansai.png",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_lm5_tsutenkaku_kansai.png",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_06_kansai_regional_underground.png",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_lm6_sapporo_clock_hokkaido.png",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_lm7_naruto_whirlpool_shikoku.png",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_lm8_sakurajima_kyushu.png",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_lm9_shuri_castle_okinawa.png",
+      "/home/hatch/workspace/insect-game/recordings/update_1122/p3_10_stage7_shuri_damage.png"
+    ]
+  }
+}

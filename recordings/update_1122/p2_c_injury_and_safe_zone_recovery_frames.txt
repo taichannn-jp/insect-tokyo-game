@@ -1,0 +1,15 @@
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_c_00_injured_legs_speed_reduced.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_c_01_entered_underground_safe_zone.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_c_02_resting_recovery_0.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_c_03_resting_recovery_2.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_c_04_resting_recovery_4.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_c_05_resting_recovery_6.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_c_06_injury_fully_cured.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_c_06_injury_fully_cured.png'

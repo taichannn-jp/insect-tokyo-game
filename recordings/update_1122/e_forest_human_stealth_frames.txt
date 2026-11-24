@@ -1,0 +1,9 @@
+file '/home/hatch/workspace/insect-game/recordings/update_1122/e_00_forest_stealth_start_16m.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/e_01_forest_stealth_approach_0.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/e_02_forest_stealth_approach_2.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/e_03_forest_stealth_approach_4.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/e_03_forest_stealth_approach_4.png'

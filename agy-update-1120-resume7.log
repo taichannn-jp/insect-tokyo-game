@@ -1,0 +1,4 @@
+[agy-run] skip default (known exhausted)
+[agy-run] skip claude-sonnet-5-5-medium (known exhausted)
+[agy-run] skip claude-opus-5-5-high (known exhausted)
+[agy-run] trying model: gemini-3.8-flash-high at 2026-11-20T17:14:14+00:00

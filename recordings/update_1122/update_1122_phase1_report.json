@@ -1,0 +1,292 @@
+{
+  "timestamp": "2026-11-24T01:04:55.645Z",
+  "rendererBackend": "SwiftShader (headless Chromium)",
+  "consoleErrorsCount": 0,
+  "errors": [],
+  "acceptance": {
+    "a_undergroundEntryWallExit": {
+      "enteredUnderground": true,
+      "minimapSwitchedToUnderground": true,
+      "hudShowsExitCompass": true,
+      "wallCollisionDidNotEjectToSurface": true,
+      "wallMaxY": -8,
+      "exitedViaPortalToSurface": true,
+      "portalSizeLimitDistinguished": true,
+      "video": "/home/hatch/workspace/insect-game/recordings/update_1122/a_underground_entry_wall_exit.mp4"
+    },
+    "b_underBuildingNoForcedFloat": {
+      "passedUnderSkyscraper": true,
+      "noForcedAscension": true,
+      "samples": [
+        {
+          "x": -110,
+          "y": -10.5,
+          "z": -78,
+          "isUnderground": true,
+          "isClimbingWall": false,
+          "overheadBuildingName": null,
+          "overheadRoofY": null
+        },
+        {
+          "x": -110,
+          "y": -10.5,
+          "z": -75.76,
+          "isUnderground": true,
+          "isClimbingWall": false,
+          "overheadBuildingName": null,
+          "overheadRoofY": null
+        },
+        {
+          "x": -110,
+          "y": -10.5,
+          "z": -75.76,
+          "isUnderground": true,
+          "isClimbingWall": false,
+          "overheadBuildingName": null,
+          "overheadRoofY": null
+        },
+        {
+          "x": -110,
+          "y": -10.5,
+          "z": -73.35,
+          "isUnderground": true,
+          "isClimbingWall": false,
+          "overheadBuildingName": null,
+          "overheadRoofY": null
+        },
+        {
+          "x": -110,
+          "y": -10.5,
+          "z": -73.35,
+          "isUnderground": true,
+          "isClimbingWall": false,
+          "overheadBuildingName": null,
+          "overheadRoofY": null
+        },
+        {
+          "x": -110,
+          "y": -10.5,
+          "z": -70.61,
+          "isUnderground": true,
+          "isClimbingWall": false,
+          "overheadBuildingName": "西新宿超高層オフィスビル",
+          "overheadRoofY": 54
+        },
+        {
+          "x": -110,
+          "y": -10.5,
+          "z": -70.61,
+          "isUnderground": true,
+          "isClimbingWall": false,
+          "overheadBuildingName": "西新宿超高層オフィスビル",
+          "overheadRoofY": 54
+        },
+        {
+          "x": -110,
+          "y": -10.5,
+          "z": -67.71,
+          "isUnderground": true,
+          "isClimbingWall": false,
+          "overheadBuildingName": "西新宿超高層オフィスビル",
+          "overheadRoofY": 54
+        },
+        {
+          "x": -110,
+          "y": -10.5,
+          "z": -67.71,
+          "isUnderground": true,
+          "isClimbingWall": false,
+          "overheadBuildingName": "西新宿超高層オフィスビル",
+          "overheadRoofY": 54
+        },
+        {
+          "x": -110,
+          "y": -10.5,
+          "z": -64.82,
+          "isUnderground": true,
+          "isClimbingWall": false,
+          "overheadBuildingName": "西新宿超高層オフィスビル",
+          "overheadRoofY": 54
+        }
+      ],
+      "marunouchiUnderBldg": {
+        "x": 15.86,
+        "y": -8.5,
+        "z": -24.78,
+        "isUnderground": true,
+        "isClimbingWall": false,
+        "overheadBuilding": "丸の内超高層タワー北棟"
+      },
+      "video": "/home/hatch/workspace/insect-game/recordings/update_1122/b_under_building_no_forced_float.mp4"
+    },
+    "c_drainageUndergroundNetwork": {
+      "enteredFromDrainageGrate": true,
+      "stealthedInDrainage": true,
+      "details": {
+        "x": 22,
+        "y": -7.76,
+        "z": -27.4,
+        "isUnderground": true,
+        "systemId": "drainage_network",
+        "isStealthed": true,
+        "stealthReason": "排水溝・地下 (擬態)",
+        "detectedBySurfaceHuman": false
+      },
+      "video": "/home/hatch/workspace/insect-game/recordings/update_1122/c_drainage_underground_network.mp4"
+    },
+    "d_forestZeroVehicles": {
+      "zeroVehiclesInForest": true,
+      "details": {
+        "totalVehicles": 31,
+        "vehiclesInForestCount": 0,
+        "vehiclesInForestNames": [],
+        "enteredForestDuringSim": false
+      },
+      "video": "/home/hatch/workspace/insect-game/recordings/update_1122/d_forest_zero_vehicles.mp4"
+    },
+    "e_forestStealthAndOcclusion": {
+      "undetectedInForestAtSpecDistances": true,
+      "exposedDetectedOnRoad": true,
+      "treeBlocksLineOfSight": true,
+      "samples": [
+        {
+          "distXZ": 16.71,
+          "canDetect": false,
+          "detectRange": 0,
+          "isStealthed": true,
+          "stealthReason": "森林・樹冠下 (擬態)",
+          "inForest": true,
+          "underCanopy": true,
+          "isOccluded": true,
+          "blockerType": "tree",
+          "dangerActive": false
+        },
+        {
+          "distXZ": 15.59,
+          "canDetect": false,
+          "detectRange": 0,
+          "isStealthed": true,
+          "stealthReason": "森林・樹冠下 (擬態)",
+          "inForest": true,
+          "underCanopy": true,
+          "isOccluded": true,
+          "blockerType": "tree",
+          "dangerActive": false
+        },
+        {
+          "distXZ": 15.59,
+          "canDetect": false,
+          "detectRange": 0,
+          "isStealthed": true,
+          "stealthReason": "森林・樹冠下 (擬態)",
+          "inForest": true,
+          "underCanopy": true,
+          "isOccluded": true,
+          "blockerType": "tree",
+          "dangerActive": false
+        },
+        {
+          "distXZ": 14.14,
+          "canDetect": false,
+          "detectRange": 0,
+          "isStealthed": true,
+          "stealthReason": "森林・樹冠下 (擬態)",
+          "inForest": true,
+          "underCanopy": true,
+          "isOccluded": true,
+          "blockerType": "tree",
+          "dangerActive": false
+        },
+        {
+          "distXZ": 14.14,
+          "canDetect": false,
+          "detectRange": 0,
+          "isStealthed": true,
+          "stealthReason": "森林・樹冠下 (擬態)",
+          "inForest": true,
+          "underCanopy": true,
+          "isOccluded": true,
+          "blockerType": "tree",
+          "dangerActive": false
+        },
+        {
+          "distXZ": 12.76,
+          "canDetect": false,
+          "detectRange": 0,
+          "isStealthed": true,
+          "stealthReason": "森林・樹冠下 (擬態)",
+          "inForest": true,
+          "underCanopy": true,
+          "isOccluded": true,
+          "blockerType": "tree",
+          "dangerActive": false
+        }
+      ],
+      "openVsOccludedCheck": {
+        "exposedOnRoad": {
+          "canDetect": true,
+          "detectRange": 4.2,
+          "visionDetectRange": 4.2,
+          "soundDetectRange": 0.1,
+          "scentDetectRange": 0,
+          "detectedByVision": true,
+          "detectedBySound": false,
+          "detectedByScent": false,
+          "inVisionCone": false,
+          "facingDot": -0.99,
+          "noiseLevel": 1,
+          "scentLevel": 65,
+          "baseRange": 4.2,
+          "distXZ": 3.2,
+          "isStealthed": false,
+          "stealthReason": "開けた場所",
+          "inForest": false,
+          "underCanopy": false,
+          "isOccluded": false,
+          "blockerType": null,
+          "blockerName": null,
+          "layerMismatch": false
+        },
+        "occludedByTree": {
+          "canDetect": false,
+          "detectRange": 0,
+          "visionDetectRange": 0,
+          "soundDetectRange": 0,
+          "scentDetectRange": 0,
+          "detectedByVision": false,
+          "detectedBySound": false,
+          "detectedByScent": false,
+          "inVisionCone": false,
+          "facingDot": -0.99,
+          "noiseLevel": 1,
+          "scentLevel": 65,
+          "baseRange": 4.2,
+          "distXZ": 7,
+          "isStealthed": true,
+          "stealthReason": "排水溝・地下 (擬態)",
+          "inForest": false,
+          "underCanopy": true,
+          "isOccluded": true,
+          "blockerType": "building",
+          "blockerName": "丸の内総合金融タワー",
+          "layerMismatch": false
+        }
+      },
+      "video": "/home/hatch/workspace/insect-game/recordings/update_1122/e_forest_human_stealth.mp4"
+    }
+  },
+  "performance": {
+    "frameTimeMs": {
+      "p50": 2633.1,
+      "p95": 4699.8,
+      "p99": 4899.7,
+      "max": 4916.4,
+      "avg": 2753.87,
+      "samples": 180
+    },
+    "drawCalls": 4571,
+    "triangles": 334146,
+    "nearChunks": 10,
+    "midChunks": 14
+  }
+}

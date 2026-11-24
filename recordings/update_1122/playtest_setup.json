@@ -1,0 +1,6 @@
+[
+  { "waitForSelector": ".insect-card", "timeout": 60 },
+  { "clickText": { "selector": ".insect-card", "text": "カブトムシ" } },
+  { "wait": 0.5 },
+  { "click": "#start-game-btn" }
+]

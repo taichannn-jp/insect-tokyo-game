@@ -1,14 +1,15 @@
 // js/constants.js
-// ゲーム全体の定数定義：昆虫5種、成長段階7段階、獲物カテゴリ、東京17地区＋ミニ日本4大地域ワールド定義
+// ゲーム全体の定数定義：昆虫5種、成長段階7段階、獲物カテゴリ、東京17地区＋ミニ日本全9地域ワールド定義
 
-// ワールド座標範囲（3300 × 3085 ワールド単位、東京17地区＋ミニ日本4大地域）
+// ワールド座標範囲（4800 × 4400 ワールド単位、東京17地区コア＋ミニ日本全9地域：北海道〜沖縄）
+// 方位規約：北=-Z、南=+Z、西=-X、東=+X（実在の日本列島・北東〜南西弧の相対位置に準拠）
 export const WORLD_BOUNDS = {
-  minX: -1650,
-  maxX: 1650,
-  minZ: -1540,
-  maxZ: 1545,
-  width: 3300,
-  depth: 3085
+  minX: -3200,
+  maxX: 1600,
+  minZ: -2000,
+  maxZ: 2400,
+  width: 4800,
+  depth: 4400
 };
 
 export const INSECT_SPECIES = {
@@ -113,7 +114,7 @@ export const INSECT_SPECIES = {
     colorPrimary: 0x1a1a1a,
     colorSecondary: 0xf5c400,
     colorAccent: 0x00d98b,
-    spawnPos: { x: 22, y: 0, z: -36 },
+    spawnPos: { x: 22, y: 0, z: -46 },
     spawnZoneHint: '上野公園の草むら（不忍池・排水溝入口付近）',
     ability: {
       name: '飛行（エアリアルホバー）',
@@ -361,12 +362,284 @@ export const PREDATION_RATING = {
     { rank: 'D',   minScore: 0,   label: 'D RANK 捕食成功',   color: '#aaaaaa', scale: 0.9 }
   ],
   // 特殊ボーナス
-  bonuses: {
-    speedBite: { name: 'SPEED BITE!', desc: '猛烈な速度で突撃捕食！', multiplier: 1.25, badge: '⚡ SPEED' },
-    stealthAmbush: { name: 'STEALTH AMBUSH!', desc: '眠っている獲物を奇襲！', multiplier: 1.30, badge: '💤 AMBUSH' },
-    tacticalStrike: { name: 'TACTICAL STRIKE!', desc: '固有能力で仕留めた！', multiplier: 1.25, badge: '🎯 TACTIC' },
-    giantSlayer: { name: 'GIANT SLAYER!', desc: '自分より大きな格上を撃破！', multiplier: 1.50, badge: '👑 GIANT' },
-    pounceStrike: { name: 'POUNCE STRIKE!', desc: 'パウンス猛跳躍からの急襲！', multiplier: 1.35, badge: '🦘 POUNCE' }
+    bonuses: {
+      speedBite: { name: 'SPEED BITE!', desc: '猛烈な速度で突撃捕食！', multiplier: 1.25, badge: '⚡ SPEED' },
+      stealthAmbush: { name: 'STEALTH AMBUSH!', desc: '眠っている獲物を奇襲！', multiplier: 1.30, badge: '💤 AMBUSH' },
+      tacticalStrike: { name: 'TACTICAL STRIKE!', desc: '固有能力で仕留めた！', multiplier: 1.25, badge: '🎯 TACTIC' },
+      giantSlayer: { name: 'GIANT SLAYER!', desc: '自分より大きな格上を撃破！', multiplier: 1.50, badge: '👑 GIANT' },
+      pounceStrike: { name: 'POUNCE STRIKE!', desc: 'パウンス猛跳躍からの急襲！', multiplier: 1.35, badge: '🦘 POUNCE' },
+      cleanAmbush: { name: 'CLEAN AMBUSH!', desc: '無警戒の獲物を奇襲で仕留めた！', multiplier: 1.35, badge: '🗡️ CLEAN KILL' },
+      hiddenFeast: { name: 'HIDDEN FEAST!', desc: '隠密地帯で痕跡を残さず完食！', multiplier: 1.30, badge: '🌿 NO TRACE' },
+      styleMaster: { name: 'HUNT STYLE!', desc: '昆虫固有の狩りの型で拘束撃破！', multiplier: 1.25, badge: '🐞 STYLE' }
+    }
+  };
+
+/**
+ * §5-3 移動の解像度とテンポ：3段階の移動速度モード定義
+ */
+export const MOVEMENT_MODES = {
+  sneak: {
+    id: 'sneak',
+    name: '忍び歩き',
+    icon: '🐾',
+    speedMult: 0.42,
+    noiseMult: 0.15,
+    energyDrainMult: 0.65,
+    stealthBonus: 0.28,
+    turnMult: 1.25,
+    accelMult: 0.85,
+    desc: '遅いが足音をほぼ消し、獲物に気づかれず背後から奇襲できる'
+  },
+  normal: {
+    id: 'normal',
+    name: '通常移動',
+    icon: '🚶',
+    speedMult: 0.88,
+    noiseMult: 0.65,
+    energyDrainMult: 1.0,
+    stealthBonus: 0.0,
+    turnMult: 1.0,
+    accelMult: 1.0,
+    desc: '標準的な移動テンポ。地面の材質に応じた足音が出る'
+  },
+  sprint: {
+    id: 'sprint',
+    name: '疾走',
+    icon: '💨',
+    speedMult: 1.28,
+    noiseMult: 1.55,
+    energyDrainMult: 2.1,
+    stealthBonus: -0.35,
+    turnMult: 0.76,
+    accelMult: 1.2,
+    desc: '速いが足音と痕跡が大きく広がり、エネルギー消費も増える'
+  }
+};
+
+/**
+ * §5-3 地面の材質ごとの移動速度・足音（検知直結）・グリップ係数
+ */
+export const SURFACE_MATERIALS = {
+  grass: {
+    id: 'grass',
+    name: '草むら・芝',
+    icon: '🌿',
+    speedMult: 0.88,
+    noiseMult: 0.35,
+    gripMult: 0.92
+  },
+  fallen_leaves: {
+    id: 'fallen_leaves',
+    name: '落ち葉・林床',
+    icon: '🍂',
+    speedMult: 0.85,
+    noiseMult: 1.28,
+    gripMult: 0.85
+  },
+  concrete: {
+    id: 'concrete',
+    name: '舗装路・石畳',
+    icon: '🛣️',
+    speedMult: 1.06,
+    noiseMult: 1.32,
+    gripMult: 1.05
+  },
+  soil: {
+    id: 'soil',
+    name: '土・巣穴',
+    icon: '🪨',
+    speedMult: 0.98,
+    noiseMult: 0.48,
+    gripMult: 1.0
+  },
+  water: {
+    id: 'water',
+    name: '水辺・水路',
+    icon: '💧',
+    speedMult: 0.78,
+    noiseMult: 1.42,
+    gripMult: 0.65
+  },
+  wood: {
+    id: 'wood',
+    name: '樹上・木道',
+    icon: '🪵',
+    speedMult: 0.94,
+    noiseMult: 0.48,
+    gripMult: 1.15
+  },
+  snow: {
+    id: 'snow',
+    name: '雪原・氷雪',
+    icon: '❄️',
+    speedMult: 0.80,
+    noiseMult: 0.32,
+    gripMult: 0.78
+  },
+  volcanic: {
+    id: 'volcanic',
+    name: '火山岩・砂礫',
+    icon: '🌋',
+    speedMult: 0.90,
+    noiseMult: 1.18,
+    gripMult: 0.92
+  },
+  sand_coral: {
+    id: 'sand_coral',
+    name: '珊瑚砂浜・亜熱帯',
+    icon: '🏝️',
+    speedMult: 0.86,
+    noiseMult: 0.45,
+    gripMult: 0.84
+  }
+};
+
+/**
+ * §5-1 昆虫5種ごとの狩りの型（接触即死廃止 → 固有の拘束・格闘手順）
+ */
+export const INSECT_HUNT_STYLES = {
+  beetle: {
+    id: 'horn_pin',
+    name: '角突進・転倒押さえ込み',
+    shortLabel: '転倒押さえ込み',
+    restraintType: 'flipped',
+    actionVerb: 'ひっくり返して角で押さえ込み中！',
+    duration: 3.8,
+    counterReduction: 0.65,
+    dpsMult: 1.35,
+    canDragLive: false
+  },
+  mantis: {
+    id: 'scythe_grapple',
+    name: '鎌ロック・反撃封じ拘束',
+    shortLabel: '鎌ホールド拘束',
+    restraintType: 'grappled',
+    actionVerb: '両鎌で捕獲し反撃を抑え込み中！',
+    duration: 3.6,
+    counterReduction: 0.78,
+    dpsMult: 1.40,
+    canDragLive: false
+  },
+  spider: {
+    id: 'web_restraint',
+    name: '粘着糸拘束・時間勝負',
+    shortLabel: '粘着糸拘束',
+    restraintType: 'webbed',
+    actionVerb: '粘着糸で拘束中（解ける前に仕留めろ！）',
+    duration: 4.6,
+    counterReduction: 0.88,
+    dpsMult: 1.32,
+    canDragLive: false
+  },
+  dragonfly: {
+    id: 'aerial_snatch',
+    name: '空中捕捉・着地叩きつけ',
+    shortLabel: '空中捕捉スラム',
+    restraintType: 'air_snatched',
+    actionVerb: '空中で捕捉し着地フィニッシュ中！',
+    duration: 3.4,
+    counterReduction: 0.72,
+    dpsMult: 1.45,
+    canDragLive: false
+  },
+  ant: {
+    id: 'bite_and_drag',
+    name: '大顎噛みつき・巣穴引きずり',
+    shortLabel: '噛みつき引きずり',
+    restraintType: 'bitten_drag',
+    actionVerb: '大顎で噛みつき＆安全地帯へ引きずり可能！',
+    duration: 4.2,
+    counterReduction: 0.60,
+    dpsMult: 1.28,
+    canDragLive: true
+  }
+};
+
+/**
+ * §5-1 獲物の状態機械（6状態）
+ */
+export const PREY_HUNT_STATES = {
+  unaware: { id: 'unaware', label: '無警戒', color: '#22ff66', ringHex: 0x22ff66 },
+  alert: { id: 'alert', label: '警戒 (？)', color: '#facc15', ringHex: 0xfacc15 },
+  fleeing: { id: 'fleeing', label: '逃走 (！)', color: '#fb923c', ringHex: 0xfb923c },
+  cornered: { id: 'cornered', label: '追い詰め', color: '#f97316', ringHex: 0xf97316 },
+  wounded: { id: 'wounded', label: '負傷・格闘中', color: '#ef4444', ringHex: 0xef4444 },
+  dead: { id: 'dead', label: '仕留め(捕食/運搬可)', color: '#a855f7', ringHex: 0xa855f7 }
+};
+
+/**
+ * §5-2 サバイバル要素（空腹・部位負傷・安全地帯休息・痕跡ヒート・天候）
+ */
+export const SURVIVAL_CONFIG = {
+  maxEnergy: 100,
+  baseMetabolismPerSec: 0.55,
+  hungryThreshold: 30,
+  starvingThreshold: 10,
+  safeRestHealHpPerSec: 18.0,
+  safeRestCureProgressPerSec: 46.0, // 約2.2秒の安全地帯休息で部位損傷1箇所を完治
+  injuryTypes: {
+    legs: {
+      id: 'legs',
+      name: '脚の損傷',
+      icon: '🦵',
+      speedMult: 0.64,
+      turnMult: 0.72,
+      desc: '移動速度 -36%・旋回低下'
+    },
+    wings: {
+      id: 'wings',
+      name: '翅の損傷',
+      icon: '🪽',
+      flightMult: 0.58,
+      pounceMult: 0.65,
+      desc: '飛行高度・跳躍力 -40%'
+    },
+    mandibles: {
+      id: 'mandibles',
+      name: '大顎・鎌の損傷',
+      icon: '🦷',
+      attackMult: 0.72,
+      feedSpeedMult: 0.75,
+      desc: '格闘攻撃・捕食速度 -28%'
+    }
+  },
+  weatherTypes: {
+    clear: {
+      id: 'clear',
+      name: '晴天',
+      icon: '☀️',
+      visionMult: 1.0,
+      soundMult: 1.0,
+      scentMult: 1.0,
+      flightSpeedMult: 1.0,
+      fogNearMult: 1.0,
+      fogFarMult: 1.0,
+      desc: '視界良好。音と匂いが遠くまで伝わる'
+    },
+    rain: {
+      id: 'rain',
+      name: '雨天',
+      icon: '🌧️',
+      visionMult: 0.80,
+      soundMult: 0.55,
+      scentMult: 0.60,
+      flightSpeedMult: 0.85,
+      fogNearMult: 0.75,
+      fogFarMult: 0.75,
+      desc: '雨音で足音が消え匂いも流れる隠密狩りの好機'
+    },
+    fog: {
+      id: 'fog',
+      name: '濃霧',
+      icon: '🌫️',
+      visionMult: 0.62,
+      soundMult: 1.05,
+      scentMult: 0.90,
+      flightSpeedMult: 0.95,
+      fogNearMult: 0.48,
+      fogFarMult: 0.52,
+      desc: '深い霧で人間や鳥の視界距離が大幅に低下'
+    }
   }
 };
 
@@ -429,17 +702,108 @@ export const ZONES = [
   },
   {
     id: 'underground_tunnel',
-    name: '地中トンネル（上野公園地下）',
-    priority: 95,
-    description: '上野公園の地下に広がるアリの巣・木の根のトンネル網。発光キノコが自生し地表の天敵から隠れられる。',
-    bounds: { minX: -48, maxX: 12, minY: -16, maxY: -1.2, minZ: -112, maxZ: -46 }
+    name: '巣穴・土中空間（上野〜北森地下ネットワーク）',
+    priority: 96,
+    isUnderground: true,
+    description: '公園や森の地下に広がる巨大なアリの巣穴と巨木の根の土中空間。垂れ下がる根と発光キノコが道を照らし、地上の天敵から完全に隠れられる。',
+    bounds: { minX: -120, maxX: 20, minY: -18, maxY: -1.1, minZ: -230, maxZ: -44 }
   },
   {
     id: 'drainage_pipe',
-    name: '排水溝（都心地下パイプ）',
-    priority: 90,
-    description: '上野公園南端と港区・都心エリアをつなぐコンクリート排水パイプ内部。湿気と水流・苔がある。',
-    bounds: { minX: 14, maxX: 30, minY: -4.0, maxY: 4.5, minZ: -24, maxZ: 10 }
+    name: '排水溝グレーチング・都心地下排水路入口',
+    priority: 95,
+    isUnderground: true,
+    description: '上野公園南端から都心地下排水路ネットワークへ続くグレーチング開口部と水路。湿気と水流・苔があり人間から隠れられる。',
+    bounds: { minX: 14, maxX: 30, minY: -16, maxY: 4.5, minZ: -42, maxZ: 10 }
+  },
+  {
+    id: 'drainage_network_zone',
+    name: '地下排水路ネットワーク（都心下水路・貯水路）',
+    priority: 95,
+    isUnderground: true,
+    description: '上野・秋葉原・丸の内・芝公園を地下で結ぶ広大なコンクリート排水路網。水流と発光苔があり、地上の人間からは検知されない。',
+    bounds: { minX: -16, maxX: 66, minY: -16, maxY: -1.1, minZ: -58, maxZ: 86 }
+  },
+  {
+    id: 'subway_tunnel_zone',
+    name: '都心地下トンネル（新宿〜丸の内〜渋谷メトロ網）',
+    priority: 94,
+    isUnderground: true,
+    description: '高層ビル群の遥か地下を貫く地下鉄風直線トンネルと地下駅コンコース広間。高い天井と誘導灯を備え、中型成長段階でも移動可能。',
+    bounds: { minX: -140, maxX: 30, minY: -18, maxY: -1.1, minZ: -108, maxZ: 120 }
+  },
+  // --- §6 ミニ日本全土：各地域の地下空間ゾーン (優先度 93) ---
+  {
+    id: 'ug_hokkaido_drainage_zone',
+    regionId: 'hokkaido',
+    name: '北海道・雪解け地下排水路',
+    priority: 93,
+    isUnderground: true,
+    description: '札幌市街の地下を流れる雪解け水用の大型排水路。凍結を避けた昆虫や小動物が集まる。',
+    bounds: { minX: 700, maxX: 830, minY: -18, maxY: -1.1, minZ: -1620, maxZ: -1490 }
+  },
+  {
+    id: 'ug_tohoku_cavern_zone',
+    regionId: 'tohoku',
+    name: '東北・山間鍾乳洞',
+    priority: 93,
+    isUnderground: true,
+    description: '仙台・蔵王の山麓地下に広がる石灰岩の鍾乳洞。冷涼な湧水と発光苔が広がる。',
+    bounds: { minX: 500, maxX: 620, minY: -18, maxY: -1.1, minZ: -870, maxZ: -740 }
+  },
+  {
+    id: 'ug_chubu_cavern_zone',
+    regionId: 'chubu',
+    name: '中部・山岳鍾乳洞',
+    priority: 93,
+    isUnderground: true,
+    description: '中部高地・名古屋近郊の地下に広がる鍾乳洞ネットワーク。地上の天敵から完全に隠れられる。',
+    bounds: { minX: -980, maxX: -850, minY: -18, maxY: -1.1, minZ: 190, maxZ: 330 }
+  },
+  {
+    id: 'ug_kansai_subway_zone',
+    regionId: 'kansai',
+    name: '関西・地方地下排水連絡路',
+    priority: 93,
+    isUnderground: true,
+    description: '大阪城・通天閣エリアの地下を結ぶ大型地下排水連絡路と貯水広間。',
+    bounds: { minX: -1595, maxX: -1475, minY: -18, maxY: -1.1, minZ: 365, maxZ: 505 }
+  },
+  {
+    id: 'ug_chugoku_cavern_zone',
+    regionId: 'chugoku',
+    name: '中国・カルスト鍾乳洞',
+    priority: 93,
+    isUnderground: true,
+    description: '中国地方の石灰岩台地地下に形成された広大なカルスト鍾乳洞。地下水流が流れる。',
+    bounds: { minX: -2275, maxX: -2145, minY: -18, maxY: -1.1, minZ: 425, maxZ: 560 }
+  },
+  {
+    id: 'ug_shikoku_shelter_zone',
+    regionId: 'shikoku',
+    name: '四国・防空壕跡地下坑道',
+    priority: 93,
+    isUnderground: true,
+    description: '松山城下の山腹に掘られた古い防空壕跡の地下坑道。木組みの支柱と広い退避室が続く。',
+    bounds: { minX: -2055, maxX: -1925, minY: -18, maxY: -1.1, minZ: 815, maxZ: 950 }
+  },
+  {
+    id: 'ug_kyushu_drainage_zone',
+    regionId: 'kyushu',
+    name: '九州・地方排水路＆溶岩洞',
+    priority: 93,
+    isUnderground: true,
+    description: '熊本・阿蘇山麓の地下に広がる地方排水路と火山性溶岩洞の複合地下空間。',
+    bounds: { minX: -2875, maxX: -2745, minY: -18, maxY: -1.1, minZ: 955, maxZ: 1090 }
+  },
+  {
+    id: 'ug_okinawa_cavern_zone',
+    regionId: 'okinawa',
+    name: '沖縄・琉球石灰岩鍾乳洞',
+    priority: 93,
+    isUnderground: true,
+    description: '首里城下の琉球石灰岩層に広がる亜熱帯の鍾乳洞。エメラルド色の地下湧水が輝く。',
+    bounds: { minX: -2825, maxX: -2695, minY: -18, maxY: -1.1, minZ: 2045, maxZ: 2180 }
   },
   {
     id: 'convenience_store',
@@ -608,35 +972,424 @@ export const ZONES = [
     description: '東京都の最南端、神奈川県境を流れる多摩川の大河川敷。どこまでも続くススキ野原と砂利中州、広大な大空。',
     bounds: { minX: -220, maxX: 30, minY: -1.5, maxY: 110, minZ: 215, maxZ: 350 }
   },
-  // --- 20倍拡張：ミニ日本・広域一般地形ゾーン (§4) ---
+  // --- 20倍拡張＋§6 ミニ日本全土：全9地域ゾーン＆地域地下ゾーン ---
+  {
+    id: 'yokohama_minatomirai',
+    regionId: 'kanto',
+    name: '関東・横浜みなとみらい（臨海高層街・赤レンガ）',
+    priority: 36,
+    description: '東京湾南西岸に広がる横浜みなとみらい。ランドマークタワー、大観覧車、赤レンガ倉庫が並び、西方に富士山を望む。',
+    bounds: { minX: -95, maxX: 215, minY: -2, maxY: 180, minZ: 380, maxZ: 660 }
+  },
+  {
+    id: 'region_hokkaido',
+    regionId: 'hokkaido',
+    name: '北海道（雪原・札幌時計台・五稜郭・大雪山）',
+    priority: 30,
+    isNaturalStealth: true,
+    biome: 'snow',
+    description: '津軽海峡の北に広がる白銀の北国。函館の星形要塞・五稜郭、札幌時計台、雄大な大雪山連峰と雪原針葉樹林が広がる。',
+    bounds: { minX: 340, maxX: 1560, minY: -2, maxY: 260, minZ: -1980, maxZ: -1200 }
+  },
+  {
+    id: 'region_tohoku',
+    regionId: 'tohoku',
+    name: '東北（仙台市街・松島湾・蔵王連峰）',
+    priority: 29,
+    isNaturalStealth: true,
+    biome: 'cool_forest',
+    description: '関東の北東に広がるみちのくの自然と杜の都。蔵王の火口湖、ケヤキ並木の仙台市街、多島海の松島湾を擁する。',
+    bounds: { minX: 160, maxX: 1120, minY: -2, maxY: 240, minZ: -1160, maxZ: -380 }
+  },
   {
     id: 'north_forest',
+    regionId: 'kanto',
     name: '奥羽・北関東広大森林（巨木・山岳）',
-    priority: 25,
+    priority: 28,
+    isNaturalStealth: true,
+    biome: 'cool_forest',
     description: '東京の北に広がる広大な原生林。巨木クヌギの樹冠が連なり、微小昆虫の宝庫であり隠蔽の主戦場。',
-    bounds: { minX: -1650, maxX: 1650, minY: -2, maxY: 180, minZ: -1540, maxZ: -330 }
+    bounds: { minX: -360, maxX: 220, minY: -2, maxY: 200, minZ: -1160, maxZ: -330 }
+  },
+  {
+    id: 'region_chubu',
+    regionId: 'chubu',
+    name: '中部（富士山・日本アルプス・立山連峰・名古屋城）',
+    priority: 27,
+    isNaturalStealth: true,
+    biome: 'alpine',
+    description: '関東の西にそびえる日本の屋根。関東・中部両地域から望む富士山、立山連峰、日本アルプスの稜線、金のしゃちほこ輝く名古屋城を擁する。',
+    bounds: { minX: -1160, maxX: -360, minY: -2, maxY: 320, minZ: -560, maxZ: 520 }
+  },
+  {
+    id: 'region_kansai',
+    regionId: 'kansai',
+    name: '関西（大阪城・通天閣・京都五重塔・神戸ポートタワー・琵琶湖）',
+    priority: 27,
+    biome: 'laurel',
+    description: '中部の西に広がる歴史と商都の近畿圏。広大な琵琶湖、古都京都の五重塔、大阪城と通天閣、港町神戸ポートタワーが並ぶ。',
+    bounds: { minX: -1790, maxX: -1160, minY: -2, maxY: 240, minZ: -140, maxZ: 660 }
+  },
+  {
+    id: 'region_chugoku',
+    regionId: 'chugoku',
+    name: '中国（宮島大鳥居・原爆ドーム・瀬戸内海の島々）',
+    priority: 27,
+    isNaturalStealth: true,
+    biome: 'laurel',
+    description: '関西の西、穏やかな瀬戸内海を望む山陽・山陰地方。海に立つ宮島の大鳥居、原爆ドーム、多島美の瀬戸内海の島々を擁する。',
+    bounds: { minX: -2440, maxX: -1790, minY: -2, maxY: 220, minZ: 120, maxZ: 740 }
+  },
+  {
+    id: 'region_shikoku',
+    regionId: 'shikoku',
+    name: '四国（松山城・鳴門の渦・四国山地）',
+    priority: 27,
+    isNaturalStealth: true,
+    biome: 'laurel',
+    description: '瀬戸内海の南に浮かぶ緑豊かな島。豪快に渦巻く鳴門の渦、急峻な四国山地、丘上にそびえる松山城がそろう。',
+    bounds: { minX: -2180, maxX: -1480, minY: -2, maxY: 240, minZ: 700, maxZ: 1180 }
+  },
+  {
+    id: 'region_kyushu',
+    regionId: 'kyushu',
+    name: '九州（福岡タワー・熊本城・阿蘇カルデラ・桜島）',
+    priority: 27,
+    isNaturalStealth: true,
+    biome: 'volcanic',
+    description: '関門海峡の西に広がる火の国・九州。海辺の福岡タワー、漆黒の熊本城、雄大な阿蘇カルデラ、噴煙を上げる活火山・桜島を擁する。',
+    bounds: { minX: -3120, maxX: -2420, minY: -2, maxY: 280, minZ: 560, maxZ: 1640 }
+  },
+  {
+    id: 'region_okinawa',
+    regionId: 'okinawa',
+    name: '沖縄（首里城・珊瑚礁の浅瀬・亜熱帯の島）',
+    priority: 27,
+    isNaturalStealth: true,
+    biome: 'subtropical',
+    description: '南西諸島の彼方に輝く亜熱帯の楽園。朱塗りの首里城、エメラルド色に透き通る珊瑚礁の浅瀬、ガジュマル繁る琉球岬が広がる。',
+    bounds: { minX: -3150, maxX: -2420, minY: -2, maxY: 220, minZ: 1780, maxZ: 2380 }
   },
   {
     id: 'west_farmland',
+    regionId: 'chubu',
     name: '武蔵野丘陵・富士山麓（水田・農地）',
     priority: 24,
+    isNaturalStealth: true,
     description: '東京西部に広がる日本の原風景。広大な水田、あぜ道、用水路が続き、泥と水草による擬態・隠蔽ルートが発達。',
-    bounds: { minX: -1650, maxX: -360, minY: -2, maxY: 150, minZ: -330, maxZ: 1545 }
+    bounds: { minX: -1160, maxX: -360, minY: -2, maxY: 150, minZ: -330, maxZ: 600 }
   },
   {
     id: 'south_suburb',
-    name: '相模湾・多摩川中上流（郊外住宅地）',
+    regionId: 'kanto',
+    name: '相模湾・横浜郊外（郊外住宅地・沿岸）',
     priority: 23,
-    description: '東京南西部の広大な郊外住宅街と多摩川中流。民家の生垣、庭木、側溝網が張り巡らされ、壁面登攀で屋根を渡り歩ける。',
-    bounds: { minX: -360, maxX: 360, minY: -2, maxY: 140, minZ: 350, maxZ: 1545 }
+    description: '東京南西部の広大な郊外住宅街と横浜・相模湾岸。民家の生垣、庭木、側溝網が張り巡らされる。',
+    bounds: { minX: -360, maxX: 360, minY: -2, maxY: 140, minZ: 350, maxZ: 820 }
   },
   {
     id: 'east_port',
-    name: '東京湾・巨大臨海コンテナ埠頭（港湾工業地帯）',
+    regionId: 'kanto',
+    name: '東京湾・房総臨海コンテナ埠頭（港湾工業地帯）',
     priority: 22,
     description: '東京東部・東京湾岸に広がる巨大コンテナターミナルと倉庫街。ガントリークレーンや巨大コンテナが並ぶ。',
-    bounds: { minX: 360, maxX: 1650, minY: -2, maxY: 160, minZ: -330, maxZ: 1545 }
+    bounds: { minX: 360, maxX: 1320, minY: -2, maxY: 160, minZ: -330, maxZ: 760 }
+  },
+  {
+    id: 'japan_ocean',
+    regionId: 'ocean',
+    name: '日本列島沿岸海域（海峡・黒潮・瀬戸内海）',
+    priority: 5,
+    description: '日本列島を取り囲む海と海峡。海流に乗って海峡を渡ったり、高空飛行で列島を縦断できる。',
+    bounds: { minX: -3200, maxX: 1600, minY: -4, maxY: 320, minZ: -2000, maxZ: 2400 }
   }
+];
+
+// ============================================================================
+// §6 ミニ日本全土：全9地域メタ定義（実在相対位置・列島シルエット・バイオーム）
+// ============================================================================
+export const JAPAN_REGIONS = [
+  {
+    id: 'hokkaido',
+    name: '北海道',
+    shortName: '北海道',
+    color: '#bae6fd',
+    mapFill: 'rgba(203, 232, 248, 0.42)',
+    mapStroke: 'rgba(186, 230, 253, 0.85)',
+    biome: 'snow',
+    center: { x: 840, z: -1540 },
+    bounds: { minX: 380, maxX: 1480, minZ: -1920, maxZ: -1220 },
+    polygon: [
+      [420, -1240], [580, -1250], [740, -1390], [1080, -1420], [1460, -1580],
+      [1380, -1780], [1080, -1910], [820, -1890], [640, -1680], [450, -1520]
+    ],
+    undergroundSystemId: 'ug_hokkaido_drainage'
+  },
+  {
+    id: 'tohoku',
+    name: '東北',
+    shortName: '東北',
+    color: '#4ade80',
+    mapFill: 'rgba(34, 139, 94, 0.42)',
+    mapStroke: 'rgba(74, 222, 128, 0.78)',
+    biome: 'cool_forest',
+    center: { x: 600, z: -800 },
+    bounds: { minX: 180, maxX: 1020, minZ: -1120, maxZ: -400 },
+    polygon: [
+      [220, -400], [680, -420], [920, -760], [880, -1080], [480, -1110], [220, -860]
+    ],
+    undergroundSystemId: 'ug_tohoku_cavern'
+  },
+  {
+    id: 'kanto',
+    name: '関東',
+    shortName: '関東(東京)',
+    color: '#38bdf8',
+    mapFill: 'rgba(56, 189, 248, 0.34)',
+    mapStroke: 'rgba(125, 211, 252, 0.90)',
+    biome: 'urban_temperate',
+    center: { x: 0, z: 0 },
+    bounds: { minX: -360, maxX: 520, minZ: -400, maxZ: 640 },
+    polygon: [
+      [-360, -380], [380, -380], [520, 120], [440, 520], [180, 620], [-240, 560], [-360, 280]
+    ],
+    undergroundSystemId: 'drainage_network'
+  },
+  {
+    id: 'chubu',
+    name: '中部',
+    shortName: '中部',
+    color: '#a3e635',
+    mapFill: 'rgba(101, 163, 13, 0.38)',
+    mapStroke: 'rgba(163, 230, 53, 0.80)',
+    biome: 'alpine',
+    center: { x: -740, z: 60 },
+    bounds: { minX: -1160, maxX: -360, minZ: -480, maxZ: 440 },
+    polygon: [
+      [-360, -360], [-740, -470], [-1020, -280], [-1150, 120], [-1120, 400], [-420, 420], [-360, 240]
+    ],
+    undergroundSystemId: 'ug_chubu_cavern'
+  },
+  {
+    id: 'kansai',
+    name: '関西',
+    shortName: '関西',
+    color: '#f59e0b',
+    mapFill: 'rgba(217, 119, 6, 0.36)',
+    mapStroke: 'rgba(251, 191, 36, 0.85)',
+    biome: 'laurel',
+    center: { x: -1480, z: 320 },
+    bounds: { minX: -1780, maxX: -1160, minZ: -80, maxZ: 620 },
+    polygon: [
+      [-1160, 20], [-1460, -40], [-1760, 160], [-1780, 480], [-1440, 610], [-1180, 520]
+    ],
+    undergroundSystemId: 'ug_kansai_subway'
+  },
+  {
+    id: 'chugoku',
+    name: '中国',
+    shortName: '中国',
+    color: '#34d399',
+    mapFill: 'rgba(16, 185, 129, 0.36)',
+    mapStroke: 'rgba(52, 211, 153, 0.82)',
+    biome: 'laurel',
+    center: { x: -2140, z: 420 },
+    bounds: { minX: -2420, maxX: -1780, minZ: 180, maxZ: 600 },
+    polygon: [
+      [-1780, 200], [-2120, 210], [-2410, 350], [-2390, 590], [-1820, 560]
+    ],
+    undergroundSystemId: 'ug_chugoku_cavern'
+  },
+  {
+    id: 'shikoku',
+    name: '四国',
+    shortName: '四国',
+    color: '#2dd4bf',
+    mapFill: 'rgba(20, 184, 166, 0.38)',
+    mapStroke: 'rgba(45, 212, 191, 0.85)',
+    biome: 'laurel',
+    center: { x: -1820, z: 900 },
+    bounds: { minX: -2120, maxX: -1520, minZ: 740, maxZ: 1120 },
+    polygon: [
+      [-1540, 760], [-1780, 740], [-2110, 820], [-2060, 1080], [-1760, 1110], [-1520, 960]
+    ],
+    undergroundSystemId: 'ug_shikoku_shelter'
+  },
+  {
+    id: 'kyushu',
+    name: '九州',
+    shortName: '九州',
+    color: '#fb7185',
+    mapFill: 'rgba(225, 29, 72, 0.34)',
+    mapStroke: 'rgba(251, 113, 133, 0.85)',
+    biome: 'volcanic',
+    center: { x: -2760, z: 1060 },
+    bounds: { minX: -3060, maxX: -2460, minZ: 620, maxZ: 1580 },
+    polygon: [
+      [-2480, 640], [-2860, 640], [-3040, 880], [-2980, 1340], [-2740, 1570], [-2480, 1360]
+    ],
+    undergroundSystemId: 'ug_kyushu_drainage'
+  },
+  {
+    id: 'okinawa',
+    name: '沖縄',
+    shortName: '沖縄',
+    color: '#22d3ee',
+    mapFill: 'rgba(6, 182, 212, 0.45)',
+    mapStroke: 'rgba(103, 232, 249, 0.92)',
+    biome: 'subtropical',
+    center: { x: -2760, z: 2080 },
+    bounds: { minX: -3080, maxX: -2460, minZ: 1840, maxZ: 2320 },
+    polygon: [
+      [-2560, 1860], [-2740, 1920], [-2980, 2140], [-2920, 2280], [-2640, 2240], [-2480, 2000]
+    ],
+    undergroundSystemId: 'ug_okinawa_cavern'
+  }
+];
+
+// ============================================================================
+// §6 ミニ日本全土：全9地域ランドマーク定義（各地域3つ以上・全て Stage 7 破壊対象）
+// ============================================================================
+export const JAPAN_LANDMARKS = [
+  // 北海道 (3)
+  { id: 'lm_goryokaku', regionId: 'hokkaido', name: '五稜郭', shortName: '五稜郭', x: 560, z: -1320, color: '#f472b6', type: 'fortress', height: 22 },
+  { id: 'lm_sapporo_clock', regionId: 'hokkaido', name: '札幌時計台', shortName: '札幌時計台', x: 760, z: -1560, color: '#ef4444', type: 'building', height: 26 },
+  { id: 'lm_daisetsuzan', regionId: 'hokkaido', name: '大雪山', shortName: '大雪山', x: 1160, z: -1620, color: '#e2e8f0', type: 'mountain', height: 135, radius: 145 },
+
+  // 東北 (3)
+  { id: 'lm_zao', regionId: 'tohoku', name: '蔵王', shortName: '蔵王', x: 360, z: -820, color: '#38bdf8', type: 'mountain', height: 105, radius: 115 },
+  { id: 'lm_sendai_city', regionId: 'tohoku', name: '仙台市街', shortName: '仙台市街', x: 620, z: -810, color: '#4ade80', type: 'city', height: 52 },
+  { id: 'lm_matsushima', regionId: 'tohoku', name: '松島', shortName: '松島', x: 830, z: -860, color: '#14b8a6', type: 'bay_islands', height: 18 },
+
+  // 関東 (既存東京コア代表＋横浜みなとみらい)
+  { id: 'lm_yokohama_mm', regionId: 'kanto', name: '横浜みなとみらい', shortName: '横浜みなとみらい', x: 60, z: 500, color: '#38bdf8', type: 'city', height: 92 },
+
+  // 中部 (4 — 富士山は関東側からも視認できる境界位置)
+  { id: 'lm_mt_fuji', regionId: 'chubu', name: '富士山', shortName: '富士山', x: -460, z: 260, color: '#f8fafc', type: 'mountain', height: 175, radius: 165, sharedWithRegion: 'kanto' },
+  { id: 'lm_japan_alps', regionId: 'chubu', name: '日本アルプスの稜線', shortName: '日本アルプス', x: -720, z: -40, color: '#cbd5e1', type: 'mountain', height: 130, radius: 125 },
+  { id: 'lm_tateyama', regionId: 'chubu', name: '立山連峰', shortName: '立山連峰', x: -820, z: -290, color: '#93c5fd', type: 'mountain', height: 128, radius: 115 },
+  { id: 'lm_nagoya_castle', regionId: 'chubu', name: '名古屋城', shortName: '名古屋城', x: -980, z: 260, color: '#fbbf24', type: 'castle', height: 42 },
+
+  // 関西 (5)
+  { id: 'lm_lake_biwa', regionId: 'kansai', name: '琵琶湖', shortName: '琵琶湖', x: -1260, z: 140, color: '#0ea5e9', type: 'lake', height: 14 },
+  { id: 'lm_kyoto_pagoda', regionId: 'kansai', name: '京都の五重塔', shortName: '京都五重塔', x: -1410, z: 220, color: '#d97706', type: 'pagoda', height: 48 },
+  { id: 'lm_osaka_castle', regionId: 'kansai', name: '大阪城', shortName: '大阪城', x: -1520, z: 380, color: '#34d399', type: 'castle', height: 46 },
+  { id: 'lm_tsutenkaku', regionId: 'kansai', name: '通天閣', shortName: '通天閣', x: -1550, z: 480, color: '#f97316', type: 'tower', height: 64 },
+  { id: 'lm_kobe_tower', regionId: 'kansai', name: '神戸ポートタワー', shortName: '神戸ポートT', x: -1700, z: 430, color: '#ef4444', type: 'tower', height: 66 },
+
+  // 中国 (3)
+  { id: 'lm_seto_islands', regionId: 'chugoku', name: '瀬戸内海の島々', shortName: '瀬戸内海', x: -1980, z: 660, color: '#22d3ee', type: 'bay_islands', height: 34 },
+  { id: 'lm_atomic_dome', regionId: 'chugoku', name: '原爆ドーム', shortName: '原爆ドーム', x: -2180, z: 450, color: '#cbd5e1', type: 'monument', height: 24 },
+  { id: 'lm_miyajima_torii', regionId: 'chugoku', name: '宮島の大鳥居', shortName: '宮島大鳥居', x: -2290, z: 560, color: '#dc2626', type: 'torii', height: 26 },
+
+  // 四国 (3)
+  { id: 'lm_naruto_whirlpool', regionId: 'shikoku', name: '鳴門の渦', shortName: '鳴門の渦', x: -1580, z: 740, color: '#38bdf8', type: 'whirlpool', height: 36 },
+  { id: 'lm_shikoku_mountains', regionId: 'shikoku', name: '四国山地', shortName: '四国山地', x: -1820, z: 940, color: '#22c55e', type: 'mountain', height: 112, radius: 115 },
+  { id: 'lm_matsuyama_castle', regionId: 'shikoku', name: '松山城', shortName: '松山城', x: -2020, z: 860, color: '#f8fafc', type: 'castle', height: 42 },
+
+  // 九州 (4)
+  { id: 'lm_fukuoka_tower', regionId: 'kyushu', name: '福岡タワー', shortName: '福岡タワー', x: -2780, z: 720, color: '#38bdf8', type: 'tower', height: 88 },
+  { id: 'lm_kumamoto_castle', regionId: 'kyushu', name: '熊本城', shortName: '熊本城', x: -2840, z: 1040, color: '#94a3b8', type: 'castle', height: 44 },
+  { id: 'lm_aso_caldera', regionId: 'kyushu', name: '阿蘇カルデラ', shortName: '阿蘇', x: -2620, z: 1020, color: '#84cc16', type: 'caldera', height: 78, radius: 120 },
+  { id: 'lm_sakurajima', regionId: 'kyushu', name: '桜島', shortName: '桜島', x: -2760, z: 1440, color: '#fb7185', type: 'volcano', height: 122, radius: 105 },
+
+  // 沖縄 (3)
+  { id: 'lm_shuri_castle', regionId: 'okinawa', name: '首里城', shortName: '首里城', x: -2760, z: 2060, color: '#ef4444', type: 'castle', height: 32 },
+  { id: 'lm_coral_reef', regionId: 'okinawa', name: '珊瑚礁の浅瀬', shortName: '珊瑚礁', x: -2920, z: 2140, color: '#2dd4bf', type: 'coral_reef', height: 16 },
+  { id: 'lm_naha_cape', regionId: 'okinawa', name: '琉球岬・那覇市街', shortName: '那覇市街', x: -2600, z: 2160, color: '#f59e0b', type: 'city', height: 46 }
+];
+
+// ============================================================================
+// §6 移動と距離の担保：海流・水流ライド＆山岳上昇気流（ファストトラベルなし）
+// ============================================================================
+export const WATER_CURRENTS = [
+  {
+    id: 'kuroshio_south',
+    name: '黒潮（沖縄→九州→四国→関東）',
+    minX: -2880,
+    maxX: 280,
+    minZ: 1520,
+    maxZ: 1920,
+    dirX: 0.45,
+    dirZ: -0.89,
+    boostSpeed: 26
+  },
+  {
+    id: 'kuroshio_pacific',
+    name: '太平洋・黒潮本流（四国沖→紀伊→関東）',
+    minX: -1800,
+    maxX: 320,
+    minZ: 540,
+    maxZ: 1260,
+    dirX: 0.92,
+    dirZ: -0.38,
+    boostSpeed: 24
+  },
+  {
+    id: 'seto_inland_current',
+    name: '瀬戸内海潮流（関西⇔中国⇔四国）',
+    minX: -2460,
+    maxX: -1460,
+    minZ: 560,
+    maxZ: 780,
+    dirX: -0.96,
+    dirZ: 0.28,
+    boostSpeed: 22
+  },
+  {
+    id: 'naruto_tide',
+    name: '鳴門海峡の急潮流',
+    minX: -1680,
+    maxX: -1480,
+    minZ: 640,
+    maxZ: 840,
+    dirX: -0.6,
+    dirZ: 0.8,
+    boostSpeed: 28
+  },
+  {
+    id: 'kanmon_tide',
+    name: '関門海峡潮流（中国⇔九州）',
+    minX: -2520,
+    maxX: -2360,
+    minZ: 520,
+    maxZ: 740,
+    dirX: -0.7,
+    dirZ: 0.7,
+    boostSpeed: 22
+  },
+  {
+    id: 'tsugaru_current',
+    name: '津軽海峡・対馬海流（東北⇔北海道）',
+    minX: 280,
+    maxX: 1120,
+    minZ: -1260,
+    maxZ: -1080,
+    dirX: 0.65,
+    dirZ: -0.76,
+    boostSpeed: 24
+  },
+  {
+    id: 'biwa_flow',
+    name: '琵琶湖・瀬田川水流',
+    minX: -1360,
+    maxX: -1160,
+    minZ: 20,
+    maxZ: 260,
+    dirX: -0.4,
+    dirZ: 0.91,
+    boostSpeed: 18
+  }
+];
+
+export const UPDRAFT_ZONES = [
+  { id: 'updraft_fuji', name: '富士山・高空上昇気流', x: -460, z: 260, radius: 190, liftY: 42, cruiseMult: 2.3 },
+  { id: 'updraft_alps', name: '日本アルプス・稜線滑空気流', x: -720, z: -40, radius: 180, liftY: 38, cruiseMult: 2.2 },
+  { id: 'updraft_daisetsuzan', name: '大雪山・北風上昇気流', x: 1160, z: -1620, radius: 170, liftY: 38, cruiseMult: 2.2 },
+  { id: 'updraft_zao', name: '蔵王・山岳上昇気流', x: 360, z: -820, radius: 150, liftY: 34, cruiseMult: 2.1 },
+  { id: 'updraft_shikoku', name: '四国山地・渓谷上昇気流', x: -1820, z: 940, radius: 150, liftY: 34, cruiseMult: 2.1 },
+  { id: 'updraft_aso', name: '阿蘇カルデラ・草原上昇気流', x: -2620, z: 1020, radius: 165, liftY: 36, cruiseMult: 2.2 },
+  { id: 'updraft_sakurajima', name: '桜島・火山熱上昇気流', x: -2760, z: 1440, radius: 160, liftY: 44, cruiseMult: 2.4 }
 ];
 
 // ミニマップおよびランドマーク案内用の東京主要ランドマーク座標（北=-Z, 南=+Z, 西=-X, 東=+X）
@@ -671,12 +1424,88 @@ export const TOKYO_LANDMARKS = [
  * GTA風 昆虫脅威度エスカレーション（§6-1）
  */
 export const INSECT_THREAT_LEVELS = [
-  { level: 1, stars: '🐛', name: '平穏（無警戒）', desc: '微小サイズ。人間は気付かず通常生活。', minStage: 1 },
-  { level: 2, stars: '🐛🐛', name: '騒動（目撃多発）', desc: '小動物大。人間が「巨大虫！」とスマホ撮影。', minStage: 3 },
-  { level: 3, stars: '🐛🐛🐛', name: 'パニック（避難勧告）', desc: '人間大。悲鳴と一斉逃走、パトカー警ら。', minStage: 4 },
-  { level: 4, stars: '🐛🐛🐛🐛', name: '害虫駆除隊出動', desc: '車両大。駆除班・警察による包囲迎撃。', minStage: 5 },
-  { level: 5, stars: '🐛🐛🐛🐛🐛', name: '都市戒厳令（自衛隊出動）', desc: '怪獣大。駆除ヘリ・サイレン・都市総力戦。', minStage: 7 }
+  { level: 1, stars: '🐛', name: '平穏（無警戒）', desc: '社会未反応。目撃なしの行動は通報されない。', minStage: 1, minWanted: 0 },
+  { level: 2, stars: '🐛🐛', name: '目撃通報（騒動）', desc: '目撃者がスマホで通報中。SNS・速報が反応開始。', minStage: 3, minWanted: 20 },
+  { level: 3, stars: '🐛🐛🐛', name: '駆除班出動＆餌罠', desc: '害虫駆除先遣隊が展開。フェロモン餌・粘着罠を設置。', minStage: 4, minWanted: 40 },
+  { level: 4, stars: '🐛🐛🐛🐛', name: '連携包囲＆道路封鎖', desc: '駆除チームが包囲網と道路封鎖を展開。報道ヘリが上空へ急行。', minStage: 5, minWanted: 60 },
+  { level: 5, stars: '🐛🐛🐛🐛🐛', name: '都市戒厳令（報道ヘリ追尾）', desc: '報道ヘリのサーチライトと駆除特殊班が全面連携包囲。', minStage: 7, minWanted: 80 }
 ];
+
+/**
+ * R2「人間社会のシステム反応」設定定義
+ * - 目撃者通報（電話動作→遅延通報 / 目撃なしは通報されない原則）
+ * - 高レベル駆除チーム連携（包囲・餌罠・道路封鎖＋昆虫能力での対抗抜け道）
+ * - 報道ヘリ＆ニュース速報演出＋指名度増減理由ログ
+ */
+export const HUMAN_SOCIETY_CONFIG = {
+  witnessSightRange: 34.0,        // 目撃者が犯行・大型虫・破壊を視認して通報を始める最大距離
+  witnessCallDuration: 2.8,       // スマホ通報動作の所要時間（この間に阻止・離脱可能）
+  reportDispatchDelay: 1.2,       // 通話完了から社会通報度（指名度）が上がるまでの遅延秒数
+  witnessCooldownSec: 11.0,       // 同一目撃者が連続通報するまでのクールダウン
+  wantedMax: 100,
+  levelThresholds: [0, 20, 40, 60, 80], // Lv.1..5 の閾値
+  gains: {
+    witnessSighting: 22,          // 目撃者の通常通報（大型虫・襲撃目撃）
+    witnessPredation: 28,         // 露出捕食・格闘の現場目撃通報
+    witnessDestruction: 30,       // 建造物・街頭小物破壊の目撃通報
+    remainsDiscovered: 18,        // 放置死骸を人間が発見して通報
+    exterminatorSpotted: 7,       // 駆除隊員による継続視認（一定間隔）
+    baitTriggered: 8,             // 餌・化学罠を踏んで位置発信
+    heliSpotlightLock: 4          // 報道ヘリのサーチライト捕捉継続
+  },
+  decays: {
+    baseOutOfSightPerSec: 2.4,    // 視線外での基本沈静化速度
+    undergroundBonusPerSec: 6.5,  // 地下移動・排水路潜入による高速離脱
+    stealthMimicBonusPerSec: 4.5, // 森・樹冠下・擬態・壁面潜伏による離脱
+    flightEscapeBonusPerSec: 3.8, // 飛行による上空離脱
+    lostSightGraceSec: 3.2        // 視線が切れてから減衰開始までの捜索猶予
+  },
+  squad: {
+    maxExterminatorsLv3: 2,
+    maxExterminatorsLv4: 3,
+    maxExterminatorsLv5: 4,
+    flankRadius: 12.0,            // 包囲フォーメーション目標半径
+    tightenRadius: 5.2,           // 追い詰め時の収縮半径
+    sprayRange: 13.5,             // 高圧化学殺虫噴霧の射程
+    netCaptureRange: 7.5,         // 捕獲ネット投擲の射程
+    sprayCooldown: 2.6,
+    netCooldown: 3.4,
+    sharedNetCooldown: 1.5,       // 隊員間で同時フレーム連打しない共有クールダウン
+    netSlowDuration: 2.0,
+    netSlowMult: 0.48,
+    containmentRadius: 8.2,       // 連携包囲の拘束圧が発生する半径
+    captureRatePerUnit: 6.8,      // 隊員1名あたりの捕獲拘束ゲージ蓄積/秒
+    maxCaptureRatePerSec: 25.0,   // 包囲蓄積の上限/秒（1秒即死を防ぎ、3〜4秒の攻防を作る）
+    captureNetBurst: 15,          // 捕獲ネット直撃時の拘束ゲージ上昇
+    captureTrapBonusPerSec: 15,   // 粘着罠/ネット減速中の追撃拘束ボーナス/秒
+    captureDecayPerSec: 38        // 飛行・地下・潜伏・離脱時の拘束解除速度/秒
+  },
+  baitTrap: {
+    maxActive: 5,
+    deployCooldown: 9.0,
+    pullRadius: 8.5,              // フェロモン誘引が働く範囲（忍び歩き・飛行・地下で無効化）
+    triggerRadius: 2.7,           // 粘着・化学罠の発動半径
+    slowDuration: 2.2,
+    slowMult: 0.42,
+    damage: 9,
+    lifetime: 42.0
+  },
+  roadblock: {
+    maxActive: 3,
+    deployCooldown: 14.0,
+    width: 9.2,
+    thickness: 2.2,
+    clearHeight: 1.55,            // これ以上の高度（飛行・パウンス跳躍）で飛び越え突破可能
+    lifetime: 48.0
+  },
+  helicopter: {
+    minLevel: 4,
+    altitude: 27.0,
+    orbitRadius: 24.0,
+    spotlightRadius: 10.5,
+    orbitSpeed: 0.42
+  }
+};
 
 /**
  * 中〜大型フェーズ新要素: フェロモン縄張り制覇システム（§6-2）
@@ -799,17 +1628,756 @@ export const TIME_OF_DAY_PHASES = {
  * 隠蔽・擬態システムの定義（§3 捕食者分離・ステルススポット）
  */
 export const STEALTH_CONFIG = {
-  // 隠蔽が効くゾーン
-  stealthZoneIds: ['park_grass', 'inokashira', 'tamagawa', 'drainage_pipe', 'underground_tunnel'],
+  // 隠蔽が効くゾーン（森・草むら・公園・河川敷・田園・全地域自然ゾーン・全地下ネットワーク）
+  stealthZoneIds: [
+    'north_forest',
+    'inokashira',
+    'park_grass',
+    'tamagawa',
+    'west_farmland',
+    'drainage_pipe',
+    'drainage_network_zone',
+    'underground_tunnel',
+    'subway_tunnel_zone',
+    'region_hokkaido',
+    'region_tohoku',
+    'region_chubu',
+    'region_chugoku',
+    'region_shikoku',
+    'region_kyushu',
+    'region_okinawa',
+    'ug_hokkaido_drainage_zone',
+    'ug_tohoku_cavern_zone',
+    'ug_chubu_cavern_zone',
+    'ug_kansai_subway_zone',
+    'ug_chugoku_cavern_zone',
+    'ug_shikoku_shelter_zone',
+    'ug_kyushu_drainage_zone',
+    'ug_okinawa_cavern_zone'
+  ],
   // 擬態適性（昆虫ごとの得意環境ボーナス）
   mimicryAffinities: {
-    mantis: ['grass', 'leaves', 'park_grass', 'inokashira'],
-    beetle: ['tree', 'bark', 'inokashira', 'park_grass'],
-    ant: ['drainage_pipe', 'underground_tunnel', 'shadow'],
-    dragonfly: ['water', 'tamagawa', 'inokashira'],
-    spider: ['underground_tunnel', 'drainage_pipe', 'eaves']
+    mantis: ['grass', 'leaves', 'park_grass', 'inokashira', 'north_forest', 'west_farmland', 'region_tohoku', 'region_shikoku', 'region_okinawa'],
+    beetle: ['tree', 'bark', 'inokashira', 'park_grass', 'north_forest', 'region_tohoku', 'region_chubu', 'region_kyushu'],
+    ant: ['drainage_pipe', 'underground_tunnel', 'subway_tunnel_zone', 'shadow', 'north_forest', 'region_hokkaido', 'region_chugoku'],
+    dragonfly: ['water', 'tamagawa', 'inokashira', 'west_farmland', 'region_kansai', 'region_okinawa'],
+    spider: ['underground_tunnel', 'drainage_pipe', 'subway_tunnel_zone', 'eaves', 'north_forest', 'region_shikoku', 'region_chugoku']
   }
 };
+
+/**
+ * 地域非依存の地下空間ネットワーク定義（UPDATE_1122 §1, §2, §3）
+ * 将来の Phase 3 (§6 ミニ日本全土) でも同じスキーマで各地域の地下系統を追加可能
+ */
+export const UNDERGROUND_SYSTEMS = [
+  {
+    id: 'drainage_network',
+    regionId: 'kanto_tokyo',
+    type: 'drainage',
+    name: '都心地下排水路ネットワーク',
+    shortName: '地下排水路',
+    themeColor: '#06b6d4',
+    floorY: -8.5,
+    ceilingY: -1.2,
+    chambers: [
+      {
+        id: 'drain_ueno_chamber',
+        name: '上野南・地下貯水ジャンクション',
+        minX: 6,
+        maxX: 40,
+        minZ: -34,
+        maxZ: -4,
+        floorY: -8.5,
+        ceilingY: -1.2
+      },
+      {
+        id: 'drain_akiba_chamber',
+        name: '秋葉原・暗渠配水ホール',
+        minX: 34,
+        maxX: 64,
+        minZ: -48,
+        maxZ: -18,
+        floorY: -8.5,
+        ceilingY: -1.2
+      },
+      {
+        id: 'drain_minato_chamber',
+        name: '芝・港地下放水路ホール',
+        minX: 4,
+        maxX: 42,
+        minZ: 34,
+        maxZ: 68,
+        floorY: -8.5,
+        ceilingY: -1.2
+      }
+    ],
+    corridors: [
+      {
+        id: 'drain_main_culvert',
+        name: '都心南北幹線水路',
+        minX: 15,
+        maxX: 29,
+        minZ: -10,
+        maxZ: 38,
+        floorY: -8.5,
+        ceilingY: -1.2,
+        flowDir: { x: 0, z: 1 }
+      },
+      {
+        id: 'drain_akiba_link',
+        name: '秋葉原連絡暗渠',
+        minX: 34,
+        maxX: 46,
+        minZ: -24,
+        maxZ: -6,
+        floorY: -8.5,
+        ceilingY: -1.2,
+        flowDir: { x: -1, z: 0 }
+      },
+      {
+        id: 'drain_marunouchi_branch',
+        name: '丸の内連絡水路',
+        minX: -16,
+        maxX: 19,
+        minZ: -12,
+        maxZ: 4,
+        floorY: -8.5,
+        ceilingY: -1.2,
+        flowDir: { x: 1, z: 0 }
+      }
+    ],
+    portals: [
+      {
+        id: 'portal_drain_ueno',
+        name: '上野南・排水グレーチング口',
+        entryType: 'grate',
+        maxStage: 3,
+        maxWorldScale: 3.4,
+        sizeLabel: 'Stage 3まで',
+        minX: 16,
+        maxX: 28,
+        minZ: -42,
+        maxZ: -24,
+        rampAxis: 'z',
+        surfaceEnd: -42,
+        ugEnd: -26,
+        surfaceY: 0,
+        floorY: -8.5,
+        surfaceX: 22,
+        surfaceZ: -40,
+        ugX: 22,
+        ugZ: -24
+      },
+      {
+        id: 'portal_drain_akiba',
+        name: '秋葉原・側溝排水口',
+        entryType: 'grate',
+        maxStage: 3,
+        maxWorldScale: 3.4,
+        sizeLabel: 'Stage 3まで',
+        minX: 43,
+        maxX: 55,
+        minZ: -58,
+        maxZ: -42,
+        rampAxis: 'z',
+        surfaceEnd: -58,
+        ugEnd: -44,
+        surfaceY: 0,
+        floorY: -8.5,
+        surfaceX: 49,
+        surfaceZ: -56,
+        ugX: 49,
+        ugZ: -42
+      },
+      {
+        id: 'portal_drain_minato',
+        name: '芝公園・大型放水路トンネル口',
+        entryType: 'culvert_large',
+        maxStage: 4,
+        maxWorldScale: 6.5,
+        sizeLabel: 'Stage 4まで（大型可）',
+        minX: 15,
+        maxX: 31,
+        minZ: 64,
+        maxZ: 84,
+        rampAxis: 'z',
+        surfaceEnd: 84,
+        ugEnd: 66,
+        surfaceY: 0,
+        floorY: -8.5,
+        surfaceX: 23,
+        surfaceZ: 82,
+        ugX: 23,
+        ugZ: 64
+      }
+    ]
+  },
+  {
+    id: 'subway_tunnel',
+    regionId: 'kanto_tokyo',
+    type: 'subway',
+    name: '都心地下トンネル（新宿〜丸の内〜渋谷）',
+    shortName: '地下トンネル',
+    themeColor: '#a855f7',
+    floorY: -10.5,
+    ceilingY: -1.2,
+    chambers: [
+      {
+        id: 'subway_shinjuku_hall',
+        name: '新宿地下駅コンコース広間（ビル直下）',
+        minX: -136,
+        maxX: -82,
+        minZ: -86,
+        maxZ: -40,
+        floorY: -10.5,
+        ceilingY: -1.2
+      },
+      {
+        id: 'subway_shibuya_hall',
+        name: '渋谷地下駅スクランブル広間（ビル直下）',
+        minX: -134,
+        maxX: -84,
+        minZ: 54,
+        maxZ: 98,
+        floorY: -10.5,
+        ceilingY: -1.2
+      },
+      {
+        id: 'subway_marunouchi_plaza',
+        name: '丸の内地下中央広場（オフィスビル直下）',
+        minX: -14,
+        maxX: 26,
+        minZ: -24,
+        maxZ: 14,
+        floorY: -10.5,
+        ceilingY: -1.2
+      }
+    ],
+    corridors: [
+      {
+        id: 'subway_west_line',
+        name: '副都心南北直線トンネル',
+        minX: -122,
+        maxX: -100,
+        minZ: -44,
+        maxZ: 58,
+        floorY: -10.5,
+        ceilingY: -1.2
+      },
+      {
+        id: 'subway_central_line',
+        name: '東西連絡メトロトンネル',
+        minX: -104,
+        maxX: -10,
+        minZ: -16,
+        maxZ: 4,
+        floorY: -10.5,
+        ceilingY: -1.2
+      },
+      {
+        id: 'subway_shinjuku_east_link',
+        name: '新宿東連絡通路',
+        minX: -104,
+        maxX: -82,
+        minZ: -44,
+        maxZ: 4,
+        floorY: -10.5,
+        ceilingY: -1.2
+      }
+    ],
+    portals: [
+      {
+        id: 'portal_subway_shinjuku',
+        name: '新宿メトロ・大型トンネル口',
+        entryType: 'tunnel_large',
+        maxStage: 4,
+        maxWorldScale: 6.5,
+        sizeLabel: 'Stage 4まで（大型可）',
+        minX: -118,
+        maxX: -100,
+        minZ: -106,
+        maxZ: -82,
+        rampAxis: 'z',
+        surfaceEnd: -106,
+        ugEnd: -84,
+        surfaceY: 0,
+        floorY: -10.5,
+        surfaceX: -109,
+        surfaceZ: -104,
+        ugX: -109,
+        ugZ: -82
+      },
+      {
+        id: 'portal_subway_shibuya',
+        name: '渋谷地下駅・大型スロープ口',
+        entryType: 'tunnel_large',
+        maxStage: 4,
+        maxWorldScale: 6.5,
+        sizeLabel: 'Stage 4まで（大型可）',
+        minX: -118,
+        maxX: -100,
+        minZ: 94,
+        maxZ: 118,
+        rampAxis: 'z',
+        surfaceEnd: 118,
+        ugEnd: 96,
+        surfaceY: 0,
+        floorY: -10.5,
+        surfaceX: -109,
+        surfaceZ: 116,
+        ugX: -109,
+        ugZ: 94
+      },
+      {
+        id: 'portal_subway_marunouchi',
+        name: '丸の内・地下鉄換気グリル口',
+        entryType: 'vent_grate',
+        maxStage: 3,
+        maxWorldScale: 3.4,
+        sizeLabel: 'Stage 3まで',
+        minX: 4,
+        maxX: 18,
+        minZ: 10,
+        maxZ: 28,
+        rampAxis: 'z',
+        surfaceEnd: 28,
+        ugEnd: 12,
+        surfaceY: 0,
+        floorY: -10.5,
+        surfaceX: 11,
+        surfaceZ: 26,
+        ugX: 11,
+        ugZ: 10
+      }
+    ]
+  },
+  {
+    id: 'burrow_network',
+    regionId: 'kanto_tokyo',
+    type: 'burrow',
+    name: '巣穴・土中空間ネットワーク（上野公園〜北森）',
+    shortName: '巣穴・土中',
+    themeColor: '#f59e0b',
+    floorY: -8.0,
+    ceilingY: -1.2,
+    chambers: [
+      {
+        id: 'burrow_ueno_nest',
+        name: '上野大樹下・女王アリの巣穴大広間',
+        minX: -54,
+        maxX: 16,
+        minZ: -116,
+        maxZ: -56,
+        floorY: -8.0,
+        ceilingY: -1.2
+      },
+      {
+        id: 'burrow_root_cavern',
+        name: '古木の根洞・土中広間',
+        minX: -112,
+        maxX: -68,
+        minZ: -124,
+        maxZ: -74,
+        floorY: -8.0,
+        ceilingY: -1.2
+      },
+      {
+        id: 'burrow_forest_hollow',
+        name: '北森境界・腐葉土の大巣穴',
+        minX: -48,
+        maxX: 8,
+        minZ: -210,
+        maxZ: -158,
+        floorY: -8.0,
+        ceilingY: -1.2
+      }
+    ],
+    corridors: [
+      {
+        id: 'burrow_west_tunnel',
+        name: '木の根の土中回廊',
+        minX: -72,
+        maxX: -50,
+        minZ: -106,
+        maxZ: -84,
+        floorY: -8.0,
+        ceilingY: -1.2
+      },
+      {
+        id: 'burrow_north_tunnel',
+        name: '北森連絡トンネル（根の道）',
+        minX: -32,
+        maxX: -8,
+        minZ: -162,
+        maxZ: -112,
+        floorY: -8.0,
+        ceilingY: -1.2
+      }
+    ],
+    portals: [
+      {
+        id: 'portal_burrow_ueno',
+        name: '上野公園・蟻塚の巣穴口',
+        entryType: 'burrow_small',
+        maxStage: 3,
+        maxWorldScale: 3.4,
+        sizeLabel: 'Stage 3まで',
+        minX: -24,
+        maxX: -12,
+        minZ: -64,
+        maxZ: -44,
+        rampAxis: 'z',
+        surfaceEnd: -44,
+        ugEnd: -60,
+        surfaceY: 0,
+        floorY: -8.0,
+        surfaceX: -18,
+        surfaceZ: -46,
+        ugX: -18,
+        ugZ: -62
+      },
+      {
+        id: 'portal_burrow_roots',
+        name: '西雑木林・大樹の根洞口',
+        entryType: 'burrow_large',
+        maxStage: 4,
+        maxWorldScale: 6.5,
+        sizeLabel: 'Stage 4まで（大型可）',
+        minX: -98,
+        maxX: -82,
+        minZ: -78,
+        maxZ: -56,
+        rampAxis: 'z',
+        surfaceEnd: -56,
+        ugEnd: -74,
+        surfaceY: 0,
+        floorY: -8.0,
+        surfaceX: -90,
+        surfaceZ: -58,
+        ugX: -90,
+        ugZ: -76
+      },
+      {
+        id: 'portal_burrow_forest',
+        name: '北森境界・土中巣穴口',
+        entryType: 'burrow_small',
+        maxStage: 3,
+        maxWorldScale: 3.4,
+        sizeLabel: 'Stage 3まで',
+        minX: -28,
+        maxX: -12,
+        minZ: -228,
+        maxZ: -206,
+        rampAxis: 'z',
+        surfaceEnd: -228,
+        ugEnd: -210,
+        surfaceY: 0,
+        floorY: -8.0,
+        surfaceX: -20,
+        surfaceZ: -226,
+        ugX: -20,
+        ugZ: -208
+      }
+    ]
+  },
+  // =========================================================================
+  // §6-3 各地域の地下空間ネットワーク（全8地方×各1系統以上、関東の既存3系統と合わせ全11系統）
+  // 名称は一般名詞の範囲（地方の排水路・鍾乳洞・防空壕跡・溶岩洞）
+  // =========================================================================
+  {
+    id: 'ug_hokkaido_drainage',
+    regionId: 'hokkaido',
+    type: 'drainage',
+    name: '北海道・雪解け地下排水路',
+    shortName: '雪解け排水路',
+    themeColor: '#38bdf8',
+    floorY: -8.5,
+    ceilingY: -1.2,
+    chambers: [
+      { id: 'ug_hkd_north', name: '札幌地下融雪貯水槽', minX: 736, maxX: 786, minZ: -1596, maxZ: -1556, floorY: -8.5, ceilingY: -1.2 },
+      { id: 'ug_hkd_south', name: '南側放水ジャンクション', minX: 740, maxX: 782, minZ: -1536, maxZ: -1502, floorY: -8.5, ceilingY: -1.2 }
+    ],
+    corridors: [
+      { id: 'ug_hkd_link', name: '雪解け連絡暗渠', minX: 752, maxX: 770, minZ: -1560, maxZ: -1532, floorY: -8.5, ceilingY: -1.2, flowDir: { x: 0, z: 1 } }
+    ],
+    portals: [
+      {
+        id: 'portal_hkd_grate', name: '札幌・排水グレーチング口', entryType: 'grate',
+        maxStage: 3, maxWorldScale: 3.4, sizeLabel: 'Stage 3まで',
+        minX: 755, maxX: 767, minZ: -1614, maxZ: -1594, rampAxis: 'z', surfaceEnd: -1614, ugEnd: -1596,
+        surfaceY: 0, floorY: -8.5, surfaceX: 761, surfaceZ: -1612, ugX: 761, ugZ: -1594
+      },
+      {
+        id: 'portal_hkd_large', name: '北海道・大型放水路トンネル口', entryType: 'culvert_large',
+        maxStage: 4, maxWorldScale: 6.5, sizeLabel: 'Stage 4まで（大型可）',
+        minX: 753, maxX: 769, minZ: -1504, maxZ: -1484, rampAxis: 'z', surfaceEnd: -1484, ugEnd: -1502,
+        surfaceY: 0, floorY: -8.5, surfaceX: 761, surfaceZ: -1486, ugX: 761, ugZ: -1504
+      }
+    ]
+  },
+  {
+    id: 'ug_tohoku_cavern',
+    regionId: 'tohoku',
+    type: 'cavern',
+    name: '東北・山間鍾乳洞',
+    shortName: '山間鍾乳洞',
+    themeColor: '#2dd4bf',
+    floorY: -9.0,
+    ceilingY: -1.2,
+    chambers: [
+      { id: 'ug_thk_hall', name: '東北・石灰岩大空洞', minX: 536, maxX: 586, minZ: -846, maxZ: -804, floorY: -9.0, ceilingY: -1.2 },
+      { id: 'ug_thk_pool', name: '湧水地底湖の間', minX: 540, maxX: 582, minZ: -784, maxZ: -750, floorY: -9.0, ceilingY: -1.2 }
+    ],
+    corridors: [
+      { id: 'ug_thk_link', name: '鍾乳石の回廊', minX: 552, maxX: 570, minZ: -808, maxZ: -780, floorY: -9.0, ceilingY: -1.2 }
+    ],
+    portals: [
+      {
+        id: 'portal_thk_small', name: '山麓・岩間の洞穴口', entryType: 'burrow_small',
+        maxStage: 3, maxWorldScale: 3.4, sizeLabel: 'Stage 3まで',
+        minX: 555, maxX: 567, minZ: -864, maxZ: -844, rampAxis: 'z', surfaceEnd: -864, ugEnd: -846,
+        surfaceY: 0, floorY: -9.0, surfaceX: 561, surfaceZ: -862, ugX: 561, ugZ: -844
+      },
+      {
+        id: 'portal_thk_large', name: '東北・大型鍾乳洞口', entryType: 'burrow_large',
+        maxStage: 4, maxWorldScale: 6.5, sizeLabel: 'Stage 4まで（大型可）',
+        minX: 553, maxX: 569, minZ: -752, maxZ: -732, rampAxis: 'z', surfaceEnd: -732, ugEnd: -750,
+        surfaceY: 0, floorY: -9.0, surfaceX: 561, surfaceZ: -734, ugX: 561, ugZ: -752
+      }
+    ]
+  },
+  {
+    id: 'ug_chubu_cavern',
+    regionId: 'chubu',
+    type: 'cavern',
+    name: '中部・山岳鍾乳洞',
+    shortName: '山岳鍾乳洞',
+    themeColor: '#34d399',
+    floorY: -9.0,
+    ceilingY: -1.2,
+    chambers: [
+      { id: 'ug_chb_main', name: '中部・結晶鍾乳広間', minX: -946, maxX: -894, minZ: 214, maxZ: 256, floorY: -9.0, ceilingY: -1.2 },
+      { id: 'ug_chb_south', name: '地下伏流水ホール', minX: -940, maxX: -898, minZ: 274, maxZ: 310, floorY: -9.0, ceilingY: -1.2 }
+    ],
+    corridors: [
+      { id: 'ug_chb_link', name: '岩盤連絡坑道', minX: -928, maxX: -910, minZ: 252, maxZ: 278, floorY: -9.0, ceilingY: -1.2 }
+    ],
+    portals: [
+      {
+        id: 'portal_chb_small', name: '山麓・鍾乳洞小口', entryType: 'burrow_small',
+        maxStage: 3, maxWorldScale: 3.4, sizeLabel: 'Stage 3まで',
+        minX: -925, maxX: -913, minZ: 196, maxZ: 216, rampAxis: 'z', surfaceEnd: 196, ugEnd: 214,
+        surfaceY: 0, floorY: -9.0, surfaceX: -919, surfaceZ: 198, ugX: -919, ugZ: 216
+      },
+      {
+        id: 'portal_chb_large', name: '中部・大型洞窟口', entryType: 'burrow_large',
+        maxStage: 4, maxWorldScale: 6.5, sizeLabel: 'Stage 4まで（大型可）',
+        minX: -927, maxX: -911, minZ: 308, maxZ: 328, rampAxis: 'z', surfaceEnd: 328, ugEnd: 310,
+        surfaceY: 0, floorY: -9.0, surfaceX: -919, surfaceZ: 326, ugX: -919, ugZ: 308
+      }
+    ]
+  },
+  {
+    id: 'ug_kansai_subway',
+    regionId: 'kansai',
+    type: 'drainage',
+    name: '関西・地方地下排水連絡路',
+    shortName: '関西地下排水路',
+    themeColor: '#f59e0b',
+    floorY: -9.5,
+    ceilingY: -1.2,
+    chambers: [
+      { id: 'ug_kns_north', name: '城堀連絡・地下貯水室', minX: -1562, maxX: -1510, minZ: 392, maxZ: 430, floorY: -9.5, ceilingY: -1.2 },
+      { id: 'ug_kns_south', name: '下町暗渠ジャンクション', minX: -1560, maxX: -1512, minZ: 452, maxZ: 488, floorY: -9.5, ceilingY: -1.2 }
+    ],
+    corridors: [
+      { id: 'ug_kns_link', name: '南北大型排水路', minX: -1546, maxX: -1526, minZ: 426, maxZ: 456, floorY: -9.5, ceilingY: -1.2, flowDir: { x: 0, z: 1 } }
+    ],
+    portals: [
+      {
+        id: 'portal_kns_grate', name: '大阪・城下排水グレーチング口', entryType: 'grate',
+        maxStage: 3, maxWorldScale: 3.4, sizeLabel: 'Stage 3まで',
+        minX: -1542, maxX: -1530, minZ: 374, maxZ: 394, rampAxis: 'z', surfaceEnd: 374, ugEnd: 392,
+        surfaceY: 0, floorY: -9.5, surfaceX: -1536, surfaceZ: 376, ugX: -1536, ugZ: 394
+      },
+      {
+        id: 'portal_kns_large', name: '関西・大型放水路トンネル口', entryType: 'culvert_large',
+        maxStage: 4, maxWorldScale: 6.5, sizeLabel: 'Stage 4まで（大型可）',
+        minX: -1544, maxX: -1528, minZ: 486, maxZ: 506, rampAxis: 'z', surfaceEnd: 506, ugEnd: 488,
+        surfaceY: 0, floorY: -9.5, surfaceX: -1536, surfaceZ: 504, ugX: -1536, ugZ: 486
+      }
+    ]
+  },
+  {
+    id: 'ug_chugoku_cavern',
+    regionId: 'chugoku',
+    type: 'cavern',
+    name: '中国・カルスト鍾乳洞',
+    shortName: 'カルスト鍾乳洞',
+    themeColor: '#10b981',
+    floorY: -9.0,
+    ceilingY: -1.2,
+    chambers: [
+      { id: 'ug_chg_north', name: 'カルスト大ホール', minX: -2238, maxX: -2186, minZ: 452, maxZ: 492, floorY: -9.0, ceilingY: -1.2 },
+      { id: 'ug_chg_south', name: '地下河川空洞', minX: -2234, maxX: -2190, minZ: 510, maxZ: 544, floorY: -9.0, ceilingY: -1.2 }
+    ],
+    corridors: [
+      { id: 'ug_chg_link', name: '石灰岩水路回廊', minX: -2220, maxX: -2202, minZ: 488, maxZ: 514, floorY: -9.0, ceilingY: -1.2 }
+    ],
+    portals: [
+      {
+        id: 'portal_chg_small', name: '台地・カルスト縦穴口', entryType: 'burrow_small',
+        maxStage: 3, maxWorldScale: 3.4, sizeLabel: 'Stage 3まで',
+        minX: -2217, maxX: -2205, minZ: 434, maxZ: 454, rampAxis: 'z', surfaceEnd: 434, ugEnd: 452,
+        surfaceY: 0, floorY: -9.0, surfaceX: -2211, surfaceZ: 436, ugX: -2211, ugZ: 454
+      },
+      {
+        id: 'portal_chg_large', name: '中国・大型鍾乳洞口', entryType: 'burrow_large',
+        maxStage: 4, maxWorldScale: 6.5, sizeLabel: 'Stage 4まで（大型可）',
+        minX: -2219, maxX: -2203, minZ: 542, maxZ: 562, rampAxis: 'z', surfaceEnd: 562, ugEnd: 544,
+        surfaceY: 0, floorY: -9.0, surfaceX: -2211, surfaceZ: 560, ugX: -2211, ugZ: 542
+      }
+    ]
+  },
+  {
+    id: 'ug_shikoku_shelter',
+    regionId: 'shikoku',
+    type: 'shelter',
+    name: '四国・防空壕跡地下坑道',
+    shortName: '防空壕跡坑道',
+    themeColor: '#fbbf24',
+    floorY: -8.5,
+    ceilingY: -1.2,
+    chambers: [
+      { id: 'ug_shk_north', name: '城山・旧退避大広間', minX: -2016, maxX: -1964, minZ: 842, maxZ: 880, floorY: -8.5, ceilingY: -1.2 },
+      { id: 'ug_shk_south', name: '備蓄倉庫跡広間', minX: -2012, maxX: -1968, minZ: 900, maxZ: 934, floorY: -8.5, ceilingY: -1.2 }
+    ],
+    corridors: [
+      { id: 'ug_shk_link', name: '木組み連絡坑道', minX: -1998, maxX: -1980, minZ: 876, maxZ: 904, floorY: -8.5, ceilingY: -1.2 }
+    ],
+    portals: [
+      {
+        id: 'portal_shk_small', name: '山腹・防空壕通気口', entryType: 'vent_grate',
+        maxStage: 3, maxWorldScale: 3.4, sizeLabel: 'Stage 3まで',
+        minX: -1995, maxX: -1983, minZ: 824, maxZ: 844, rampAxis: 'z', surfaceEnd: 824, ugEnd: 842,
+        surfaceY: 0, floorY: -8.5, surfaceX: -1989, surfaceZ: 826, ugX: -1989, ugZ: 844
+      },
+      {
+        id: 'portal_shk_large', name: '四国・防空壕跡大型坑口', entryType: 'tunnel_large',
+        maxStage: 4, maxWorldScale: 6.5, sizeLabel: 'Stage 4まで（大型可）',
+        minX: -1997, maxX: -1981, minZ: 932, maxZ: 952, rampAxis: 'z', surfaceEnd: 952, ugEnd: 934,
+        surfaceY: 0, floorY: -8.5, surfaceX: -1989, surfaceZ: 950, ugX: -1989, ugZ: 932
+      }
+    ]
+  },
+  {
+    id: 'ug_kyushu_drainage',
+    regionId: 'kyushu',
+    type: 'drainage',
+    name: '九州・地方排水路＆溶岩洞',
+    shortName: '地方排水路＆溶岩洞',
+    themeColor: '#fb7185',
+    floorY: -9.0,
+    ceilingY: -1.2,
+    chambers: [
+      { id: 'ug_kys_north', name: '城下町・地下暗渠広間', minX: -2836, maxX: -2784, minZ: 982, maxZ: 1020, floorY: -9.0, ceilingY: -1.2 },
+      { id: 'ug_kys_south', name: '火山麓・玄武岩溶岩洞', minX: -2832, maxX: -2788, minZ: 1040, maxZ: 1074, floorY: -9.0, ceilingY: -1.2 }
+    ],
+    corridors: [
+      { id: 'ug_kys_link', name: '湧水排水連絡路', minX: -2818, maxX: -2800, minZ: 1016, maxZ: 1044, floorY: -9.0, ceilingY: -1.2, flowDir: { x: 0, z: 1 } }
+    ],
+    portals: [
+      {
+        id: 'portal_kys_grate', name: '熊本・城下排水口', entryType: 'grate',
+        maxStage: 3, maxWorldScale: 3.4, sizeLabel: 'Stage 3まで',
+        minX: -2815, maxX: -2803, minZ: 964, maxZ: 984, rampAxis: 'z', surfaceEnd: 964, ugEnd: 982,
+        surfaceY: 0, floorY: -9.0, surfaceX: -2809, surfaceZ: 966, ugX: -2809, ugZ: 984
+      },
+      {
+        id: 'portal_kys_large', name: '九州・大型溶岩洞トンネル口', entryType: 'culvert_large',
+        maxStage: 4, maxWorldScale: 6.5, sizeLabel: 'Stage 4まで（大型可）',
+        minX: -2817, maxX: -2801, minZ: 1072, maxZ: 1092, rampAxis: 'z', surfaceEnd: 1092, ugEnd: 1074,
+        surfaceY: 0, floorY: -9.0, surfaceX: -2809, surfaceZ: 1090, ugX: -2809, ugZ: 1072
+      }
+    ]
+  },
+  {
+    id: 'ug_okinawa_cavern',
+    regionId: 'okinawa',
+    type: 'cavern',
+    name: '沖縄・琉球石灰岩鍾乳洞',
+    shortName: '琉球鍾乳洞',
+    themeColor: '#22d3ee',
+    floorY: -8.5,
+    ceilingY: -1.2,
+    chambers: [
+      { id: 'ug_okn_north', name: '琉球石灰岩・珊瑚鍾乳広間', minX: -2786, maxX: -2734, minZ: 2072, maxZ: 2110, floorY: -8.5, ceilingY: -1.2 },
+      { id: 'ug_okn_south', name: 'エメラルド湧水地底洞', minX: -2782, maxX: -2738, minZ: 2128, maxZ: 2162, floorY: -8.5, ceilingY: -1.2 }
+    ],
+    corridors: [
+      { id: 'ug_okn_link', name: '石灰岩地下水路', minX: -2768, maxX: -2750, minZ: 2106, maxZ: 2132, floorY: -8.5, ceilingY: -1.2 }
+    ],
+    portals: [
+      {
+        id: 'portal_okn_small', name: '首里丘陵・石灰岩洞穴口', entryType: 'burrow_small',
+        maxStage: 3, maxWorldScale: 3.4, sizeLabel: 'Stage 3まで',
+        minX: -2765, maxX: -2753, minZ: 2054, maxZ: 2074, rampAxis: 'z', surfaceEnd: 2054, ugEnd: 2072,
+        surfaceY: 0, floorY: -8.5, surfaceX: -2759, surfaceZ: 2056, ugX: -2759, ugZ: 2074
+      },
+      {
+        id: 'portal_okn_large', name: '沖縄・大型鍾乳洞口', entryType: 'burrow_large',
+        maxStage: 4, maxWorldScale: 6.5, sizeLabel: 'Stage 4まで（大型可）',
+        minX: -2767, maxX: -2751, minZ: 2160, maxZ: 2180, rampAxis: 'z', surfaceEnd: 2180, ugEnd: 2162,
+        surfaceY: 0, floorY: -8.5, surfaceX: -2759, surfaceZ: 2178, ugX: -2759, ugZ: 2160
+      }
+    ]
+  }
+];
+
+/**
+ * §6 ミニ日本全土：座標 (x, z) が属する地域オブジェクト（JAPAN_REGIONS）を返す
+ */
+export function getJapanRegionAt(x, z) {
+  for (const r of JAPAN_REGIONS) {
+    const b = r.bounds;
+    if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) {
+      return r;
+    }
+  }
+  // 海域上にいる場合は最寄り地域を参考返却せず null または ocean を返す
+  return { id: 'ocean', name: '日本列島沿岸海域', shortName: '沿岸海域', color: '#0284c7', biome: 'ocean' };
+}
+
+/**
+ * §6 座標 (x, z) から最も近いランドマーク（全29地域ランドマーク＋東京主要ランドマーク）と方角・距離を返す
+ */
+export function getNearestJapanLandmark(x, z) {
+  const combined = [
+    ...JAPAN_LANDMARKS,
+    ...TOKYO_LANDMARKS.filter((t) => ['ueno', 'skytree', 'tokyo_tower', 'shinjuku', 'shibuya', 'odaiba'].includes(t.id)).map((t) => ({
+      ...t,
+      regionId: 'kanto'
+    }))
+  ];
+  let best = null;
+  let bestDist = Infinity;
+  for (const lm of combined) {
+    const d = Math.hypot(lm.x - x, lm.z - z);
+    if (d < bestDist) {
+      bestDist = d;
+      best = lm;
+    }
+  }
+  if (!best) return null;
+  const dx = best.x - x;
+  const dz = best.z - z;
+  // 北=-Z, 南=+Z, 東=+X, 西=-X
+  const deg = (Math.atan2(dx, -dz) * 180) / Math.PI;
+  const norm = (deg + 360) % 360;
+  const dirs = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
+  const dirLabel = dirs[Math.round(norm / 45) % 8];
+  return { landmark: best, distance: bestDist, dirLabel };
+}
 
 /**
  * 全17地区の主役体験・獲物の生態差定義（GTA式オープンワールド設計）

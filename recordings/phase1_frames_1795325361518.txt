@@ -1,0 +1,11 @@
+file '/home/hatch/workspace/insect-game/recordings/screenshots/1795325195006_01_title_select.png'
+duration 1.2
+file '/home/hatch/workspace/insect-game/recordings/screenshots/1795325244900_02_beetle_spawned.png'
+duration 1.2
+file '/home/hatch/workspace/insect-game/recordings/screenshots/1795325272705_03_night_speed_test.png'
+duration 1.2
+file '/home/hatch/workspace/insect-game/recordings/screenshots/1795325302234_04_beetle_charge_stopped_eat.png'
+duration 1.2
+file '/home/hatch/workspace/insect-game/recordings/screenshots/1795325328300_05_stealth_grass_and_hud.png'
+duration 1.2
+file '/home/hatch/workspace/insect-game/recordings/screenshots/1795325328300_05_stealth_grass_and_hud.png'

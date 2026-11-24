@@ -1,0 +1,13 @@
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_d_00_sneak_mode_activated.png'
+duration 0.25
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_d_01_sneak_approach_0.png'
+duration 0.25
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_d_02_sneak_approach_2.png'
+duration 0.25
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_d_03_sprint_mode_activated.png'
+duration 0.25
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_d_04_sprint_detected_0.png'
+duration 0.25
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_d_05_sprint_detected_2.png'
+duration 0.25
+file '/home/hatch/workspace/insect-game/recordings/update_1122/p2_d_05_sprint_detected_2.png'

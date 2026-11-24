@@ -1,0 +1,5 @@
+[agy-run] skip gemini-4-argon-high (known exhausted)
+[agy-run] trying model: default at 2026-11-22T06:55:30+00:00
+root agent idle; waiting for 1 background task(s) to finish
+Phase 3 の残実装（区切り2〜5：`js/world.js`・`js/prey.js`・`js/insects.js`・`js/main.js`）と構文チェックを完了し、実プレイ検証・録画スクリプト [update_1122_phase3_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1122_phase3_qa.mjs) を実行中です。完了通知を待って結果とスクリーンショットを確認します。
+実プレイ目視検証で見つかった4件の不具合（列島ポリゴンの背面カリング、ランドマーク看板の正面遮蔽、トンボ初期スポーンの排水口重複、遠方移動時の格闘HUD残留）を最小修正し、[update_1122_phase3_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1122_phase3_qa.mjs) を再実行中です。完了通知を待ちます。

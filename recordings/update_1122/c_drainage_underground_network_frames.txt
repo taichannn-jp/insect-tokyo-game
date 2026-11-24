@@ -1,0 +1,15 @@
+file '/home/hatch/workspace/insect-game/recordings/update_1122/c_00_surface_drainage_grate_entrance.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/c_01_entering_drainage_network_0.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/c_02_entering_drainage_network_2.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/c_03_entering_drainage_network_4.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/c_04_entering_drainage_network_6.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/c_05_entering_drainage_network_8.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/c_06_inside_drainage_waterway_junction.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/c_06_inside_drainage_waterway_junction.png'

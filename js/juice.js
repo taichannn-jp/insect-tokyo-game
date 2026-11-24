@@ -389,4 +389,65 @@ export class JuiceManager {
       if (spawned >= count) break;
     }
   }
+
+  /**
+   * 小物・樹木・車両の段階ダメージ＆破壊ジュース（カテゴリ別カラー＋技別飛散）
+   */
+  triggerPropDestructionJuice(pos, category = 'prop', attackType = 'charge', isDestroyed = true, dirX = 0, dirZ = 0) {
+    if (isDestroyed) {
+      this.triggerHitStop(category === 'vehicle' ? 0.08 : 0.045, false);
+      this.triggerCameraShake(category === 'vehicle' ? 0.44 : 0.24, category === 'vehicle' ? 0.30 : 0.18);
+    } else {
+      this.triggerCameraShake(0.16, 0.14);
+    }
+
+    const paletteByCategory = {
+      tree: [0x6b4423, 0x8b5a2b, 0x22c55e, 0x15803d],
+      vehicle: [0xf97316, 0xfef08a, 0x475569, 0xef4444],
+      streetlight: [0xfef08a, 0x94a3b8, 0xe0f2fe, 0x64748b],
+      guardrail: [0xe2e8f0, 0x94a3b8, 0xfacc15, 0x64748b],
+      vending: [0xef4444, 0x3b82f6, 0xfef08a, 0x38bdf8],
+      sign: [0x2563eb, 0xf8fafc, 0xfacc15, 0x94a3b8],
+      fence: [0x94a3b8, 0x64748b, 0xcbd5e1, 0x475569],
+      bench: [0x8b5a2b, 0xa16207, 0x334155, 0xd6a461]
+    };
+    const colors =
+      attackType === 'web_yank'
+        ? [0xf8fafc, 0xe2e8f0, ...(paletteByCategory[category] || [0x94a3b8])]
+        : paletteByCategory[category] || [0x94a3b8, 0xcbd5e1, 0x78350f];
+
+    const count = isDestroyed ? (category === 'vehicle' ? 22 : 14) : 7;
+    let spawned = 0;
+    for (const p of this.particles) {
+      if (p.active) continue;
+
+      p.active = true;
+      p.mesh.visible = true;
+      p.pos.set(
+        pos.x + (Math.random() - 0.5) * 2.2,
+        pos.y + 0.6 + Math.random() * 2.0,
+        pos.z + (Math.random() - 0.5) * 2.2
+      );
+      p.mesh.position.copy(p.pos);
+
+      const angle = Math.random() * Math.PI * 2;
+      const speed = (isDestroyed ? 5.5 : 3.2) + Math.random() * (isDestroyed ? 7.5 : 4.0);
+      const biasX = attackType === 'charge' ? dirX * 6.5 : attackType === 'slash' ? -dirZ * 5.0 : 0;
+      const biasZ = attackType === 'charge' ? dirZ * 6.5 : attackType === 'slash' ? dirX * 5.0 : 0;
+      p.vel.set(
+        Math.cos(angle) * speed + biasX,
+        (attackType === 'dive' ? 2.5 : 4.2) + Math.random() * 6.0,
+        Math.sin(angle) * speed + biasZ
+      );
+
+      p.life = 0;
+      p.maxLife = 0.40 + Math.random() * 0.28;
+      p.baseScale = (isDestroyed ? 0.85 : 0.52) + Math.random() * 0.55;
+      p.mesh.material.color.setHex(colors[Math.floor(Math.random() * colors.length)]);
+      p.mesh.material.opacity = 0.95;
+
+      spawned++;
+      if (spawned >= count) break;
+    }
+  }
 }

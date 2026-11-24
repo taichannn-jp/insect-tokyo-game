@@ -1,0 +1,65 @@
+{
+  "timestamp": "2026-11-24T01:38:44.752Z",
+  "totalTrials": 40,
+  "totalEscaped": 26,
+  "totalCaptured": 14,
+  "overallEscapeRatePct": 65,
+  "overallCaptureRatePct": 35,
+  "summaryByArchetype": {
+    "naive_ground_runner": {
+      "trials": 10,
+      "escapedCount": 0,
+      "capturedCount": 10,
+      "stalemateCount": 0,
+      "escapeRatePct": 0,
+      "captureRatePct": 100,
+      "avgSec": 2.4,
+      "avgEndHp": 67.8,
+      "avgMaxCapture": 100,
+      "allStartExposed": true,
+      "avgTrapHits": 1
+    },
+    "evasive_ground_dodger": {
+      "trials": 10,
+      "escapedCount": 6,
+      "capturedCount": 4,
+      "stalemateCount": 0,
+      "escapeRatePct": 60,
+      "captureRatePct": 40,
+      "avgSec": 10.8,
+      "avgEndHp": 84,
+      "avgMaxCapture": 8.8,
+      "allStartExposed": true,
+      "avgTrapHits": 0.1
+    },
+    "tactical_counterplay_flight": {
+      "trials": 10,
+      "escapedCount": 10,
+      "capturedCount": 0,
+      "stalemateCount": 0,
+      "escapeRatePct": 100,
+      "captureRatePct": 0,
+      "avgSec": 1.45,
+      "avgEndHp": 135.5,
+      "avgMaxCapture": 0.1,
+      "allStartExposed": true,
+      "avgTrapHits": 0
+    },
+    "tactical_counterplay_underground": {
+      "trials": 10,
+      "escapedCount": 10,
+      "capturedCount": 0,
+      "stalemateCount": 0,
+      "escapeRatePct": 100,
+      "captureRatePct": 0,
+      "avgSec": 6.79,
+      "avgEndHp": 139.5,
+      "avgMaxCapture": 8.7,
+      "allStartExposed": true,
+      "avgTrapHits": 0.1
+    }
+  },
+  "balancedNotExtreme": true,
+  "consoleErrors": 0,
+  "errors": []
+}

@@ -8,7 +8,11 @@ import {
   computeGrowthFromGp,
   bodyLengthToWorldScale,
   PREDATION_RATING,
-  TERRITORY_SYSTEM
+  TERRITORY_SYSTEM,
+  MOVEMENT_MODES,
+  SURFACE_MATERIALS,
+  INSECT_HUNT_STYLES,
+  SURVIVAL_CONFIG
 } from './constants.js';
 import { WORLD_BOUNDS } from './world.js';
 import { getInsectPhotoTextures } from './textures.js';
@@ -450,6 +454,12 @@ export class PlayerInsect {
     this.climbHeight = 0;
     this.climbPitch = 0;
 
+    // 地下階層ステータス（UPDATE_1122 §1, §2, §3 地上/地下完全分離）
+    this.isUnderground = false;
+    this.currentUndergroundSystemId = null;
+    this._portalSizeWarnCooldown = 0;
+    this.lastHitUndergroundWall = false;
+
     // 縄張り制覇ステータス（§6-2）
     this.capturedTerritories = [];
 
@@ -469,6 +479,57 @@ export class PlayerInsect {
     this._buildingImpactCooldowns = new Map();
     this._attackSeqId = 0;
     this._hitBuildingsInSeq = new Set();
+
+    // =============================================================
+    // UPDATE_1122 Phase 2 (§5): サバイバル・段階狩り・移動/検知解像度ステータス
+    // =============================================================
+    // §5-2 空腹（エネルギー/代謝：GP＝成長と分離）
+    this.maxEnergy = SURVIVAL_CONFIG.maxEnergy;
+    this.energy = this.maxEnergy;
+    this.isHungry = false;
+    this.isStarving = false;
+
+    // §5-2 部位別の負傷状態（脚・翅・顎/鎌）と安全地帯での休息回復
+    this.injuries = {
+      legs: false,
+      wings: false,
+      mandibles: false
+    };
+    this.injuryCureProgress = 0; // 0〜100%
+    this.isResting = false;
+    this.idleStillTimer = 0;
+    this.safeZoneState = { isSafe: true, placeName: '草むら' };
+
+    // §5-3 移動の解像度（忍び歩き sneak / 通常 normal / 疾走 sprint）と地面材質・音・匂い
+    this.movementMode = 'normal';
+    this.activeMovementModeId = 'normal';
+    this.surfaceMaterial = SURFACE_MATERIALS.grass;
+    this.currentNoiseLevel = 0; // 0〜100
+    this.currentScentLevel = 10; // 0〜100
+    this.lastEffectiveMaxSpeed = this.spec.moveSpeed;
+
+    // §5-4 プレイヤー側の被警戒メーター（0〜100、視界・音・匂い複合）
+    this.alertMeter = 0;
+    this.alertStateLabel = '未検知';
+    this.alertTriggers = { vision: false, sound: false, scent: false };
+
+    // R2 人間社会システム反応：餌罠・捕獲ネット減速状態＆破壊通報フック
+    this.trapSlowTimer = 0;
+    this.trapSlowMult = 1.0;
+    this.trapSlowSource = '';
+    this.onDestructionIncident = null;
+
+    // §5-1 段階制の狩り（追跡 → 襲撃 → 格闘/拘束 → 捕食・引きずり）
+    this.huntStyle = INSECT_HUNT_STYLES[speciesId] || INSECT_HUNT_STYLES.ant;
+    this.grapplingTarget = null;
+    this.isFeeding = false;
+    this.feedingTarget = null;
+    this.feedingProgress = 0;
+    this.feedingDuration = 1.4;
+    this.feedingMoveCancelTimer = 0;
+    this.feedingCancelCooldown = 0;
+    this.draggingEntity = null;
+    this.huntDurationHistory = []; // 狩り1件あたりの所要時間記録（計測報告用）
 
     // 3Dモデル生成
     const modelData = createInsectModel(speciesId);
@@ -538,9 +599,192 @@ export class PlayerInsect {
     this.bodyLength = growth.bodyLength;
     this.worldScale = bodyLengthToWorldScale(this.bodyLength);
 
-    // 捕食で少しHP回復
+    // 捕食で少しHP回復＋エネルギー（満腹度）回復
     this.hp = Math.min(this.maxHp, this.hp + Math.min(18, Math.max(3, amount * 0.15)));
+    this.addEnergy(Math.min(65, Math.max(22, amount * 0.45)));
     return this.stageObj.stage > prevStage;
+  }
+
+  /**
+   * §5-2 エネルギー（空腹度）の回復
+   */
+  addEnergy(amount) {
+    this.energy = THREE.MathUtils.clamp(this.energy + amount, 0, this.maxEnergy);
+    this.isHungry = this.energy < SURVIVAL_CONFIG.hungryThreshold;
+    this.isStarving = this.energy < SURVIVAL_CONFIG.starvingThreshold;
+  }
+
+  /**
+   * §5-3 移動速度段階の切替 ('sneak' | 'normal' | 'sprint')
+   */
+  setMovementMode(modeId, onEventText = null) {
+    if (!MOVEMENT_MODES[modeId]) return false;
+    this.movementMode = modeId;
+    this.activeMovementModeId = modeId;
+    const m = MOVEMENT_MODES[modeId];
+    onEventText?.(`${m.icon}【移動モード：${m.name}】${m.desc}`);
+    return true;
+  }
+
+  /**
+   * §5-3 現在のスケール・地面材質における3段階の最高速度値（m/s）を返す（QA・数値報告用）
+   */
+  getMovementSpeedTiers() {
+    const scaleSpeedFactor = Math.pow(Math.max(1.0, this.worldScale / 0.46), 0.48);
+    const surfMult = this.surfaceMaterial ? this.surfaceMaterial.speedMult : 1.0;
+    const base = this.spec.moveSpeed * scaleSpeedFactor * surfMult;
+    return {
+      speciesId: this.speciesId,
+      surfaceMaterial: this.surfaceMaterial ? this.surfaceMaterial.id : 'grass',
+      surfaceName: this.surfaceMaterial ? this.surfaceMaterial.name : '草むら',
+      sneakSpeed: Number((base * MOVEMENT_MODES.sneak.speedMult).toFixed(2)),
+      normalSpeed: Number((base * MOVEMENT_MODES.normal.speedMult).toFixed(2)),
+      sprintSpeed: Number((base * MOVEMENT_MODES.sprint.speedMult).toFixed(2)),
+      legacyUnstagedSpeed: Number((this.spec.moveSpeed * Math.pow(this.worldScale / 0.46, 0.58)).toFixed(2))
+    };
+  }
+
+  /**
+   * §5-2 部位損傷（脚・翅・顎/鎌）の有無と一覧
+   */
+  hasAnyInjury() {
+    return Boolean(this.injuries.legs || this.injuries.wings || this.injuries.mandibles);
+  }
+
+  getActiveInjuryList() {
+    const list = [];
+    if (this.injuries.legs) list.push(SURVIVAL_CONFIG.injuryTypes.legs);
+    if (this.injuries.wings) list.push(SURVIVAL_CONFIG.injuryTypes.wings);
+    if (this.injuries.mandibles) list.push(SURVIVAL_CONFIG.injuryTypes.mandibles);
+    return list;
+  }
+
+  /**
+   * §5-2 部位負傷を付与
+   */
+  inflictPartInjury(partId = null, onEventText = null) {
+    let targetPart = partId;
+    if (!targetPart) {
+      if (!this.injuries.legs) {
+        targetPart = 'legs';
+      } else if (this.spec.hasWings && !this.injuries.wings) {
+        targetPart = 'wings';
+      } else if (!this.injuries.mandibles) {
+        targetPart = 'mandibles';
+      } else {
+        targetPart = 'legs';
+      }
+    }
+    if (targetPart === 'wings' && !this.spec.hasWings) {
+      targetPart = 'legs';
+    }
+    const wasInjured = this.injuries[targetPart];
+    this.injuries[targetPart] = true;
+    const cfg = SURVIVAL_CONFIG.injuryTypes[targetPart];
+    if (!wasInjured && cfg && onEventText) {
+      onEventText(`🩹【部位負傷：${cfg.name}】${cfg.desc}（地下・巣・茂みの安全地帯で休むと回復）`);
+    }
+    return cfg;
+  }
+
+  /**
+   * §5-2 部位負傷を全回復
+   */
+  cureAllInjuries(onEventText = null) {
+    const had = this.hasAnyInjury();
+    this.injuries.legs = false;
+    this.injuries.wings = false;
+    this.injuries.mandibles = false;
+    this.injuryCureProgress = 0;
+    if (had && onEventText) {
+      onEventText('🌿【部位負傷完治】安全な場所で休んで脚・翅・顎の損傷が完治しました！');
+    }
+    return had;
+  }
+
+  /**
+   * §5-1 捕食（Feeding：時間経過で無防備に食べる）を開始
+   */
+  startFeeding(ent, onEventText = null) {
+    if (!ent || !ent.alive) return false;
+    this.isFeeding = true;
+    this.feedingTarget = ent;
+    this.feedingProgress = 0;
+    const mandibleMult = this.injuries.mandibles ? (1 / SURVIVAL_CONFIG.injuryTypes.mandibles.feedSpeedMult) : 1.0;
+    const baseDur = ent.isBossPrey ? 2.4 : ent.requiredStage >= 3 ? 1.8 : 1.15;
+    this.feedingDuration = Number((baseDur * mandibleMult).toFixed(2));
+    this.feedingMoveCancelTimer = 0;
+    this.velocity.set(0, 0, 0);
+    ent.isBeingFedOn = true;
+    if (this.draggingEntity === ent) {
+      this.draggingEntity = null;
+    }
+    onEventText?.(
+      `🍖【捕食中（無防備）】${ent.displayName} を食べています…（完了まで ${this.feedingDuration.toFixed(1)}秒 / 匂いと音で天敵に注意！）`
+    );
+    return true;
+  }
+
+  /**
+   * §5-1 捕食の中断（天敵接近時や被弾時の緊急離脱）
+   */
+  cancelFeeding(reasonMsg = null, onEventText = null) {
+    if (!this.isFeeding) return false;
+    if (this.feedingTarget) {
+      this.feedingTarget.isBeingFedOn = false;
+    }
+    this.isFeeding = false;
+    this.feedingTarget = null;
+    this.feedingProgress = 0;
+    this.feedingMoveCancelTimer = 0;
+    this.feedingCancelCooldown = 1.2;
+    if (reasonMsg && onEventText) {
+      onEventText(reasonMsg);
+    }
+    return true;
+  }
+
+  /**
+   * §5-1 仕留めた獲物（またはアリの噛みつき拘束中の獲物）を引きずり運搬トグル [Gキー]
+   */
+  toggleDragEntity(preyManager, onEventText = null) {
+    if (this.draggingEntity) {
+      const dropped = this.draggingEntity;
+      this.draggingEntity = null;
+      onEventText?.(`📦 ${dropped.displayName} をその場に下ろしました。近づくと捕食を再開します。`);
+      return false;
+    }
+    if (!preyManager) return false;
+    // 最寄りの dead 獲物（またはアリの場合は wounded/cornered 獲物も可）を探す
+    let best = null;
+    let bestDist = Infinity;
+    const maxGrabDist = Math.max(3.5, this.worldScale * 3.2);
+    for (const ent of preyManager.entities) {
+      if (!ent.alive) continue;
+      if (Boolean(ent.isUnderground) !== Boolean(this.isUnderground)) continue;
+      const canDragThis =
+        ent.huntState === 'dead' ||
+        (this.speciesId === 'ant' && (ent.huntState === 'wounded' || ent.huntState === 'cornered'));
+      if (!canDragThis) continue;
+      const d = Math.hypot(ent.position.x - this.position.x, ent.position.z - this.position.z);
+      if (d <= maxGrabDist && d < bestDist) {
+        bestDist = d;
+        best = ent;
+      }
+    }
+    if (best) {
+      if (this.isFeeding) {
+        this.cancelFeeding();
+      }
+      this.draggingEntity = best;
+      best.wasDraggedToSafety = true;
+      onEventText?.(
+        `🐜【引きずり運搬】${best.displayName} をくわえて運搬中！茂みや地下の安全地帯へ運んで食べよう！`
+      );
+      return true;
+    }
+    onEventText?.('⚠️ 近くに引きずれる獲物（仕留めた獲物）がありません。');
+    return false;
   }
 
   /**
@@ -693,6 +937,27 @@ export class PlayerInsect {
       score += 60;
     }
 
+    // 6. §5-1, §5-5 無警戒奇襲クリーンキル評価（CLEAN AMBUSH）
+    if (ent.wasAmbushStruck && PREDATION_RATING.bonuses.cleanAmbush) {
+      bonuses.push(PREDATION_RATING.bonuses.cleanAmbush.badge);
+      multiplier += 0.35;
+      score += 45;
+    }
+
+    // 7. §5-2, §5-5 痕跡を残さない隠密捕食評価（HIDDEN FEAST）
+    if ((ent.eatenInSafeCover || this.isUnderground || this.stealthState?.isStealthed) && PREDATION_RATING.bonuses.hiddenFeast) {
+      bonuses.push(PREDATION_RATING.bonuses.hiddenFeast.badge);
+      multiplier += 0.30;
+      score += 35;
+    }
+
+    // 8. §5-1 昆虫固有の狩りの型フィニッシュ評価（HUNT STYLE）
+    if (ent.killedWithHuntStyle && PREDATION_RATING.bonuses.styleMaster) {
+      bonuses.push(PREDATION_RATING.bonuses.styleMaster.badge);
+      multiplier += 0.25;
+      score += 30;
+    }
+
     // 総合ランク判定（SSS / S / A / B / C / D）
     let rankObj = PREDATION_RATING.rankTiers[PREDATION_RATING.rankTiers.length - 1];
     for (const tier of PREDATION_RATING.rankTiers) {
@@ -725,14 +990,27 @@ export class PlayerInsect {
     };
   }
 
-  takeDamage(amount, knockbackDir = null) {
+  takeDamage(amount, knockbackDir = null, options = {}) {
     if (this.invincibleTimer > 0) {
-      return { damaged: false, killed: false, actualDamage: 0 };
+      return { damaged: false, killed: false, actualDamage: 0, injuryInflicted: null };
     }
+    // 捕食中に被弾した場合は無防備ペナルティ（1.25倍、ただし最大HPの40%上限は絶対維持）＆捕食中断
+    const vulnMult = this.isFeeding ? 1.25 : 1.0;
     // 事故死・即死を完全に防止：1発の被ダメージを最大HPの40%に上限制限
-    const cappedDamage = Math.min(this.maxHp * 0.40, amount);
+    const cappedDamage = Math.min(this.maxHp * 0.40, amount * vulnMult);
     this.hp = Math.max(0, this.hp - cappedDamage);
     this.invincibleTimer = 1.8; // 1.8秒の十分な無敵離脱時間
+
+    if (this.isFeeding) {
+      this.cancelFeeding('⚠️ 捕食中に襲撃を受け、食事を中断して弾き飛ばされた！', options.onEventText);
+    }
+
+    // §5-2 格闘中または強打被弾時の部位負傷判定
+    let injuryInflicted = null;
+    if (options.canCauseInjury !== false && (cappedDamage >= 15 || options.forceInjuryPart)) {
+      const part = options.forceInjuryPart || (this.isFlying() ? 'wings' : 'legs');
+      injuryInflicted = this.inflictPartInjury(part, options.onEventText);
+    }
 
     if (knockbackDir) {
       // 天敵から遠ざかる方向へ強力なノックバック（小型昆虫でも猫の攻撃から一撃で安全圏へ脱出）
@@ -746,12 +1024,13 @@ export class PlayerInsect {
     return {
       damaged: true,
       killed,
-      actualDamage: cappedDamage
+      actualDamage: cappedDamage,
+      injuryInflicted
     };
   }
 
   /**
-   * Stage 7 建造物への衝突インパクトダメージ適用（dt 比例ではなく一撃インパクト主体）
+   * Stage 7 建造物・街路小物・樹木・車両への衝突インパクトダメージ適用（dt 比例ではなく一撃インパクト主体）
    */
   _applyBuildingImpact(
     worldManager,
@@ -761,7 +1040,7 @@ export class PlayerInsect {
     soundManager,
     juiceManager,
     onEventText,
-    { cooldownSec = 0.65, oncePerSeq = false } = {}
+    { cooldownSec = 0.65, oncePerSeq = false, propsOnly = false } = {}
   ) {
     if (this.stageObj.stage < 7 || !worldManager?.attackBuildingAt) return [];
     const hits = worldManager.attackBuildingAt(
@@ -773,23 +1052,41 @@ export class PlayerInsect {
       soundManager,
       juiceManager,
       (b) => {
+        if (propsOnly && !b.isProp && (b.category || 'building') === 'building') return false;
         if (oncePerSeq && this._hitBuildingsInSeq.has(b.id)) return false;
         if ((this._buildingImpactCooldowns.get(b.id) || 0) > 0) return false;
         return true;
+      },
+      {
+        playerStage: this.stageObj.stage,
+        impactDir: { x: Math.sin(this.yaw), z: Math.cos(this.yaw) },
+        onCascadeEvent: onEventText
       }
     );
 
     if (hits.length > 0) {
       let collapsedMsg = null;
       let hitMsg = null;
+      const iconByCat = {
+        building: '🏚️',
+        tree: '🌳',
+        vehicle: '🚗',
+        streetlight: '💡',
+        guardrail: '🚧',
+        vending: '🥤',
+        sign: '🪧',
+        fence: '⛓️',
+        bench: '🪑'
+      };
       for (const hit of hits) {
         this._buildingImpactCooldowns.set(hit.building.id, cooldownSec);
         if (oncePerSeq) this._hitBuildingsInSeq.add(hit.building.id);
         this.addGp(hit.gpReward);
+        const icon = iconByCat[hit.category || hit.building?.category || 'building'] || '💥';
         if (hit.destroyed) {
-          collapsedMsg = `🏚️💥【完全崩壊】${hit.building.name} を粉砕！ (+${hit.gpReward} GP)`;
+          collapsedMsg = `${icon}💥【完全破壊】${hit.building.name} を粉砕！ (+${hit.gpReward} GP)`;
         } else if (!hitMsg) {
-          hitMsg = `💥 ${hit.building.name} に激突！ (残り耐久 ${hit.remainingHp} / ${hit.maxHp})`;
+          hitMsg = `${icon} ${hit.building.name} に損傷！ (残り耐久 ${hit.remainingHp} / ${hit.maxHp})`;
         }
       }
       if (collapsedMsg) {
@@ -797,8 +1094,23 @@ export class PlayerInsect {
       } else if (hitMsg) {
         onEventText?.(hitMsg);
       }
+      if (this.onDestructionIncident) {
+        this.onDestructionIncident(hits, onEventText);
+      }
     }
     return hits;
+  }
+
+  /**
+   * R2: 駆除チームのフェロモン粘着罠・捕獲ネットによる一時減速を付与
+   * （飛行・パウンス跳躍・地下移動で対抗無効化可能）
+   */
+  applyMovementSlow(durationSec = 2.0, speedMult = 0.45, sourceLabel = '粘着罠') {
+    if (this.isUnderground || this.isFlying() || this.isPouncing) return false;
+    this.trapSlowTimer = Math.max(this.trapSlowTimer || 0, durationSec);
+    this.trapSlowMult = Math.min(this.trapSlowMult || 1.0, speedMult);
+    this.trapSlowSource = sourceLabel;
+    return true;
   }
 
   /**
@@ -819,7 +1131,14 @@ export class PlayerInsect {
     if (this.speciesId === 'ant') {
       this.abilityCooldownTimer = ab.cooldown * cdScale;
       this.abilityActiveTimer = ab.duration;
-      onEventText?.('【高速ダッシュ】フェロモン加速発動！');
+      onEventText?.('【高速ダッシュ＆大顎つかみ】フェロモン加速発動！');
+      if (this.stageObj.stage >= 7 && worldManager) {
+        const grabRad = Math.min(20, Math.max(6.0, this.worldScale * 0.92));
+        this._applyBuildingImpact(worldManager, grabRad, 115, 'grab', soundManager, juiceManager, onEventText, {
+          cooldownSec: 0.45,
+          oncePerSeq: true
+        });
+      }
     } else if (this.speciesId === 'beetle') {
       // カブトムシ長押し突進：長押し中のみ突進。クールダウンは停止（キー離しor最大時間到達）時に開始
       this.abilityActiveTimer = ab.duration;
@@ -853,15 +1172,22 @@ export class PlayerInsect {
     } else if (this.speciesId === 'dragonfly') {
       this.abilityCooldownTimer = ab.cooldown * cdScale;
       this.abilityActiveTimer = ab.duration;
-      onEventText?.('【飛行】上空へ飛翔！地上の敵を完全回避！');
+      onEventText?.('【飛行・衝撃波ダイブ】上空へ飛翔！地上の敵を完全回避！');
+      if (this.stageObj.stage >= 7 && worldManager) {
+        const diveRad = Math.min(20, Math.max(6.5, this.worldScale * 0.95));
+        this._applyBuildingImpact(worldManager, diveRad, 120, 'dive', soundManager, juiceManager, onEventText, {
+          cooldownSec: 0.45,
+          oncePerSeq: true
+        });
+      }
     } else if (this.speciesId === 'spider') {
       this.abilityCooldownTimer = ab.cooldown * cdScale;
       this.abilityActiveTimer = 0.4;
       this._deploySpiderWeb(ab.duration, ab.maxTraps);
-      onEventText?.('【巣トラップ】粘着の巣を展開！触れた獲物を足止め！');
+      onEventText?.('【巣トラップ＆糸引き倒し】粘着の巣を展開！周囲の獲物と障害物を引き倒す！');
       if (this.stageObj.stage >= 7 && worldManager) {
         const webRad = Math.min(20, Math.max(6.0, this.worldScale * 0.95));
-        this._applyBuildingImpact(worldManager, webRad, 120, 'quake', soundManager, juiceManager, onEventText, {
+        this._applyBuildingImpact(worldManager, webRad, 120, 'web_yank', soundManager, juiceManager, onEventText, {
           cooldownSec: 0.45,
           oncePerSeq: true
         });
@@ -939,7 +1265,47 @@ export class PlayerInsect {
   }
 
   isFlying() {
-    return this.speciesId === 'dragonfly' && this.abilityActiveTimer > 0;
+    return (this.speciesId === 'dragonfly' && this.abilityActiveTimer > 0) || !!this.isHighAltitudeCruising;
+  }
+
+  /**
+   * §6-4 広大なミニ日本全土の移動手段（ファストトラベル非採用）：
+   * 成長段階と種族に応じた高空巡航飛行・上昇気流滑空・風乗りバルーニングを [F] キーで切替
+   */
+  toggleHighAltitudeCruise(worldManager, onEventText, soundManager = null) {
+    if (this.isUnderground) {
+      onEventText?.('⚠️ 地下空間では高空飛行できません！地上へ出てから [F] キーを押そう！');
+      return false;
+    }
+    if (this.isHighAltitudeCruising) {
+      this.isHighAltitudeCruising = false;
+      onEventText?.('🛬 高空巡航・滑空を終了し着陸態勢へ移行！');
+      return false;
+    }
+    const updraft = worldManager?.getUpdraftAt
+      ? worldManager.getUpdraftAt(this.position.x, this.position.z, this.position.y)
+      : null;
+    const canWingCruise =
+      this.speciesId === 'dragonfly' ||
+      (this.spec.hasWings && this.stageObj.stage >= 2) ||
+      (this.speciesId === 'spider' && (updraft || this.stageObj.stage >= 2));
+
+    if (!canWingCruise) {
+      onEventText?.(
+        this.spec.hasWings
+          ? '⚠️ 高空巡航飛行は【Stage 2: 大型昆虫級】から解禁されます！（海流ライドや海峡連絡橋は現在も利用可能）'
+          : '⚠️ 翅のない種族は海流ライド・海峡連絡橋・[Space]高速ダッシュで日本全土を移動しよう！'
+      );
+      return false;
+    }
+
+    this.isHighAltitudeCruising = true;
+    this.isClimbingWall = false;
+    this.isClimbingTree = false;
+    soundManager?.playAbility(this.speciesId === 'dragonfly' ? 'dragonfly' : 'beetle');
+    const modeLabel = this.speciesId === 'spider' ? '風乗りバルーニング滑空' : '高空巡航飛行';
+    onEventText?.(`🦅【${modeLabel} 開始】[F]で解除 — ランドマークを目印に日本列島を縦断しよう！`);
+    return true;
   }
 
   isCharging() {
@@ -959,35 +1325,68 @@ export class PlayerInsect {
     let reason = '';
     let mimicryBonus = false;
 
-    // 1. 排水溝・地下トンネル（最深隠蔽）
-    if (zoneId === 'drainage_pipe' || zoneId === 'underground_tunnel' || pos.y < -0.5) {
+    // 1. 地下空間（排水路ネットワーク・地下鉄トンネル・巣穴・土中空間：最深隠蔽 §1-4, §2）
+    if (
+      this.isUnderground ||
+      zone?.isUnderground ||
+      zoneId === 'drainage_pipe' ||
+      zoneId === 'drainage_network_zone' ||
+      zoneId === 'underground_tunnel' ||
+      zoneId === 'subway_tunnel_zone' ||
+      pos.y < -0.5
+    ) {
       isStealthed = true;
       stealthFactor = 1.0;
       reason = '排水溝・地下';
     }
-    // 2. ビル壁面への張り付き（登攀中）
-    else if (this.isClimbingWall && worldManager?.getClimbableAt && worldManager.getClimbableAt(pos.x, pos.z, pos.y, this.worldScale)?.type === 'building') {
+    // 2. ビル壁面への張り付き（登攀中・地上階層のみ）
+    else if (
+      !this.isUnderground &&
+      this.isClimbingWall &&
+      worldManager?.getClimbableAt &&
+      worldManager.getClimbableAt(pos.x, pos.z, pos.y, this.worldScale, false)?.type === 'building'
+    ) {
       isStealthed = true;
       stealthFactor = 0.95;
       reason = 'ビル壁面潜伏';
     }
-    // 3. 木の幹・葉の上（樹上登攀）
-    else if ((this.isClimbingTree || (pos.y > 1.8 && !this.isFlying())) && worldManager?.getClimbableAt && worldManager.getClimbableAt(pos.x, pos.z, pos.y, this.worldScale)?.type === 'tree') {
+    // 3. 木の幹・葉の上（樹上登攀・地上階層のみ）
+    else if (
+      !this.isUnderground &&
+      (this.isClimbingTree || (pos.y > 1.8 && !this.isFlying())) &&
+      worldManager?.getClimbableAt &&
+      worldManager.getClimbableAt(pos.x, pos.z, pos.y, this.worldScale, false)?.type === 'tree'
+    ) {
       isStealthed = true;
       stealthFactor = 0.95;
       reason = '樹上・幹';
     }
-    // 4. 自然公園・草むら・河川敷・物陰
+    // 4. 森・樹冠下・林床・自然公園・草むら・河川敷・田園・物陰（§4 森と隠蔽のバグ修正）
     else if (
-      zoneId === 'park_grass' ||
+      zoneId === 'north_forest' ||
       zoneId === 'inokashira' ||
+      zoneId === 'park_grass' ||
       zoneId === 'tamagawa' ||
+      zoneId === 'west_farmland' ||
       zoneId.startsWith('micro_') ||
-      (zone && zone.name && (zone.name.includes('草むら') || zone.name.includes('公園') || zone.name.includes('河川敷') || zone.name.includes('裏')))
+      (worldManager?.isUnderTreeCanopy && worldManager.isUnderTreeCanopy(pos.x, pos.z)) ||
+      (zone &&
+        zone.name &&
+        (zone.name.includes('森林') ||
+          zone.name.includes('森') ||
+          zone.name.includes('草むら') ||
+          zone.name.includes('公園') ||
+          zone.name.includes('河川敷') ||
+          zone.name.includes('田園') ||
+          zone.name.includes('裏')))
     ) {
       isStealthed = true;
-      stealthFactor = 0.88;
-      reason = '草むら・物陰';
+      const isForestOrCanopy =
+        zoneId === 'north_forest' ||
+        zoneId === 'inokashira' ||
+        (worldManager?.isUnderTreeCanopy && worldManager.isUnderTreeCanopy(pos.x, pos.z));
+      stealthFactor = isForestOrCanopy ? 0.96 : 0.88;
+      reason = isForestOrCanopy ? '森林・樹冠下' : '草むら・物陰';
     }
 
     // 5. 昆虫ごとの擬態（カモフラージュ）ボーナス
@@ -1048,6 +1447,14 @@ export class PlayerInsect {
     if (this.abilityCooldownTimer > 0) {
       this.abilityCooldownTimer = Math.max(0, this.abilityCooldownTimer - dt);
     }
+    if (this.trapSlowTimer > 0) {
+      this.trapSlowTimer = Math.max(0, this.trapSlowTimer - dt);
+      if (this.trapSlowTimer <= 0 || this.isUnderground || this.isFlying() || this.isPouncing) {
+        this.trapSlowTimer = 0;
+        this.trapSlowMult = 1.0;
+        this.trapSlowSource = '';
+      }
+    }
 
     // 建造物衝突クールダウンの減衰
     if (this._buildingImpactCooldowns.size > 0) {
@@ -1061,8 +1468,42 @@ export class PlayerInsect {
       }
     }
 
-    // 隠蔽ステータスの常時更新
+    // 隠蔽ステータスの常時更新（忍び歩き時は隠蔽係数にボーナス）
     this.stealthState = this.getStealthState(worldManager);
+    const activeModeId = inputState?.sneakHold
+      ? 'sneak'
+      : inputState?.sprintHold
+      ? 'sprint'
+      : this.movementMode || 'normal';
+    this.activeMovementModeId = activeModeId;
+    const modeCfg = MOVEMENT_MODES[activeModeId] || MOVEMENT_MODES.normal;
+    if (activeModeId === 'sneak') {
+      this.stealthState.stealthFactor = Math.min(1.25, this.stealthState.stealthFactor + modeCfg.stealthBonus);
+    }
+
+    // §5-3 地面の材質（草・落ち葉・コンクリート・土・水・木）をリアルタイム取得
+    this.surfaceMaterial = worldManager?.getSurfaceMaterialAt
+      ? worldManager.getSurfaceMaterialAt(
+          this.position.x,
+          this.position.z,
+          this.position.y,
+          this.isUnderground,
+          this.isClimbingTree,
+          this.isClimbingWall
+        )
+      : SURFACE_MATERIALS.concrete;
+
+    // §5-2 安全地帯判定と休息による部位負傷回復・HP治癒
+    this.safeZoneState = worldManager?.isSafeRestingSpot
+      ? worldManager.isSafeRestingSpot(
+          this.position.x,
+          this.position.z,
+          this.position.y,
+          this.isUnderground,
+          this.stealthState,
+          this.capturedTerritories
+        )
+      : { isSafe: this.isUnderground || this.stealthState.isStealthed, placeName: '草むら・物陰' };
 
     // コンボタイマーの減衰
     if (this.comboTimer > 0) {
@@ -1093,34 +1534,166 @@ export class PlayerInsect {
       }
     }
 
-    // スケールに応じた移動速度係数（大きくなっても鈍重にならず快適に探索できるよう調整）
-    const scaleSpeedFactor = Math.pow(this.worldScale / 0.46, 0.58);
-    let maxSpeed = this.spec.moveSpeed * scaleSpeedFactor;
-
-    if (this.isPouncing) {
-      maxSpeed *= 2.4; // パウンス跳躍ブースト
-    } else if (this.speciesId === 'ant' && this.abilityActiveTimer > 0) {
-      maxSpeed *= this.spec.ability.speedMultiplier;
-    } else if (this.speciesId === 'beetle' && this.abilityActiveTimer > 0) {
-      maxSpeed *= this.spec.ability.chargeSpeedMultiplier;
-    } else if (this.speciesId === 'dragonfly' && this.abilityActiveTimer > 0) {
-      maxSpeed *= this.spec.ability.flightSpeedMultiplier;
-    }
-
     // カメラの向きを基準にした移動ベクトル計算
     let moveForward = 0;
     let moveRight = 0;
-    if (inputState.forward) moveForward += 1;
-    if (inputState.backward) moveForward -= 1;
-    if (inputState.right) moveRight += 1;
-    if (inputState.left) moveRight -= 1;
+    if (inputState?.forward) moveForward += 1;
+    if (inputState?.backward) moveForward -= 1;
+    if (inputState?.right) moveRight += 1;
+    if (inputState?.left) moveRight -= 1;
 
     const hasInput = moveForward !== 0 || moveRight !== 0;
 
-    if (this.isCharging()) {
+    // §5-1 捕食中（isFeeding）に大きく移動キーを押し続けた場合は捕食を中断して緊急離脱可能
+    if (this.feedingCancelCooldown > 0) {
+      this.feedingCancelCooldown = Math.max(0, this.feedingCancelCooldown - dt);
+    }
+    if (this.isFeeding) {
+      if (hasInput || this.isPouncing) {
+        this.feedingMoveCancelTimer += dt;
+        if (this.feedingMoveCancelTimer >= 0.12 || this.isPouncing) {
+          this.cancelFeeding('🏃 捕食を中断してその場から離脱した！', onEventText);
+        }
+      } else {
+        this.feedingMoveCancelTimer = 0;
+      }
+    }
+
+    // §5-2 安全地帯での休息と部位負傷回復（静止または [R] キー休息保持中）
+    if (!hasInput && !this.isFeeding && !this.isCharging()) {
+      this.idleStillTimer += dt;
+    } else {
+      this.idleStillTimer = 0;
+    }
+
+    const wantsRest = Boolean(inputState?.restHold) || this.idleStillTimer >= 0.35;
+    if (this.safeZoneState.isSafe && wantsRest && (this.hasAnyInjury() || this.hp < this.maxHp)) {
+      this.isResting = true;
+      // 安全地帯での急速HP回復
+      if (this.hp < this.maxHp) {
+        this.hp = Math.min(this.maxHp, this.hp + SURVIVAL_CONFIG.safeRestHealHpPerSec * dt);
+      }
+      // 部位負傷の治癒進行
+      if (this.hasAnyInjury()) {
+        this.injuryCureProgress = Math.min(
+          100,
+          this.injuryCureProgress + SURVIVAL_CONFIG.safeRestCureProgressPerSec * dt
+        );
+        if (this.injuryCureProgress >= 100) {
+          this.cureAllInjuries(onEventText);
+        }
+      }
+    } else {
+      this.isResting = false;
+    }
+
+    // §5-2 空腹（代謝によるエネルギー消費）
+    const drainRate =
+      SURVIVAL_CONFIG.baseMetabolismPerSec *
+      modeCfg.energyDrainMult *
+      (hasInput ? 1.0 : this.isResting ? 0.2 : 0.4);
+    this.energy = Math.max(0, this.energy - drainRate * dt);
+    this.isHungry = this.energy < SURVIVAL_CONFIG.hungryThreshold;
+    this.isStarving = this.energy < SURVIVAL_CONFIG.starvingThreshold;
+    if (this.energy <= 0 && this.hp > this.maxHp * 0.25) {
+      // 飢餓状態ではHPが少しずつ減るが、25%で下げ止まり即死はしない（PLAYBOOK第0章5項）
+      this.hp = Math.max(this.maxHp * 0.25, this.hp - 1.5 * dt);
+    }
+
+    // §5-3 スケール・速度段階・地面材質・空腹・部位負傷に応じた移動速度と慣性
+    // 巨大化時の指数を 0.58 → 0.48 に抑えて重みのあるテンポにしつつ、Stage 1 (worldScale ~0.415) では 1.0 を下回らないよう正規化
+    const scaleSpeedFactor = Math.pow(Math.max(1.0, this.worldScale / 0.46), 0.48);
+    let maxSpeed =
+      this.spec.moveSpeed *
+      scaleSpeedFactor *
+      modeCfg.speedMult *
+      (this.surfaceMaterial ? this.surfaceMaterial.speedMult : 1.0);
+
+    // 縄張りボーナス
+    if (this.capturedTerritories.length > 0) {
+      maxSpeed *= 1.0 + this.capturedTerritories.length * TERRITORY_SYSTEM.perTerritoryBonus.speedBoost;
+    }
+
+    // 空腹・飢餓による速度低下
+    if (this.isStarving) {
+      maxSpeed *= 0.68;
+    } else if (this.isHungry) {
+      maxSpeed *= 0.84;
+    }
+
+    // 脚の部位損傷による移動速度低下（§5-2）
+    if (this.injuries.legs) {
+      maxSpeed *= SURVIVAL_CONFIG.injuryTypes.legs.speedMult;
+    }
+
+    // R2: 餌罠・捕獲ネットによる地上減速（飛行・パウンス・地下では無効）
+    if (this.trapSlowTimer > 0 && !this.isUnderground && !this.isFlying() && !this.isPouncing) {
+      maxSpeed *= this.trapSlowMult;
+    }
+
+    // 獲物の引きずり運搬中（アリは得意なので軽微、他種は減速）
+    if (this.draggingEntity) {
+      maxSpeed *= this.speciesId === 'ant' ? 0.90 : 0.68;
+    }
+
+    if (this.isPouncing) {
+      const pounceWingMult = this.injuries.wings ? SURVIVAL_CONFIG.injuryTypes.wings.pounceMult : 1.0;
+      maxSpeed *= 2.25 * pounceWingMult; // パウンス跳躍ブースト
+    } else if (this.isHighAltitudeCruising) {
+      // §6-4 高空巡航・上昇気流滑空（成長段階と種族に応じた列島縦断速度）
+      const wingMult = this.injuries.wings ? SURVIVAL_CONFIG.injuryTypes.wings.flightMult : 1.0;
+      const stageCruise = 2.6 + Math.min(2.2, (this.stageObj.stage - 1) * 0.42);
+      const speciesBonus = this.speciesId === 'dragonfly' ? 1.35 : this.speciesId === 'spider' ? 0.95 : 1.1;
+      maxSpeed *= stageCruise * speciesBonus * wingMult;
+    } else if (this.speciesId === 'ant' && this.abilityActiveTimer > 0) {
+      maxSpeed *= this.spec.ability.speedMultiplier * 0.88;
+    } else if (this.speciesId === 'beetle' && this.abilityActiveTimer > 0) {
+      maxSpeed *= this.spec.ability.chargeSpeedMultiplier * 0.92;
+    } else if (this.speciesId === 'dragonfly' && this.abilityActiveTimer > 0) {
+      const wingMult = this.injuries.wings ? SURVIVAL_CONFIG.injuryTypes.wings.flightMult : 1.0;
+      const weatherId = worldManager?.currentWeatherId || 'clear';
+      const weatherFlightMult = SURVIVAL_CONFIG.weatherTypes[weatherId]?.flightSpeedMult || 1.0;
+      const stageFlightBonus = 1.0 + Math.min(1.4, (this.stageObj.stage - 1) * 0.28);
+      maxSpeed *= this.spec.ability.flightSpeedMultiplier * stageFlightBonus * wingMult * weatherFlightMult;
+    }
+
+    // §6-4 山岳上昇気流（UPDRAFT_ZONES）による滑空・飛行ブースト
+    const activeUpdraft =
+      !this.isUnderground && worldManager?.getUpdraftAt
+        ? worldManager.getUpdraftAt(this.position.x, this.position.z, this.position.y)
+        : null;
+    this.activeUpdraft = activeUpdraft;
+    if (activeUpdraft && (this.isFlying() || this.isPouncing)) {
+      maxSpeed *= Math.min(2.2, activeUpdraft.cruiseMult || 1.8);
+    }
+
+    // §6-4 海流・水流ライド（WATER_CURRENTS）：海峡や琵琶湖の水流に乗って高速移動
+    const activeCurrent =
+      !this.isUnderground && worldManager?.getWaterCurrentAt
+        ? worldManager.getWaterCurrentAt(this.position.x, this.position.z, this.position.y)
+        : null;
+    this.activeWaterCurrent = activeCurrent;
+
+    if (this.isFeeding) {
+      maxSpeed = 0;
+    }
+    this.lastEffectiveMaxSpeed = maxSpeed;
+
+    // 慣性・旋回係数（体長が大きいほど重厚、脚負傷時は旋回低下、地面グリップ反映）
+    const massInertiaDamp = 1.0 / (1.0 + Math.max(0, this.worldScale - 0.5) * 0.06);
+    const gripMult = this.surfaceMaterial ? this.surfaceMaterial.gripMult : 1.0;
+    const legTurnMult = this.injuries.legs ? SURVIVAL_CONFIG.injuryTypes.legs.turnMult : 1.0;
+    const effectiveTurnSpeed = this.spec.turnSpeed * modeCfg.turnMult * legTurnMult * Math.max(0.55, massInertiaDamp);
+    const effectiveAccel = this.spec.acceleration * modeCfg.accelMult * gripMult * Math.max(0.5, massInertiaDamp);
+    const effectiveFriction = this.spec.friction * gripMult * Math.max(0.55, massInertiaDamp);
+
+    if (this.isFeeding) {
+      this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, 0, 14 * dt);
+      this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, 0, 14 * dt);
+    } else if (this.isCharging()) {
       // カブトムシの突進中は向いている方向へ猛進しつつ少しだけ舵が効く
       if (moveRight !== 0) {
-        this.yaw -= moveRight * this.spec.turnSpeed * 0.45 * dt;
+        this.yaw -= moveRight * effectiveTurnSpeed * 0.45 * dt;
       }
       const targetVx = Math.sin(this.yaw) * maxSpeed;
       const targetVz = Math.cos(this.yaw) * maxSpeed;
@@ -1132,29 +1705,55 @@ export class PlayerInsect {
       const targetYaw = cameraYaw + Math.PI - inputAngle;
 
       // 昆虫ごとの旋回性能（turnSpeed）で滑らかに回転
+      // R2 移動の手触り改善: 急な方向転換・回避カットバック（>75°）時は旋回・切り返しを機敏にし、逃走時の手触りを向上
       let angleDiff = targetYaw - this.yaw;
       while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
       while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
 
-      const maxTurn = this.spec.turnSpeed * dt;
+      const isSharpCutback = Math.abs(angleDiff) > Math.PI * 0.42;
+      const cutbackTurnBoost = isSharpCutback ? (activeModeId === 'sprint' ? 1.75 : 1.45) : 1.0;
+      const maxTurn = effectiveTurnSpeed * cutbackTurnBoost * dt;
       if (Math.abs(angleDiff) <= maxTurn) {
         this.yaw = targetYaw;
       } else {
         this.yaw += Math.sign(angleDiff) * maxTurn;
       }
 
-      // 昆虫ごとの加速度（脚の本数・羽の有無による慣性差）
+      // 昆虫ごとの加速度（脚の本数・羽の有無・地面グリップ・質量慣性差）
       const targetVx = Math.sin(this.yaw) * maxSpeed;
       const targetVz = Math.cos(this.yaw) * maxSpeed;
-      const accelLerp = Math.min(1, this.spec.acceleration * dt);
+      const cutbackAccelBoost = isSharpCutback ? 1.38 : 1.0;
+      const accelLerp = Math.min(1, effectiveAccel * cutbackAccelBoost * dt);
       this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, targetVx, accelLerp);
       this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, targetVz, accelLerp);
     } else {
       // 入力なし時は昆虫ごとの摩擦（慣性）で減速
-      const frictionLerp = Math.min(1, this.spec.friction * dt);
+      const frictionLerp = Math.min(1, effectiveFriction * dt);
       this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, 0, frictionLerp);
       this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, 0, frictionLerp);
     }
+
+    // §5-3, §5-4 現在の足音ノイズレベル（0〜100）と匂いレベル（0〜100）の算出
+    const horizSpeedNow = Math.hypot(this.velocity.x, this.velocity.z);
+    const refBaseSpeed = Math.max(1.0, this.spec.moveSpeed * scaleSpeedFactor);
+    const speedRatioNow = horizSpeedNow / refBaseSpeed;
+    const surfNoiseMult = this.surfaceMaterial ? this.surfaceMaterial.noiseMult : 1.0;
+    let rawNoise = speedRatioNow * 54 * modeCfg.noiseMult * surfNoiseMult;
+    if (this.isCharging() || this.isPouncing) rawNoise = Math.max(rawNoise, 88);
+    if (this.isFlying()) rawNoise = Math.max(rawNoise, 46);
+    if (this.isFeeding) rawNoise = Math.max(rawNoise, 52);
+    if (this.grapplingTarget) rawNoise = Math.max(rawNoise, 74);
+    const weatherId = worldManager?.currentWeatherId || 'clear';
+    const weatherCfg = SURVIVAL_CONFIG.weatherTypes[weatherId] || SURVIVAL_CONFIG.weatherTypes.clear;
+    rawNoise *= weatherCfg.soundMult;
+    this.currentNoiseLevel = THREE.MathUtils.clamp(Math.round(rawNoise), 0, 100);
+
+    let rawScent = 10;
+    if (this.isFeeding) rawScent += 75;
+    if (this.draggingEntity) rawScent += 55;
+    if (this.hasAnyInjury() || this.hp < this.maxHp * 0.65) rawScent += 22;
+    rawScent *= weatherCfg.scentMult;
+    this.currentScentLevel = THREE.MathUtils.clamp(Math.round(rawScent), 0, 100);
 
     // 位置更新と東京20倍拡張ワールド境界（3300×3085m）・地形高さ追従 (§4-1)
     const boundMinX = WORLD_BOUNDS ? WORLD_BOUNDS.minX + 6 : -1640;
@@ -1162,23 +1761,112 @@ export class PlayerInsect {
     const boundMinZ = WORLD_BOUNDS ? WORLD_BOUNDS.minZ + 6 : -1530;
     const boundMaxZ = WORLD_BOUNDS ? WORLD_BOUNDS.maxZ - 6 : 1535;
 
-    const nextX = THREE.MathUtils.clamp(this.position.x + this.velocity.x * dt, boundMinX, boundMaxX);
-    const nextZ = THREE.MathUtils.clamp(this.position.z + this.velocity.z * dt, boundMinZ, boundMaxZ);
+    const prevX = this.position.x;
+    const prevZ = this.position.z;
+    // §6-4 海流・水流ライドによる推進ベクトルを加算（水面・低空移動時）
+    const curDriftX = this.activeWaterCurrent ? this.activeWaterCurrent.dirX * (this.activeWaterCurrent.boostSpeed || 20) : 0;
+    const curDriftZ = this.activeWaterCurrent ? this.activeWaterCurrent.dirZ * (this.activeWaterCurrent.boostSpeed || 20) : 0;
+    let nextX = THREE.MathUtils.clamp(prevX + (this.velocity.x + curDriftX) * dt, boundMinX, boundMaxX);
+    let nextZ = THREE.MathUtils.clamp(prevZ + (this.velocity.z + curDriftZ) * dt, boundMinZ, boundMaxZ);
+
+    if (this._portalSizeWarnCooldown > 0) {
+      this._portalSizeWarnCooldown = Math.max(0, this._portalSizeWarnCooldown - dt);
+    }
+
+    // 直接座標設定（テストやリスポーン）時の階層自動同期
+    // ※入口スロープ上端付近（t < 0.24）では resolveUndergroundMovement のヒステリシスを優先し地下再突入を防ぐ
+    if (worldManager?.isPointInUndergroundWalkable) {
+      const syncPortal = worldManager.getUndergroundPortalAt ? worldManager.getUndergroundPortalAt(prevX, prevZ, 0.5) : null;
+      const syncPortalT = syncPortal && worldManager.getPortalRampProgress
+        ? worldManager.getPortalRampProgress(syncPortal, prevX, prevZ).t
+        : 1.0;
+      if (this.position.y < -1.35 && (!syncPortal || syncPortalT >= 0.24) && worldManager.isPointInUndergroundWalkable(prevX, prevZ, -1.5)) {
+        this.isUnderground = true;
+      } else if (this.position.y >= -0.4 && !syncPortal) {
+        this.isUnderground = false;
+      }
+    }
+
+    // 地下階層遷移＆壁衝突判定（UPDATE_1122 §1-2, §2, §3: 壁に当たっても地上へ排出せず止まる）
+    this.lastHitUndergroundWall = false;
+    if (worldManager?.resolveUndergroundMovement) {
+      const ugRes = worldManager.resolveUndergroundMovement(
+        prevX,
+        prevZ,
+        nextX,
+        nextZ,
+        this.isUnderground,
+        this.stageObj.stage,
+        this.position.y
+      );
+      nextX = ugRes.x;
+      nextZ = ugRes.z;
+      this.lastHitUndergroundWall = !!ugRes.hitWall;
+
+      if (ugRes.blockedPortal && this._portalSizeWarnCooldown <= 0) {
+        this._portalSizeWarnCooldown = 2.5;
+        onEventText?.(
+          `⚠️ 体長が大きすぎて「${ugRes.blockedPortal.name}（${ugRes.blockedPortal.sizeLabel}）」には入れません！大型トンネル口を探そう！`
+        );
+      } else if (!this.isUnderground && ugRes.isUnderground) {
+        this.isUnderground = true;
+        this.currentUndergroundSystemId = ugRes.systemId;
+        this.isClimbingWall = false;
+        this.isClimbingTree = false;
+        if (ugRes.enteredPortal) {
+          onEventText?.(
+            `🕳️【地下進入】「${ugRes.enteredPortal.name}」から「${ugRes.enteredPortal.systemName}」へ潜入！（地上から完全隠蔽）`
+          );
+        }
+      } else if (this.isUnderground && !ugRes.isUnderground) {
+        this.isUnderground = false;
+        this.currentUndergroundSystemId = null;
+        if (ugRes.exitedPortal) {
+          this.position.y = Math.max(this.position.y, ugRes.exitSurfaceY ?? 0);
+          onEventText?.(`☀️【地上帰還】「${ugRes.exitedPortal.name}」から地上へ出ました！`);
+        }
+      } else if (this.isUnderground && ugRes.systemId) {
+        this.currentUndergroundSystemId = ugRes.systemId;
+      }
+
+      if (ugRes.hitWall) {
+        // 壁衝突時は壁方向の速度成分を減衰して滑らかに止まる（地上へ浮上しない）
+        if (Math.abs(nextX - prevX) < 0.0001) this.velocity.x = 0;
+        if (Math.abs(nextZ - prevZ) < 0.0001) this.velocity.z = 0;
+      }
+    }
 
     this.position.x = nextX;
     this.position.z = nextZ;
 
-    // 建物・樹木の壁面登攀判定 (§2-2)
-    // Stage 7 の突進・跳躍・固有能力発動中は壁面へ吸着せず建物を粉砕突破する
+    // 建物・樹木の壁面登攀判定 (§2-2 / UPDATE_1122 §3: 地下階層にいる間は地上ビル・木の登攀判定を完全に無効化)
+    // Stage 7 の突進・跳躍・固有能力・疾走体当たり中は壁面へ吸着せず建物・樹木を粉砕突破する
+    const curHorizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
     const isStage7Attacking =
       this.stageObj.stage >= 7 &&
-      (this.isChargingHorn || this.isPouncing || this.abilityActiveTimer > 0);
-    const climbable =
-      !isStage7Attacking && worldManager?.getClimbableAt
-        ? worldManager.getClimbableAt(this.position.x, this.position.z, this.position.y, this.worldScale)
+      (this.isChargingHorn ||
+        this.isPouncing ||
+        this.abilityActiveTimer > 0 ||
+        this.movementMode === 'sprint' ||
+        curHorizSpeed > maxSpeed * 0.45);
+    let climbable =
+      !this.isUnderground && !isStage7Attacking && worldManager?.getClimbableAt
+        ? worldManager.getClimbableAt(this.position.x, this.position.z, this.position.y, this.worldScale, this.isUnderground)
         : null;
+    // Stage 7 怪獣サイズ（20m+）では小柄な樹木に登攀吸着せず押し倒す
+    if (this.stageObj.stage >= 7 && climbable?.type === 'tree') {
+      climbable = null;
+    }
+    // R2 移動の手触り改善: 地上逃走中のパウンス跳躍中、または地上(y<0.45)で前進せずに横/後ろへ回避中は壁面へ意図せず吸着しない
+    if (
+      climbable &&
+      this.position.y < 0.45 &&
+      (this.isPouncing || (hasInput && !inputState?.forward))
+    ) {
+      climbable = null;
+    }
 
-    if (climbable && !this.isFlying()) {
+    if (climbable && !this.isFlying() && !this.isUnderground) {
       const topY = climbable.type === 'building' ? climbable.roofY : climbable.tree.canopyY;
       const climbSpeed = this.spec.moveSpeed * 1.35 * Math.pow(this.worldScale, 0.45);
 
@@ -1209,36 +1897,73 @@ export class PlayerInsect {
       this.climbPitch = THREE.MathUtils.lerp(this.climbPitch, 0, 10 * dt);
     }
 
-    // 地形の高さ取得（登攀中の上面、屋上、水面浅瀬、段差スロープを考慮）
+    // 地形の高さ取得（UPDATE_1122 §3: 地上/地下で完全分離された地面高度を取得）
     let groundY = worldManager
-      ? worldManager.getGroundHeightAt(this.position.x, this.position.z, this.position.y, this.worldScale)
+      ? worldManager.getGroundHeightAt(
+          this.position.x,
+          this.position.z,
+          this.position.y,
+          this.worldScale,
+          this.isUnderground
+        )
       : 0;
 
-    // Stage 3+: 水面浅瀬走破（池や川の浅瀬でも沈まず水面を疾走）
-    if (this.stageObj.stage >= 3 && groundY < 0.05) {
+    // Stage 3+: 水面浅瀬走破（地上階層のみ。地下階層では負の高度をそのまま維持！）
+    if (!this.isUnderground && this.stageObj.stage >= 3 && groundY < 0.05 && groundY > -0.8) {
       groundY = Math.max(groundY, 0.02);
     }
 
-    // パウンス猛跳躍の放物線高度
+    // パウンス猛跳躍の放物線高度（地下では天井高を超えないようクランプ）
     let pounceHeight = 0;
     if (this.isPouncing && this.pounceTimer > 0) {
       const pProgress = 1.0 - (this.pounceTimer / 0.48);
       pounceHeight = Math.sin(pProgress * Math.PI) * this.pounceApexY;
     }
 
-    // トンボ飛行高度の補間
-    const targetFlight = this.isFlying()
-      ? Math.max(3.8, this.worldScale * this.spec.ability.flightAltitudeFactor)
-      : 0;
+    // トンボ飛行・高空巡航・上昇気流高度の補間（翅の部位損傷時は高度低下 §5-2, §6-4）
+    const wingAltMult = this.injuries.wings ? SURVIVAL_CONFIG.injuryTypes.wings.flightMult : 1.0;
+    let targetFlight = 0;
+    if (this.isHighAltitudeCruising && !this.isUnderground) {
+      const baseCruiseAlt = 22.0 + Math.min(24.0, (this.stageObj.stage - 1) * 4.5);
+      const updraftLift = this.activeUpdraft ? (this.activeUpdraft.liftY || 28) * 0.65 : 0;
+      targetFlight = (baseCruiseAlt + updraftLift) * wingAltMult;
+    } else if (this.speciesId === 'dragonfly' && this.abilityActiveTimer > 0) {
+      const altFactor = this.spec.ability.flightAltitudeFactor || 3.2;
+      const updraftLift = this.activeUpdraft ? (this.activeUpdraft.liftY || 28) * 0.5 : 0;
+      targetFlight = (Math.max(3.8, this.worldScale * altFactor) + updraftLift) * wingAltMult;
+    }
     this.flightOffset = THREE.MathUtils.lerp(this.flightOffset, targetFlight, 5.5 * dt);
 
     if (!this.isClimbingWall && !this.isClimbingTree) {
-      const targetY = groundY + this.flightOffset + pounceHeight;
+      let targetY = groundY + this.flightOffset + pounceHeight;
+      if (this.isUnderground) {
+        // 地下階層では天井（ceilingY - 0.6m）を超えないよう安全にクランプし、地上への突き抜けを防止
+        const ugBox = worldManager?.getUndergroundBoxAt
+          ? worldManager.getUndergroundBoxAt(this.position.x, this.position.z, 2.0)
+          : null;
+        const maxUgY = ugBox && ugBox.kind !== 'portal' ? (ugBox.ceilingY ?? -1.2) - 0.6 : -0.2;
+        targetY = Math.min(targetY, maxUgY);
+      }
       // 段差登坂時のスタックを防止（登り段差は素早くステップアップし引っかかりを解消）
-      const yFollowSpeed = targetY > this.position.y ? 20 : 12;
+      const yFollowSpeed = targetY > this.position.y ? 20 : 14;
       this.position.y = THREE.MathUtils.lerp(this.position.y, targetY, yFollowSpeed * dt);
     } else {
       this.position.y = Math.max(groundY, this.position.y);
+    }
+
+    // §5-1 引きずり運搬中（draggingEntity）の獲物をプレイヤーの大顎・背後に追従させ、地下階層も同期
+    if (this.draggingEntity) {
+      if (!this.draggingEntity.alive) {
+        this.draggingEntity = null;
+      } else {
+        const dragOffset = Math.max(0.85, (this.worldScale + this.draggingEntity.worldScale) * 0.45);
+        this.draggingEntity.position.x = this.position.x - Math.sin(this.yaw) * dragOffset;
+        this.draggingEntity.position.z = this.position.z - Math.cos(this.yaw) * dragOffset;
+        this.draggingEntity.position.y = this.position.y;
+        this.draggingEntity.isUnderground = this.isUnderground;
+        this.draggingEntity.forceUnderground = this.isUnderground;
+        this.draggingEntity.wasDraggedToSafety = this.safeZoneState?.isSafe || this.isUnderground;
+      }
     }
 
     // Stage 7 建造物破壊アタック判定（§5-2 / FIX_1121 衝突インパクト主体）
@@ -1281,16 +2006,28 @@ export class PlayerInsect {
           { cooldownSec: 0.65, oncePerSeq: false }
         );
       } else if (this.abilityActiveTimer > 0 && this.speciesId === 'ant') {
-        // アリ高速ダッシュ衝突インパクト
+        // アリ大顎つかみ圧砕＆ダッシュ衝突インパクト
         this._applyBuildingImpact(
           worldManager,
-          baseAttackRad * 1.1,
-          110,
-          'charge',
+          baseAttackRad * 1.12,
+          115,
+          'grab',
           soundManager,
           juiceManager,
           onEventText,
           { cooldownSec: 0.65, oncePerSeq: false }
+        );
+      } else if (this.abilityActiveTimer > 0 && this.speciesId === 'spider') {
+        // クモ糸引き倒しインパクト
+        this._applyBuildingImpact(
+          worldManager,
+          baseAttackRad * 1.2,
+          120,
+          'web_yank',
+          soundManager,
+          juiceManager,
+          onEventText,
+          { cooldownSec: 0.55, oncePerSeq: true }
         );
       } else if (this.isPouncing) {
         // パウンスクエイク衝撃波インパクト
@@ -1305,18 +2042,19 @@ export class PlayerInsect {
           { cooldownSec: 0.65, oncePerSeq: true }
         );
       } else {
-        // Stage 7 怪獣サイズ高速移動時の体当たりインパクト
+        // Stage 7 怪獣サイズ移動時の体当たりインパクト（歩行接触で小物を無傷→損傷→破壊の段階ダメージ、高速走行で建物にも波及）
         const curSpeed = Math.hypot(this.velocity.x, this.velocity.z);
-        if (curSpeed > maxSpeed * 0.6) {
+        if (curSpeed > maxSpeed * 0.20) {
+          const isFastRam = curSpeed > maxSpeed * 0.55;
           this._applyBuildingImpact(
             worldManager,
-            baseAttackRad * 0.85,
+            baseAttackRad * 0.92,
             75,
-            'charge',
+            'ram',
             soundManager,
             juiceManager,
             onEventText,
-            { cooldownSec: 0.9, oncePerSeq: false }
+            { cooldownSec: 0.85, oncePerSeq: false, propsOnly: !isFastRam }
           );
         }
       }

@@ -1,0 +1,19 @@
+[agy-run] skip gemini-4-argon-high (known exhausted)
+[agy-run] trying model: default at 2026-11-22T09:52:36+00:00
+root agent idle; waiting for 1 background task(s) to finish
+I am running a live reproduction diagnostic for Phase 1 cases (a) and (c) against `http://localhost:3100/` to observe the exact coordinates, ramp progress, surface material, and underground state transitions step by step. I'll analyze the output as soon as it finishes.
+Both minimal fixes have been applied to [js/world.js](file:///home/hatch/workspace/insect-game/js/world.js) and [js/insects.js](file:///home/hatch/workspace/insect-game/js/insects.js), logged to [UPDATE_1122_LOG.md](file:///home/hatch/workspace/insect-game/UPDATE_1122_LOG.md), and passed `node --check`. `tests/update_1122_phase1_qa.mjs` is currently running; I'll review the results once it finishes.
+Phase 1 QA re-run 1 confirmed that **(a) Underground Entry / Wall Collision / Exit / Size Limit** now passes cleanly (`x: -18, y: 0, z: -42.21, isUnderground: false`, verified visually in [a_17_exited_to_surface.png](file:///home/hatch/workspace/insect-game/recordings/update_1122/a_17_exited_to_surface.png)), along with (b), (d), and (e) with 0 console errors.
+
+Visual inspection of [c_06_inside_drainage_waterway_junction.png](file:///home/hatch/workspace/insect-game/recordings/update_1122/c_06_inside_drainage_waterway_junction.png) showed the drainage ramp surface material fix worked (`舗装路・石畳`), but the ant had picked up a Phase 2 leg injury (`-36%`) and carried prey (`-10%`) during (a), and the fixed `10 × 240ms` wall-clock `KeyW` hold under SwiftShader (`p50=2616.6ms`) released `KeyW` mid-ramp (`y: -4.91`). I adjusted the `KeyW` hold loops in [update_1122_phase1_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1122_phase1_qa.mjs) (keeping all acceptance assertions unchanged), logged the update in [UPDATE_1122_LOG.md](file:///home/hatch/workspace/insect-game/UPDATE_1122_LOG.md), and started the re-run. I'll check the outcome once it completes.
+`tests/update_1122_phase1_qa.mjs` **PASSED 5/5** ((a)–(e) all green, 0 console errors):
+- **(a)** Real-walk exit: `x: -18, y: 0, z: -41.75, isUnderground: false`, wall collision `wallMaxY: -8`, portal size limit distinguished — **PASSED**
+- **(b)** Under skyscrapers: `y: -10.5` / `-8.5`, `isClimbingWall: false` — **PASSED**
+- **(c)** Drainage grate entry: `x: 22, y: -8.36, z: -26.27, isUnderground: true, systemId: 'drainage_network', isStealthed: true, detectedBySurfaceHuman: false` (visually verified in [03_drainage_underground_waterway.png](file:///home/hatch/workspace/insect-game/recordings/update_1122/03_drainage_underground_waterway.png)) — **PASSED**
+- **(d)** Forest zero vehicles: `0/31` — **PASSED**
+- **(e)** Forest stealth & occlusion — **PASSED**
+
+I logged the Phase 1 pass in [UPDATE_1122_LOG.md](file:///home/hatch/workspace/insect-game/UPDATE_1122_LOG.md) and kicked off `tests/update_1122_phase2_qa.mjs` followed sequentially by `tests/update_1122_phase3_qa.mjs`. Waiting for completion.
+`tests/update_1122_phase2_qa.mjs` **PASSED 4/4** ((a)–(d) all green, 0 console errors).
+
+During `tests/update_1122_phase3_qa.mjs`, only the Kansai regional underground entry failed. Inspecting [p3_06_kansai_regional_underground.png](file:///home/hatch/workspace/insect-game/recordings/update_1122/p3_06_kansai_regional_underground.png) and [js/prey.js](file:///home/hatch/workspace/insect-game/js/prey.js#L974) revealed that the surface pedestrian (`通天閣・新世界の歩行者`) was spawned at `(-1536, 496)`—dead center inside `portal_kns_large` (`x: -1544..-1528, z: 486..506`)—blocking and knocking back the player in the portal archway. I moved that spawn to `(-1562, 492)`, logged the fix to [UPDATE_1122_LOG.md](file:///home/hatch/workspace/insect-game/UPDATE_1122_LOG.md), and started the `tests/update_1122_phase3_qa.mjs` re-run. Waiting for completion.

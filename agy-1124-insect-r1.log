@@ -1,0 +1,48 @@
+[agy-run] skip gemini-4-argon-high (known exhausted)
+[agy-run] trying model: default at 2026-11-24T00:28:59+09:00
+[agy-run] skip gemini-4-argon-high (known exhausted)
+[agy-run] trying model: default at 2026-11-24T00:47:16+09:00
+root agent idle; waiting for 1 background task(s) to finish
+[agy-run] skip gemini-4-argon-high (known exhausted)
+[agy-run] trying model: default at 2026-11-24T02:32:14+09:00
+root agent idle; waiting for 1 background task(s) to finish
+Waiting for Batch A of the regression test suites (`core_phase1_qa`, `reward_growth_qa`, `fix_1121_qa`, `full_spec_qa`) to finish running sequentially.
+Running a quick startup diagnostic on `http://localhost:3100/` to inspect why `core_phase1_qa.mjs` timed out waiting for `.insect-card`.
+Running regression Batch A (`core_phase1_qa.mjs`, `reward_growth_qa.mjs`, `fix_1121_qa.mjs`, `full_spec_qa.mjs`) sequentially. Waiting for completion.
+Running regression Batch B (`update_1120_full_qa.mjs`, `update_1122_phase1_qa.mjs`, `update_1122_phase2_qa.mjs`, `update_1122_phase3_qa.mjs`, and `game-harness/playtest.mjs`) sequentially. Waiting for completion.
+Running `tests/update_1122_phase2_qa.mjs`, `tests/update_1122_phase3_qa.mjs`, and `~/workspace/game-harness/playtest.mjs` sequentially after fixing the missing `observedStates.add('consumed')` inside the feeding-completion wait loop in `tests/update_1122_phase2_qa.mjs`. Waiting for completion.
+[agy-run] skip gemini-4-argon-high (known exhausted)
+[agy-run] trying model: default at 2026-11-24T04:29:40+09:00
+root agent idle; waiting for 1 background task(s) to finish
+現在、残りの検証3本（`tests/update_1122_phase2_qa.mjs` → `tests/update_1122_phase3_qa.mjs` → `~/workspace/game-harness/playtest.mjs`）を直列で実行中です。完了通知を待って結果・スクショを目視確認し、`ROUND_LOG_1124.md` に最終報告を追記します。
+夜間ループ 1124 / 昆虫ゲーム R1「破壊の全面化」の実装および全検証が完了しました。進捗と最終報告（やったこと／やってないこと／相談したいこと）を [ROUND_LOG_1124.md](file:///home/hatch/workspace/insect-game/ROUND_LOG_1124.md) に追記済みです。
+
+### 検証結果サマリー（コンソールエラー 0件・全スイート合格）
+
+- **新規 QA ([round_1124_r1_qa.mjs](file:///home/hatch/workspace/insect-game/tests/round_1124_r1_qa.mjs))**: **PASSED（Console Errors: 0）**
+  - 破壊対象：静的 **749** ＋ 動的走行車両 **31** ＝ **計 780 オブジェクト**（`building: 55`, `tree: 437`, `vehicle: 53`, `streetlight: 60`, `guardrail: 90`, `vending: 12`, `sign: 36`, `fence: 31`, `bench: 6`）。森林内車両 `0`。
+  - **Stage 6 非破壊**: 全8小物カテゴリ＋動的走行車両（**9 / 9**）すべて無傷維持。
+  - **Stage 7 破壊＆段階ダメージ**: 全8小物カテゴリ＋動的走行車両（**9 / 9**）すべて実キーボード操作で破壊確認（段階ダメージ `pristine → cracked → collapsed` 確認）。
+  - **連鎖（二次被害）**: 連鎖イベント **38件**（連鎖破壊小物 **28件**）。
+  - **昆虫5種技別破壊表現**: カブトムシ（`charge`）・カマキリ（`slash`）・アリ（`grab`）・クモ（`web_yank`）・トンボ（`dive`）すべて実操作合格。
+  - **残骸持続＆遠距離掃除・性能（SwiftShader）**: InstancedMesh 残骸プール（最大 +3 DrawCall）で **637破片** 持続 → 北森移動後に **0** へ自動回収（累計 **754** 掃除）。DrawCalls 都心破壊中 `2,677` → 北森 `393`、`frameTimeMs` `p50=4083.1ms / p95=4866.4ms / p99=4899.8ms / max=4916.4ms`。
+  - 証跡：[round_1124_r1_report.json](file:///home/hatch/workspace/insect-game/recordings/round_1124_r1/round_1124_r1_report.json)、[r1_prop_destruction_showcase.mp4](file:///home/hatch/workspace/insect-game/recordings/round_1124_r1/r1_prop_destruction_showcase.mp4)、スクショ8枚（`recordings/round_1124_r1/01_stage6_intact.png` 〜 `08_dragonfly_dive_prop.png`）。
+- **既存テスト全10スイート（従来7＋Phase QA 3）**: **10 / 10 合格（すべて最終コード変更以降に直列同期実行、Console Errors: 0）**
+  - 従来7本：`playtest_qa`, `weakness_fix_qa`, `core_phase1_qa`, `reward_growth_qa`, `fix_1121_qa`（DC=699）, `full_spec_qa`（人間実寸 1.71m / DC=1110）, `update_1120_full_qa`（DC=2975）
+  - Phase QA 3本：
+    - `update_1122_phase1_qa`（5/5 PASSED, 森林車両 0/31, 森・樹冠・遮蔽ステルス維持, DC=3636, SwiftShader p50=2616.5ms）
+    - `update_1122_phase2_qa`（4/4 PASSED, 段階狩り・捕食脆弱性・負傷回復・速度検知差, DC=2069, SwiftShader p50=3499.8ms ※シナリオ (c) の地下徘徊生物退避をテスト側に最小追記）
+    - `update_1122_phase3_qa`（PASSED, 9地域・29ランドマーク・11地下・森林車両 0, DC=120, SwiftShader p50=1316.6ms）
+- **実入力プレイテスト（`~/workspace/game-harness/playtest.mjs`）**: **PASS**
+  - レポート：[harness_playtest_r1.json](file:///home/hatch/workspace/insect-game/recordings/round_1124_r1/harness_playtest_r1.json)（`pass: true`, `titleReached: true`, `playingReached: true`, `consoleErrors: 0`, `pageErrors: 0`, `failedRequests: 0`, `httpErrors: 0`）。
+  - スクショ3枚（`recordings/round_1124_r1/harness_shots_r1/01-title.png`, `02-ingame.png`, `03-after-play.png`）目視確認済み。
+
+### 変更ファイル一覧
+- 実装：[world.js](file:///home/hatch/workspace/insect-game/js/world.js), [insects.js](file:///home/hatch/workspace/insect-game/js/insects.js), [prey.js](file:///home/hatch/workspace/insect-game/js/prey.js), [main.js](file:///home/hatch/workspace/insect-game/js/main.js), [juice.js](file:///home/hatch/workspace/insect-game/js/juice.js), [sound.js](file:///home/hatch/workspace/insect-game/js/sound.js)
+- テスト：[round_1124_r1_qa.mjs](file:///home/hatch/workspace/insect-game/tests/round_1124_r1_qa.mjs), [update_1122_phase2_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1122_phase2_qa.mjs)
+- ログ：[ROUND_LOG_1124.md](file:///home/hatch/workspace/insect-game/ROUND_LOG_1124.md)
+
+### 未検証・禁止事項確認
+- GitHub への push は未実施。人間の実寸スケール（1.71m）および森・樹冠・視線遮蔽ステルス仕様を維持。
+- 実機 GPU 上でのフレームタイム分布、Web Audio の実音声再生、地方8都市への街路小物展開は未検証／未実施として [ROUND_LOG_1124.md](file:///home/hatch/workspace/insect-game/ROUND_LOG_1124.md) に明記しました。
+[agy-run] success with model: default

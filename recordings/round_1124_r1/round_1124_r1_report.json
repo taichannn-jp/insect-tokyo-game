@@ -1,0 +1,438 @@
+{
+  "timestamp": "2026-11-24T02:18:45.207Z",
+  "rendererBackend": "SwiftShader (headless Chromium)",
+  "passed": true,
+  "errors": [],
+  "inventory": {
+    "building": 57,
+    "tree": 437,
+    "vehicle": 53,
+    "streetlight": 60,
+    "guardrail": 90,
+    "vending": 11,
+    "sign": 36,
+    "fence": 31,
+    "bench": 5,
+    "dynamicVehicle": 31,
+    "totalStatic": 749
+  },
+  "forestZeroVehicles": true,
+  "stage6Results": {
+    "tree": {
+      "found": true,
+      "stage": 6,
+      "name": "樹木(zelkova)",
+      "hpBefore": 125,
+      "hpAfter": 125,
+      "stateAfter": "pristine",
+      "intact": true
+    },
+    "vehicle": {
+      "found": true,
+      "stage": 6,
+      "name": "沿道駐車車両",
+      "hpBefore": 110,
+      "hpAfter": 110,
+      "stateAfter": "pristine",
+      "intact": true
+    },
+    "streetlight": {
+      "found": true,
+      "stage": 6,
+      "name": "街灯",
+      "hpBefore": 75,
+      "hpAfter": 75,
+      "stateAfter": "pristine",
+      "intact": true
+    },
+    "guardrail": {
+      "found": true,
+      "stage": 6,
+      "name": "道路ガードレール",
+      "hpBefore": 70,
+      "hpAfter": 70,
+      "stateAfter": "pristine",
+      "intact": true
+    },
+    "vending": {
+      "found": true,
+      "stage": 6,
+      "name": "自動販売機",
+      "hpBefore": 80,
+      "hpAfter": 80,
+      "stateAfter": "pristine",
+      "intact": true
+    },
+    "sign": {
+      "found": true,
+      "stage": 6,
+      "name": "街頭標識・看板",
+      "hpBefore": 75,
+      "hpAfter": 75,
+      "stateAfter": "pristine",
+      "intact": true
+    },
+    "fence": {
+      "found": true,
+      "stage": 6,
+      "name": "都市フェンス・公園柵",
+      "hpBefore": 70,
+      "hpAfter": 70,
+      "stateAfter": "pristine",
+      "intact": true
+    },
+    "bench": {
+      "found": true,
+      "stage": 6,
+      "name": "公園ベンチ",
+      "hpBefore": 65,
+      "hpAfter": 65,
+      "stateAfter": "pristine",
+      "intact": true
+    },
+    "dynamicVehicle": {
+      "found": true,
+      "name": "芝公園通りコンパクトカー",
+      "hpBefore": 110,
+      "hpAfter": 110,
+      "stateAfter": "pristine",
+      "intact": true
+    }
+  },
+  "stage7Results": {
+    "tree": {
+      "found": true,
+      "name": "樹木(zelkova)",
+      "hpBefore": 125,
+      "crackedSnapshot": null,
+      "crackedObserved": false,
+      "finalSnapshot": {
+        "state": "collapsed",
+        "hp": 0,
+        "maxHp": 125,
+        "hitCount": 1,
+        "style": "charge",
+        "climbTreeCollapsed": true
+      },
+      "collapsed": true,
+      "debrisActive": 32
+    },
+    "vehicle": {
+      "found": true,
+      "name": "沿道駐車車両",
+      "hpBefore": 110,
+      "crackedSnapshot": {
+        "state": "cracked",
+        "hp": 65,
+        "maxHp": 110,
+        "hitCount": 1
+      },
+      "crackedObserved": true,
+      "finalSnapshot": {
+        "state": "collapsed",
+        "hp": 0,
+        "maxHp": 110,
+        "hitCount": 2,
+        "style": "charge",
+        "climbTreeCollapsed": null
+      },
+      "collapsed": true,
+      "debrisActive": 363
+    },
+    "streetlight": {
+      "found": true,
+      "name": "街灯",
+      "hpBefore": 75,
+      "crackedSnapshot": {
+        "state": "cracked",
+        "hp": 30,
+        "maxHp": 75,
+        "hitCount": 1
+      },
+      "crackedObserved": true,
+      "finalSnapshot": {
+        "state": "collapsed",
+        "hp": 0,
+        "maxHp": 75,
+        "hitCount": 2,
+        "style": "charge",
+        "climbTreeCollapsed": null
+      },
+      "collapsed": true,
+      "debrisActive": 568
+    },
+    "guardrail": {
+      "found": true,
+      "name": "道路ガードレール",
+      "hpBefore": 70,
+      "crackedSnapshot": {
+        "state": "cracked",
+        "hp": 25,
+        "maxHp": 70,
+        "hitCount": 1
+      },
+      "crackedObserved": true,
+      "finalSnapshot": {
+        "state": "collapsed",
+        "hp": 0,
+        "maxHp": 70,
+        "hitCount": 2,
+        "style": "charge",
+        "climbTreeCollapsed": null
+      },
+      "collapsed": true,
+      "debrisActive": 609
+    },
+    "vending": {
+      "found": true,
+      "name": "自動販売機",
+      "hpBefore": 80,
+      "crackedSnapshot": {
+        "state": "cracked",
+        "hp": 35,
+        "maxHp": 80,
+        "hitCount": 1
+      },
+      "crackedObserved": true,
+      "finalSnapshot": {
+        "state": "collapsed",
+        "hp": 0,
+        "maxHp": 80,
+        "hitCount": 2,
+        "style": "charge",
+        "climbTreeCollapsed": null
+      },
+      "collapsed": true,
+      "debrisActive": 626
+    },
+    "sign": {
+      "found": true,
+      "name": "街頭標識・看板",
+      "hpBefore": 75,
+      "crackedSnapshot": {
+        "state": "cracked",
+        "hp": 30,
+        "maxHp": 75,
+        "hitCount": 1
+      },
+      "crackedObserved": true,
+      "finalSnapshot": {
+        "state": "collapsed",
+        "hp": 0,
+        "maxHp": 75,
+        "hitCount": 2,
+        "style": "charge",
+        "climbTreeCollapsed": null
+      },
+      "collapsed": true,
+      "debrisActive": 643
+    },
+    "fence": {
+      "found": true,
+      "name": "都市フェンス・公園柵",
+      "hpBefore": 70,
+      "crackedSnapshot": null,
+      "crackedObserved": false,
+      "finalSnapshot": {
+        "state": "collapsed",
+        "hp": 0,
+        "maxHp": 70,
+        "hitCount": 1,
+        "style": "charge",
+        "climbTreeCollapsed": null
+      },
+      "collapsed": true,
+      "debrisActive": 651
+    },
+    "bench": {
+      "found": true,
+      "name": "公園ベンチ",
+      "hpBefore": 65,
+      "crackedSnapshot": {
+        "state": "cracked",
+        "hp": 20,
+        "maxHp": 65,
+        "hitCount": 1
+      },
+      "crackedObserved": true,
+      "finalSnapshot": {
+        "state": "collapsed",
+        "hp": 0,
+        "maxHp": 65,
+        "hitCount": 2,
+        "style": "charge",
+        "climbTreeCollapsed": null
+      },
+      "collapsed": true,
+      "debrisActive": 661
+    },
+    "dynamicVehicle": {
+      "found": true,
+      "name": "芝公園通りコンパクトカー",
+      "hpBefore": 110,
+      "crackedSnapshot": {
+        "state": "cracked",
+        "hp": 62,
+        "maxHp": 110
+      },
+      "crackedObserved": true,
+      "finalSnapshot": {
+        "state": "collapsed",
+        "hp": 0,
+        "maxHp": 110,
+        "wreckTimer": 65,
+        "style": "charge",
+        "alive": true
+      },
+      "collapsed": true,
+      "wreckPersists": true
+    }
+  },
+  "stagedDamageCount": 7,
+  "cascadeResult": {
+    "triggered": true,
+    "cascadeCountBefore": 32,
+    "cascadeCountAfter": 35,
+    "cascadedPropsTotal": 24,
+    "neighborState": "collapsed",
+    "neighborDestroyedByCascade": false,
+    "sampleCascadedNames": [
+      "樹木(sakura)(tree)",
+      "樹木(sakura)(tree)",
+      "樹木(camphor)(tree)",
+      "樹木(zelkova)(tree)",
+      "街路樹(tree)"
+    ]
+  },
+  "debrisBeforeCleanup": {
+    "activeDebrisCount": 608,
+    "cleanedDebrisCount": 156,
+    "totalDestroyed": 107,
+    "byCategory": {
+      "building": 5,
+      "tree": 18,
+      "vehicle": 22,
+      "streetlight": 11,
+      "guardrail": 23,
+      "vending": 3,
+      "sign": 13,
+      "fence": 9,
+      "bench": 3
+    },
+    "drawCalls": 2699,
+    "triangles": 192409,
+    "frameTimeMs": {
+      "p50": 3983.1,
+      "p95": 4666.5,
+      "p99": 4933.1,
+      "max": 4966.5,
+      "avg": 3627.97,
+      "samples": 115
+    }
+  },
+  "debrisAfterCleanup": {
+    "activeDebrisCount": 0,
+    "cleanedDebrisCount": 774,
+    "drawCalls": 404,
+    "triangles": 34400,
+    "frameTimeMs": {
+      "p50": 3983.1,
+      "p95": 4666.5,
+      "p99": 4933.1,
+      "max": 4966.5,
+      "avg": 3627.97,
+      "samples": 115
+    }
+  },
+  "debrisPersistedAndCleaned": true,
+  "speciesStyleResults": {
+    "カブトムシ": {
+      "speciesId": "beetle",
+      "targetName": "樹木(sakura)",
+      "targetCategory": "tree",
+      "expectedStyle": "charge",
+      "actualStyle": "charge",
+      "state": "collapsed",
+      "pose": {
+        "offsetX": 0,
+        "offsetZ": -1.93,
+        "scaleX": 1,
+        "scaleY": 0.79
+      },
+      "passed": true
+    },
+    "カマキリ": {
+      "speciesId": "mantis",
+      "targetName": "樹木(sakura)",
+      "targetCategory": "tree",
+      "expectedStyle": "slash",
+      "actualStyle": "slash",
+      "state": "collapsed",
+      "pose": {
+        "offsetX": -1.17,
+        "offsetZ": 0,
+        "scaleX": 1,
+        "scaleY": 0.83
+      },
+      "passed": true
+    },
+    "アリ": {
+      "speciesId": "ant",
+      "targetName": "樹木(sakura)",
+      "targetCategory": "tree",
+      "expectedStyle": "grab",
+      "actualStyle": "grab",
+      "state": "cracked",
+      "pose": {
+        "offsetX": 0,
+        "offsetZ": -0.67,
+        "scaleX": 0.92,
+        "scaleY": 0.91
+      },
+      "passed": true
+    },
+    "クモ": {
+      "speciesId": "spider",
+      "targetName": "樹木(sakura)",
+      "targetCategory": "tree",
+      "expectedStyle": "web_yank",
+      "actualStyle": "web_yank",
+      "state": "cracked",
+      "pose": {
+        "offsetX": 0,
+        "offsetZ": 0.69,
+        "scaleX": 1,
+        "scaleY": 0.9
+      },
+      "passed": true
+    },
+    "トンボ": {
+      "speciesId": "dragonfly",
+      "targetName": "樹木(sakura)",
+      "targetCategory": "tree",
+      "expectedStyle": "dive",
+      "actualStyle": "dive",
+      "state": "cracked",
+      "pose": {
+        "offsetX": 0,
+        "offsetZ": -0.69,
+        "scaleX": 1,
+        "scaleY": 0.84
+      },
+      "passed": true
+    }
+  },
+  "artifacts": {
+    "video": "/home/hatch/workspace/insect-game/recordings/round_1124_r1/r1_prop_destruction_showcase.mp4",
+    "screenshots": [
+      "/home/hatch/workspace/insect-game/recordings/round_1124_r1/01_stage6_intact.png",
+      "/home/hatch/workspace/insect-game/recordings/round_1124_r1/02_stage7_tree_collapsed.png",
+      "/home/hatch/workspace/insect-game/recordings/round_1124_r1/03_stage7_street_props_destruction.png",
+      "/home/hatch/workspace/insect-game/recordings/round_1124_r1/04_stage7_parked_vehicle_wreck.png",
+      "/home/hatch/workspace/insect-game/recordings/round_1124_r1/05_stage7_cascade_destruction.png",
+      "/home/hatch/workspace/insect-game/recordings/round_1124_r1/06_mantis_slash_prop.png",
+      "/home/hatch/workspace/insect-game/recordings/round_1124_r1/07_ant_grab_prop.png",
+      "/home/hatch/workspace/insect-game/recordings/round_1124_r1/08_dragonfly_dive_prop.png"
+    ]
+  }
+}

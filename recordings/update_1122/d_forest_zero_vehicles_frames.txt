@@ -1,0 +1,9 @@
+file '/home/hatch/workspace/insect-game/recordings/update_1122/d_00_north_forest_patrol_start.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/d_01_north_forest_walk_0.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/d_02_north_forest_walk_2.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/d_03_north_forest_walk_4.png'
+duration 0.24
+file '/home/hatch/workspace/insect-game/recordings/update_1122/d_03_north_forest_walk_4.png'

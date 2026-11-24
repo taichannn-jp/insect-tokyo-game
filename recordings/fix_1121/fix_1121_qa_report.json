@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-11-21T16:10:02.648Z",
+  "timestamp": "2026-11-24T00:34:48.241Z",
   "rendererBackend": "SwiftShader (headless Chromium)",
   "errors": [],
   "selectionCheck": {
@@ -9,21 +9,21 @@
   },
   "normalLogMetrics": {
     "barW": 670,
-    "barH": 69,
+    "barH": 89,
     "logW": 644,
     "logH": 30,
-    "rightPanelBottom": 684,
+    "rightPanelBottom": 700,
     "overlapWithHint": false,
     "overlapWithRightPanel": false
   },
   "warningLogMetrics": {
-    "text": "⚠️ 丸の内役員専用黒塗りハイヤー から痛恨の一撃！ HP -46（ノックバック回避！）",
+    "text": "⚠️ 丸の内仲通り役員専用黒塗りハイヤー から痛恨の一撃！ HP -46 / 🩹脚の損傷（安全地帯へ退避せよ！）",
     "hasDangerClass": true,
     "barHasDanger": true,
     "barW": 670,
-    "barH": 69,
+    "barH": 104,
     "logW": 644,
-    "logH": 30,
+    "logH": 45,
     "writingMode": "horizontal-tb",
     "bgImage": "linear-gradient(90deg, rgba(153, 27, 27, 0.92), rgba(220, 38, 38, 0.88), rgba(153, 27, 27, 0.92))",
     "overlapWithHint": false,
@@ -34,7 +34,7 @@
     "internalH": 504,
     "cssW": 258,
     "cssH": 241,
-    "header": "日本・東京ワールドレーダー（17地区＋ミニ日本）",
+    "header": "🗺️ ミニ日本全土レーダー（北海道〜沖縄・全9地域）【地上階層】",
     "guide": "中央: 東京17地区 / 北: 奥羽森林 / 西: 武蔵野田園 / 南: 相模郊外 / 東: 東京湾埠頭",
     "hasOldLabel": false
   },
@@ -73,26 +73,26 @@
       "hp": 0,
       "maxHp": 760,
       "hitCount": 6,
-      "rotZ": 0.88,
-      "scaleY": 0.59
+      "rotZ": 0.96,
+      "scaleY": 0.56
     },
     "videoPath": "/home/hatch/workspace/insect-game/recordings/fix_1121_skytree_collapse.mp4",
     "collapsedScreenshot": "/home/hatch/workspace/insect-game/recordings/fix_1121/04_skytree_collapsed.png"
   },
   "perfAndCounts": {
-    "loadedDestructibles": 92,
-    "totalDestructibleRecipes": 110,
+    "loadedDestructibles": 96,
+    "totalDestructibleRecipes": 143,
     "loadedLandmarks": [
       "東京都庁",
       "東京駅赤レンガ駅舎",
       "浅草寺・雷門",
       "六本木ヒルズ森タワー",
-      "SHIBUYA 109",
       "東京タワー",
       "レインボーブリッジ",
+      "渋谷駅ビル",
       "浅草寺・五重塔",
       "東京スカイツリー",
-      "渋谷駅ビル",
+      "SHIBUYA 109",
       "お台場球体展望ビル",
       "お台場大観覧車",
       "池袋サンシャイン60",
@@ -100,20 +100,20 @@
       "豊洲市場・水産仲卸棟",
       "豊洲埠頭ガントリークレーン"
     ],
-    "bucketCount": 23,
+    "bucketCount": 279,
     "statsAtSkytree": {
       "fps": 20,
-      "drawCalls": 123,
-      "triangles": 8888,
-      "nearChunks": 26,
-      "midChunks": 26
+      "drawCalls": 1041,
+      "triangles": 95198,
+      "nearChunks": 22,
+      "midChunks": 28
     },
     "statsAtCenter": {
       "fps": 20,
-      "drawCalls": 1236,
-      "triangles": 82968,
-      "nearChunks": 26,
-      "midChunks": 27
+      "drawCalls": 1041,
+      "triangles": 95198,
+      "nearChunks": 17,
+      "midChunks": 33
     }
   },
   "screenshots": {

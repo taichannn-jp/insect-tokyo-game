@@ -1,0 +1,23 @@
+{
+  "url": "http://localhost:3100/",
+  "startedAt": "2026-11-22T05:55:53.620Z",
+  "checkpoints": {
+    "titleReached": true,
+    "01-title": "/home/hatch/workspace/insect-game/recordings/update_1122/harness_shots_p2/01-title.png",
+    "02-ingame": "/home/hatch/workspace/insect-game/recordings/update_1122/harness_shots_p2/02-ingame.png",
+    "03-after-play": "/home/hatch/workspace/insect-game/recordings/update_1122/harness_shots_p2/03-after-play.png"
+  },
+  "consoleErrors": [],
+  "consoleErrorsFavicon": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "httpErrors": [],
+  "httpFavicon404": false,
+  "pass": true,
+  "counts": {
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  }
+}

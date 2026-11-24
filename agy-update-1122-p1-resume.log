@@ -1,0 +1,87 @@
+[agy-run] trying model: gemini-4-argon-high at 2026-11-22T02:34:09+00:00
+root agent idle; waiting for 1 background task(s) to finish
+`tests/update_1122_phase1_qa.mjs` の実行を開始しました。完了通知を待ってから既存テスト全本および `game-harness/playtest.mjs` の同期実行へ進みます。
+`tests/update_1122_phase1_qa.mjs` が全項目 PASSED（Console Errors: 0）で完走し、生成されたスクリーンショット5枚の目視確認も完了しました。現在、既存テスト7本の直列同期実行（`task-25`）を進行中です。完了通知を待ってから `game-harness/playtest.mjs` の実行と最終報告へ進みます。
+`game-harness/playtest.mjs` をローカル配信（`http://localhost:3100/`）に対して実行中です（`task-43`）。完了通知を待ってから結果を記録し、最終報告を `UPDATE_1122_LOG.md` にまとめます。
+VM再起動により停止していた `Xvfb :99` を起動し、`game-harness/playtest.mjs` を再実行中です（`task-54`）。完了通知を待ちます。
+`Xvfb :99` ソケット（`/tmp/.X11-unix/X99`）の稼働を確認し、`game-harness/playtest.mjs` を実行中です（`task-64`）。完了通知を待ちます。
+# UPDATE_1122 Phase 1（§1〜§4）受け入れQA完走＆最終報告
+
+先行ジョブの実装をそのまま引き継ぎ、Phase 1 受け入れQA（[update_1122_phase1_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1122_phase1_qa.mjs)）、既存テスト全本、および検証ハーネス（[playtest.mjs](file:///home/hatch/workspace/game-harness/playtest.mjs)）をすべて直列同期実行し、全緑を確認しました。最終報告は [UPDATE_1122_LOG.md](file:///home/hatch/workspace/insect-game/UPDATE_1122_LOG.md) に記録済みです。
+
+---
+
+## 1. テスト・受け入れ検証結果（8/8 合格 + game-harness 合格）
+
+### Phase 1 受け入れ5項目（[update_1122_phase1_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1122_phase1_qa.mjs)）
+- **(a) 地下の出入りと壁衝突で排出されない**: **PASSED**
+  - 上野公園・蟻塚の巣穴口（`x=-18, z=-43`）から実キーボード操作（`KeyW`）でスロープを下り地下大巣穴（`y=-8.0m`, `isUnderground: true`）へ進入。ミニマップが地下階層レーダーへ自動切替し、HUDに最寄り出口コンパスが表示されることを確認。
+  - 地下の東壁（`x=16`）へ実操作で連続衝突しても `x=14.97, y=-8.0m, isUnderground: true, hitWall: true` で止まり、地上へ排出されないことを確認。続いて出口スロープを実操作で登り地上（`y=0, isUnderground: false`）へ帰還。
+  - Stage 4 時に狭口（`maxStage: 3`）がブロックされ、大型口（`maxStage: 4`）は進入可能であることを確認。
+  - 証跡: [a_underground_entry_wall_exit.mp4](file:///home/hatch/workspace/insect-game/recordings/update_1122/a_underground_entry_wall_exit.mp4), [01_underground_chamber_and_minimap.png](file:///home/hatch/workspace/insect-game/recordings/update_1122/01_underground_chamber_and_minimap.png)
+- **(b) ビル真下の地下で強制浮上しない**: **PASSED**
+  - 西新宿超高層オフィスビル（`x=-110, z=-58`）真下の新宿地下駅広間（`y=-10.5m`）および丸の内超高層タワー北棟真下の丸の内地下広場を実キーボード操作（`KeyW`）で横断し、`isUnderground: true`, `isClimbingWall: false`, 高度 `y=-10.5m`（丸の内スロープ接続部で `-8.5m`）を維持し、強制浮上が一切発生しないことを確認。
+  - 証跡: [b_under_building_no_forced_float.mp4](file:///home/hatch/workspace/insect-game/recordings/update_1122/b_under_building_no_forced_float.mp4), [02_under_shinjuku_skyscraper_no_float.png](file:///home/hatch/workspace/insect-game/recordings/update_1122/02_under_shinjuku_skyscraper_no_float.png)
+- **(c) 排水溝から地下ネットワークへ入れる**: **PASSED**
+  - 上野南・排水グレーチング口（`x=22, z=-41.2`）から実キーボード操作（`KeyW`）で地下排水路ネットワーク（`drainage_network`, `y=-7.6m`, `isUnderground: true`）へ潜入し、隠蔽状態（`排水溝・地下 (擬態)`）となって真上の地上にいる人間から検知されない（`detectedBySurfaceHuman: false`）ことを確認。
+  - 証跡: [c_drainage_underground_network.mp4](file:///home/hatch/workspace/insect-game/recordings/update_1122/c_drainage_underground_network.mp4), [03_drainage_underground_waterway.png](file:///home/hatch/workspace/insect-game/recordings/update_1122/03_drainage_underground_waterway.png)
+- **(d) 森に車両が存在しない**: **PASSED**
+  - 北森（奥羽・北関東広大森林 `x=0, z=-410`）を実操作で移動しながら全31台の車両座標を監査し、森・自然ゾーン内の車両が `0台`（`vehiclesInForestCount: 0`）であること、および森境界へ向けて100ステップ走行シミュレーションしても道路境界でUターンし森へ一切入らない（`enteredForestDuringSim: false`）ことを確認。
+  - 証跡: [d_forest_zero_vehicles.mp4](file:///home/hatch/workspace/insect-game/recordings/update_1122/d_forest_zero_vehicles.mp4), [04_north_forest_zero_vehicles.png](file:///home/hatch/workspace/insect-game/recordings/update_1122/04_north_forest_zero_vehicles.png)
+- **(e) 森で仕様距離から人間に検知されない**: **PASSED**
+  - 北森の樹冠下・巨木の遮蔽下で人間へ仕様距離（16m→10.11m）まで実操作接近し、全サンプルで `canDetect: false`, `detectRange: 0`, `isStealthed: true`（`inForest: true`, `underCanopy: true`, `isOccluded: true`）を確認。また開けた道路上（距離3.2m）では人間から検知され（`canDetect: true`）、間に遮蔽物（樹木・建物）を挟むと視線遮蔽（`isOccluded: true, canDetect: false`）で検知されないことを確認。
+  - 証跡: [e_forest_human_stealth.mp4](file:///home/hatch/workspace/insect-game/recordings/update_1122/e_forest_human_stealth.mp4), [05_forest_stealth_undetected_by_human.png](file:///home/hatch/workspace/insect-game/recordings/update_1122/05_forest_stealth_undetected_by_human.png)
+
+### 既存テスト全本（直列同期実行：8 / 8 スイート合格）
+1. [update_1122_phase1_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1122_phase1_qa.mjs): **PASSED**（exit 0, errors 0）
+2. [playtest_qa.mjs](file:///home/hatch/workspace/insect-game/tests/playtest_qa.mjs): **PASSED**（exit 0, errors 0）
+3. [weakness_fix_qa.mjs](file:///home/hatch/workspace/insect-game/tests/weakness_fix_qa.mjs): **PASSED**（exit 0, errors 0）
+4. [core_phase1_qa.mjs](file:///home/hatch/workspace/insect-game/tests/core_phase1_qa.mjs): **PASSED**（exit 0, errors 0）
+5. [full_spec_qa.mjs](file:///home/hatch/workspace/insect-game/tests/full_spec_qa.mjs): **PASSED**（exit 0, errors 0）
+6. [fix_1121_qa.mjs](file:///home/hatch/workspace/insect-game/tests/fix_1121_qa.mjs): **PASSED**（exit 0, errors 0）
+7. [reward_growth_qa.mjs](file:///home/hatch/workspace/insect-game/tests/reward_growth_qa.mjs): **PASSED**（exit 0, errors 0）
+8. [update_1120_full_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1120_full_qa.mjs): **PASSED**（exit 0, errors 0）
+
+### 検証ハーネス（[playtest.mjs](file:///home/hatch/workspace/game-harness/playtest.mjs)）
+- レポート: [harness_playtest_report.json](file:///home/hatch/workspace/insect-game/recordings/update_1122/harness_playtest_report.json)
+- 結果: **`pass: true`**（`titleReached: true`, `playingReached: true`, `consoleErrors: 0`, `pageErrors: 0`, `failedRequests: 0`, `httpErrors: 0`）
+- チェックポイントスクショ:
+  - [01-title.png](file:///home/hatch/workspace/insect-game/recordings/update_1122/harness_shots/01-title.png)
+  - [02-ingame.png](file:///home/hatch/workspace/insect-game/recordings/update_1122/harness_shots/02-ingame.png)
+  - [03-after-play.png](file:///home/hatch/workspace/insect-game/recordings/update_1122/harness_shots/03-after-play.png)
+
+---
+
+## 2. コンソールエラー・DrawCalls・フレームタイム分布（`getStreamingStats()` 外部実測）
+
+- **Console Errors / Page Errors / Failed Requests**: **0件**
+- **フレームタイム分布（SwiftShader ヘッドレス環境・実プレイ移動中 直近180フレーム）**:
+  - **p50**: `2099.9 ms`
+  - **p95**: `4599.8 ms`
+  - **p99**: `4899.9 ms`
+  - **最悪フレーム (max)**: `4916.6 ms`
+  - **平均 (avg)**: `2376.11 ms`
+- **DrawCalls / Triangles / チャンク数**:
+  - **DrawCalls**: `3514`（17地区巡回時は地区密度に応じ `164〜3437`、上野初期スポーン時は `1543`）
+  - **Triangles**: `263,536`（上野初期スポーン時は `115,524`）
+  - **アクティブチャンク**: `nearChunks: 20`, `midChunks: 13`（全1024チャンク中）
+
+---
+
+## 3. 変更ファイル一覧
+
+- [js/constants.js](file:///home/hatch/workspace/insect-game/js/constants.js)
+- [js/world.js](file:///home/hatch/workspace/insect-game/js/world.js)
+- [js/insects.js](file:///home/hatch/workspace/insect-game/js/insects.js)
+- [js/prey.js](file:///home/hatch/workspace/insect-game/js/prey.js)
+- [js/main.js](file:///home/hatch/workspace/insect-game/js/main.js)
+- [tests/update_1122_phase1_qa.mjs](file:///home/hatch/workspace/insect-game/tests/update_1122_phase1_qa.mjs)
+- [UPDATE_1122_LOG.md](file:///home/hatch/workspace/insect-game/UPDATE_1122_LOG.md)
+
+---
+
+## 4. 未検証のまま残した点
+
+- **実機ハードウェアGPUでのフレームタイム分布**: 本検証環境はヘッドレス Chromium + SwiftShader（ソフトウェアレンダラ）のため、実機GPUでの p50/p95/p99 実測は**未検証**です。
+- **[UPDATE_1122_SPEC.md](file:///home/hatch/workspace/insect-game/UPDATE_1122_SPEC.md) §5（ゲーム性刷新）および §6（ミニ日本全土）**: Phase 2・Phase 3 の対象範囲のため、指示に従い今回は未実装・**未検証**です。
+[agy-run] success with model: gemini-4-argon-high

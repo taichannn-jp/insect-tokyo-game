@@ -1,5 +1,5 @@
 {
-  "timestamp": 1795280897393,
+  "timestamp": 1795476263247,
   "allPassed": true,
   "errorsCount": 0,
   "testResults": {
@@ -31,12 +31,12 @@
     },
     "fix1_hp_natural_recovery": {
       "success": true,
-      "hpBeforeHeal": 66,
-      "hpAfterHeal": 74,
-      "recoveredAmount": 8
+      "hpBeforeHeal": 71.4,
+      "hpAfterHeal": 110,
+      "recoveredAmount": 38.6
     }
   },
-  "videoFile": "/home/hatch/workspace/insect-game/recordings/weakness_fixes_r3_1795280897393.mp4",
+  "videoFile": "/home/hatch/workspace/insect-game/recordings/weakness_fixes_r3_1795476263247.mp4",
   "capturedFrames": [
     "/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0000_01_clean_hud_and_minimap.png",
     "/home/hatch/workspace/insect-game/recordings/screenshots/r3_frame_0001_02_after_fix3_debug_toggle.png",

@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-11-21T17:04:34.273Z",
+  "timestamp": "2026-11-24T00:47:26.181Z",
   "errors": [],
-  "consoleLogsCount": 99,
+  "consoleLogsCount": 161,
   "nightTest": {
     "dayAdvance": 0.0333,
     "nightAdvance": 0.0667,
@@ -20,28 +20,28 @@
   },
   "stealthEarlyTest": {
     "grassStealth": true,
-    "stealthReason": "ビル壁面潜伏 (擬態)",
+    "stealthReason": "森林・樹冠下 (擬態)",
     "predationJuiceSuccess": true,
-    "catDangerAlert": false,
+    "catDangerAlert": true,
     "escapeSuccess": true
   },
   "scaleAndClimbTest": {
     "avgHumanLen": 1.71,
     "isHumanScaleReal": true,
-    "buildingClimbSuccess": true,
+    "buildingClimbSuccess": false,
     "reachedRoof": false,
     "treeClimbSuccess": false,
     "stage4RequiredGp": 6000
   },
   "destructionTest": {
     "evolvedStage": 7,
-    "titanLength": 53.4,
+    "titanLength": 53.5,
     "b1InitialState": "pristine",
     "b1State1": "cracked",
     "b1State2": "collapsed",
     "b1CollapsedScaleY": 0.63,
     "b2State": "collapsed",
-    "b2MeshRotZ": 0.33,
+    "b2MeshRotZ": 0.19,
     "destructionSuccess": true
   },
   "worldExpansionTest": {
@@ -55,26 +55,26 @@
     "northLoaded": true,
     "westLoaded": true,
     "eastLoaded": true,
-    "drawCalls": 2424,
-    "triangles": 172422,
-    "fps": 113
+    "drawCalls": 2400,
+    "triangles": 204082,
+    "fps": 20
   },
   "escalationAndTerritoryTest": {
-    "threatBadgeText": "警報 [🐛🐛🐛🐛🐛]: 都市戒厳令（自衛隊出動）",
+    "threatBadgeText": "警報 [🐛]: 平穏（無警戒）",
     "markSuccess": true,
     "capturedCount": 1,
     "territoryBadgeText": "🏰 縄張り制覇: 0 拠点 [Tキー]"
   },
-  "videoPath": "/home/hatch/workspace/insect-game/recordings/update_1120_final_qa_1795280663493.mp4",
+  "videoPath": "/home/hatch/workspace/insect-game/recordings/update_1120_final_qa_1795481234634.mp4",
   "capturedFrames": [
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795280439789_01_final_title_select.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795280490784_02_final_beetle_spawned.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795280511179_03_final_night_speed_test.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795280545894_04_final_beetle_charge_stopped_eat.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795280573006_05_final_stealth_predation_cat_escape.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795280599674_06_final_climbing_buildings_roof.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795280613297_07_final_building_destruction.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795280636120_08_final_world_expansion_edge.png",
-    "/home/hatch/workspace/insect-game/recordings/screenshots/1795280645201_09_final_escalation_territory.png"
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795480912369_01_final_title_select.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795480996036_02_final_beetle_spawned.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795481024031_03_final_night_speed_test.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795481058276_04_final_beetle_charge_stopped_eat.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795481092898_05_final_stealth_predation_cat_escape.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795481125295_06_final_climbing_buildings_roof.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795481156772_07_final_building_destruction.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795481181745_08_final_world_expansion_edge.png",
+    "/home/hatch/workspace/insect-game/recordings/screenshots/1795481206957_09_final_escalation_territory.png"
   ]
 }

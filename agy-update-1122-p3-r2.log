@@ -1,0 +1,5 @@
+[agy-run] trying model: gemini-4-argon-high at 2026-11-22T06:14:28+00:00
+error: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 154h8m55s.
+AGY_ERROR: {"short_error":"RESOURCE_EXHAUSTED (code 429): Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 154h8m55s.","status":"RESOURCE_EXHAUSTED","error_code":429,"code_kind":"http","retryable":true,"error_id":"12b4f85c-97ac-4572-85ac-98230541c493-51"}
+[agy-run] model gemini-4-argon-high exhausted; resets at 2026-11-28T16:31:10+00:00
+[agy-run] trying model: default at 2026-11-22T06:18:10+00:00

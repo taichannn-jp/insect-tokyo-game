@@ -1,0 +1,5 @@
+[agy-run] trying model: gemini-4-argon-high at 2026-11-22T10:14:49+09:00
+root agent idle; waiting for 1 background task(s) to finish
+区切り1（§1 地下空間の再構築、§2 排水溝の地下化、§3 地上/地下の判定分離）を実装し、`UPDATE_1122_LOG.md` に記録しました。現在 `tests/core_phase1_qa.mjs` による検証を実行中です。完了通知を待ってから区切り2（§4 森と隠蔽のバグ修正）へ進みます。
+区切り2（§4 森と隠蔽のバグ修正・車両の道路制限・樹冠下および視線遮蔽による人間検知修正）の実装と `UPDATE_1122_LOG.md` への記録を完了し、Phase 1 の実プレイ受け入れQAスクリプト `tests/update_1122_phase1_qa.mjs`（項目 (a)〜(e) の実操作録画と計測）を実行中です。完了通知を待ちます。
+微修正を適用して `UPDATE_1122_LOG.md` に記録し、`tests/update_1122_phase1_qa.mjs` を再実行中です。完了通知を待ちます。

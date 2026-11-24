@@ -1,0 +1,329 @@
+{
+  "timestamp": "2026-11-24T01:23:22.965Z",
+  "phase": "UPDATE_1122 Phase 2 (§5 Survival & Staged Hunting)",
+  "consoleErrorsCount": 0,
+  "errors": [],
+  "acceptance": {
+    "a_stagedHuntAndFeeding": {
+      "passed": true,
+      "observedStates": [
+        "unaware",
+        "alert",
+        "fleeing",
+        "wounded",
+        "dead",
+        "feeding",
+        "consumed"
+      ],
+      "bossMultiPhaseVerified": true,
+      "huntTimelineSampleCount": 22,
+      "video": "/home/hatch/workspace/insect-game/recordings/update_1122/p2_a_hunt_state_machine_and_feeding.mp4"
+    },
+    "b_feedingVulnerability": {
+      "passed": true,
+      "feedStartInfo": {
+        "isFeeding": true,
+        "scentLevel": 85,
+        "noiseLevel": 52,
+        "initialCatDist": 13
+      },
+      "minCatDist": 9.3,
+      "predatorClosedIn": true,
+      "afterEscapeInfo": {
+        "isFeedingAfterEscape": false,
+        "escapedAlive": true
+      },
+      "video": "/home/hatch/workspace/insect-game/recordings/update_1122/p2_b_feeding_vulnerability_predator_approach.mp4"
+    },
+    "c_injuryAndSafeZoneRecovery": {
+      "passed": true,
+      "injuryComparison": {
+        "healthyMaxSpeed": 9.78,
+        "injuredMaxSpeed": 6.26,
+        "legInjured": true,
+        "hpAfterInjury": 112,
+        "hudInjuryText": "🩹 負傷: 🦵脚の損傷"
+      },
+      "finalRecoveryState": {
+        "hasInjury": false,
+        "restoredMaxSpeed": 9.78,
+        "hp": 140,
+        "maxHp": 140
+      },
+      "recoverySamples": [
+        {
+          "isResting": true,
+          "safePlace": "地下空間・巣穴",
+          "cureProgress": 35,
+          "hasInjury": true,
+          "legsInjured": true,
+          "hp": 127,
+          "maxHp": 140,
+          "hudInjuryText": "🩹 負傷: 🦵脚の損傷"
+        },
+        {
+          "isResting": true,
+          "safePlace": "地下空間・巣穴",
+          "cureProgress": 53,
+          "hasInjury": true,
+          "legsInjured": true,
+          "hp": 136,
+          "maxHp": 140,
+          "hudInjuryText": "🩹 負傷: 🦵脚の損傷"
+        },
+        {
+          "isResting": true,
+          "safePlace": "地下空間・巣穴",
+          "cureProgress": 57,
+          "hasInjury": true,
+          "legsInjured": true,
+          "hp": 138,
+          "maxHp": 140,
+          "hudInjuryText": "🩹 負傷: 🦵脚の損傷"
+        },
+        {
+          "isResting": true,
+          "safePlace": "地下空間・巣穴",
+          "cureProgress": 76,
+          "hasInjury": true,
+          "legsInjured": true,
+          "hp": 140,
+          "maxHp": 140,
+          "hudInjuryText": "🩹 負傷: 🦵脚の損傷"
+        },
+        {
+          "isResting": true,
+          "safePlace": "地下空間・巣穴",
+          "cureProgress": 80,
+          "hasInjury": true,
+          "legsInjured": true,
+          "hp": 140,
+          "maxHp": 140,
+          "hudInjuryText": "🩹 負傷: 🦵脚の損傷"
+        },
+        {
+          "isResting": true,
+          "safePlace": "地下空間・巣穴",
+          "cureProgress": 99,
+          "hasInjury": true,
+          "legsInjured": true,
+          "hp": 140,
+          "maxHp": 140,
+          "hudInjuryText": "🩹 負傷: 🦵脚の損傷"
+        },
+        {
+          "isResting": false,
+          "safePlace": "地下空間・巣穴",
+          "cureProgress": 0,
+          "hasInjury": false,
+          "legsInjured": false,
+          "hp": 140,
+          "maxHp": 140,
+          "hudInjuryText": "🟢 部位: 正常 (脚・翅・顎)"
+        }
+      ],
+      "video": "/home/hatch/workspace/insect-game/recordings/update_1122/p2_c_injury_and_safe_zone_recovery.mp4"
+    },
+    "d_sneakVsSprintDetection": {
+      "passed": true,
+      "maxSneakNoise": 4,
+      "maxSprintNoise": 100,
+      "sneakUndetected": true,
+      "sprintDetected": true,
+      "speedTiersBySurface": {
+        "grassTiers": {
+          "speciesId": "beetle",
+          "surfaceMaterial": "fallen_leaves",
+          "surfaceName": "落ち葉・林床",
+          "sneakSpeed": 3.65,
+          "normalSpeed": 7.64,
+          "sprintSpeed": 11.11,
+          "legacyUnstagedSpeed": 10.3
+        },
+        "leavesTiers": {
+          "speciesId": "beetle",
+          "surfaceMaterial": "fallen_leaves",
+          "surfaceName": "落ち葉・林床",
+          "sneakSpeed": 3.65,
+          "normalSpeed": 7.64,
+          "sprintSpeed": 11.11,
+          "legacyUnstagedSpeed": 10.3
+        },
+        "concreteTiers": {
+          "speciesId": "beetle",
+          "surfaceMaterial": "concrete",
+          "surfaceName": "舗装路・石畳",
+          "sneakSpeed": 4.55,
+          "normalSpeed": 9.53,
+          "sprintSpeed": 13.85,
+          "legacyUnstagedSpeed": 10.3
+        }
+      },
+      "sneakSamples": [
+        {
+          "mode": "sneak",
+          "surface": "fallen_leaves",
+          "speed": 0.86,
+          "noiseLevel": 1,
+          "alertMeter": 0,
+          "distXZ": 8.74,
+          "soundDetectRange": 0.15,
+          "visionDetectRange": 2.65,
+          "detectedBySound": false,
+          "canDetect": false,
+          "preyState": "unaware"
+        },
+        {
+          "mode": "sneak",
+          "surface": "fallen_leaves",
+          "speed": 3.22,
+          "noiseLevel": 3,
+          "alertMeter": 0,
+          "distXZ": 8.13,
+          "soundDetectRange": 0.46,
+          "visionDetectRange": 2.65,
+          "detectedBySound": false,
+          "canDetect": false,
+          "preyState": "unaware"
+        },
+        {
+          "mode": "sneak",
+          "surface": "fallen_leaves",
+          "speed": 3.22,
+          "noiseLevel": 3,
+          "alertMeter": 0,
+          "distXZ": 8.13,
+          "soundDetectRange": 0.46,
+          "visionDetectRange": 2.65,
+          "detectedBySound": false,
+          "canDetect": false,
+          "preyState": "unaware"
+        },
+        {
+          "mode": "sneak",
+          "surface": "fallen_leaves",
+          "speed": 3.56,
+          "noiseLevel": 4,
+          "alertMeter": 0,
+          "distXZ": 7.33,
+          "soundDetectRange": 0.62,
+          "visionDetectRange": 2.65,
+          "detectedBySound": false,
+          "canDetect": false,
+          "preyState": "unaware"
+        }
+      ],
+      "sprintSamples": [
+        {
+          "mode": "sprint",
+          "surface": "fallen_leaves",
+          "speed": 0,
+          "noiseLevel": 0,
+          "alertMeter": 0,
+          "distXZ": 8.74,
+          "soundDetectRange": 0,
+          "visionDetectRange": 2.65,
+          "detectedBySound": false,
+          "canDetect": false,
+          "preyState": "unaware",
+          "preyAlertness": 0
+        },
+        {
+          "mode": "sprint",
+          "surface": "fallen_leaves",
+          "speed": 10.12,
+          "noiseLevel": 100,
+          "alertMeter": 31,
+          "distXZ": 6.67,
+          "soundDetectRange": 15.5,
+          "visionDetectRange": 2.65,
+          "detectedBySound": true,
+          "canDetect": true,
+          "preyState": "unaware",
+          "preyAlertness": 31
+        },
+        {
+          "mode": "sprint",
+          "surface": "fallen_leaves",
+          "speed": 10.12,
+          "noiseLevel": 100,
+          "alertMeter": 31,
+          "distXZ": 6.67,
+          "soundDetectRange": 15.5,
+          "visionDetectRange": 2.65,
+          "detectedBySound": true,
+          "canDetect": true,
+          "preyState": "unaware",
+          "preyAlertness": 31
+        },
+        {
+          "mode": "sprint",
+          "surface": "fallen_leaves",
+          "speed": 11.02,
+          "noiseLevel": 100,
+          "alertMeter": 69,
+          "distXZ": 3.43,
+          "soundDetectRange": 15.5,
+          "visionDetectRange": 7.57,
+          "detectedBySound": true,
+          "canDetect": true,
+          "preyState": "alert",
+          "preyAlertness": 69
+        }
+      ],
+      "video": "/home/hatch/workspace/insect-game/recordings/update_1122/p2_d_sneak_vs_sprint_detection_diff.mp4"
+    }
+  },
+  "metrics": {
+    "huntDurationComparison": {
+      "beforeContactInstantDeathSec": 0.02,
+      "afterStagedHuntAvgSec": 3.11,
+      "recordedHunts": [
+        3.11
+      ]
+    },
+    "movementSpeedTiers": {
+      "grassTiers": {
+        "speciesId": "beetle",
+        "surfaceMaterial": "fallen_leaves",
+        "surfaceName": "落ち葉・林床",
+        "sneakSpeed": 3.65,
+        "normalSpeed": 7.64,
+        "sprintSpeed": 11.11,
+        "legacyUnstagedSpeed": 10.3
+      },
+      "leavesTiers": {
+        "speciesId": "beetle",
+        "surfaceMaterial": "fallen_leaves",
+        "surfaceName": "落ち葉・林床",
+        "sneakSpeed": 3.65,
+        "normalSpeed": 7.64,
+        "sprintSpeed": 11.11,
+        "legacyUnstagedSpeed": 10.3
+      },
+      "concreteTiers": {
+        "speciesId": "beetle",
+        "surfaceMaterial": "concrete",
+        "surfaceName": "舗装路・石畳",
+        "sneakSpeed": 4.55,
+        "normalSpeed": 9.53,
+        "sprintSpeed": 13.85,
+        "legacyUnstagedSpeed": 10.3
+      }
+    },
+    "performance": {
+      "frameTimeMs": {
+        "p50": 3233.2,
+        "p95": 4733.1,
+        "p99": 4899.8,
+        "max": 4983.2,
+        "avg": 3380.51,
+        "samples": 180
+      },
+      "drawCalls": 2029,
+      "triangles": 172239,
+      "nearChunks": 8,
+      "midChunks": 16
+    }
+  }
+}

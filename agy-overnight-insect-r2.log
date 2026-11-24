@@ -1,0 +1,79 @@
+[agy-run] skip default (known exhausted)
+[agy-run] skip claude-sonnet-5-5-medium (known exhausted)
+[agy-run] skip claude-opus-5-5-high (known exhausted)
+[agy-run] trying model: gemini-3.8-flash-high at 2026-11-20T00:48:17+09:00
+[insect-r2] Agent started at 2026-11-20T00:48:39+09:00. Analyzing codebase and preparing checklists.
+`AGENTS.md`（AGY PLAYBOOK）および `GAME_DESIGN_PLAYBOOK.md` の着手前チェックリストと検証方針を遵守し、**昆虫ワールド ROUND 2「報酬と成長の可視化」** の実装・自動QA・実プレイ録画・ログ記録がすべて完了しました。
+
+---
+
+### 1. 実装概要
+
+1. **成長の証明を「できることの拡大」で返す（エージェンシーの拡張）**
+   - **進化モーダル**: レベルアップ時に自動表示。数値のGPではなく「新しく行ける場所」「新しく食べられる獲物」「新しく使える動き」を3カラムで提示。
+   - **実効アクションの解禁**:
+     - **Stage 2（大型昆虫級）**: 【捕食吸引バキューム】（判定が1.45倍に拡大し、獲物を口元へ吸い寄せる物理挙動）。
+     - **Stage 3（小動物ハンター級）**: 【パウンス猛跳躍】（`Shift`キーで大跳躍、速度42.5）＆【水面浅瀬走破】（不忍池・隅田川・多摩川の水面を沈没せず疾走）。
+     - **Stage 4（人間パニック級）**: 【威嚇オーラ】（周囲の人間・小動物が恐慌パニックを起こし逃走速度が激減）。
+   - **常時HUD表示**: 画面上部に現在使用可能な特殊アクション一覧をリアルタイム表示。
+
+2. **捕食・活動への多面的段階評価（有能感の最大化）**
+   - **プレイスタイルボーナス**:
+     - `⚡ SPEED BITE`: ダッシュ中の電光石火の捕食（+15% GP）。
+     - `💤 STEALTH AMBUSH`: 眠っている獲物への背後奇襲（+25% GP）。
+     - `🎯 TACTICAL STRIKE`: 警戒逃走中の獲物を回り込んで捕食（+15% GP）。
+     - `👑 GIANT SLAYER`: 同格・格上の獲物への挑戦（+30% GP）。
+     - `🦘 POUNCE STRIKE`: パウンス猛跳躍中の空中急襲（+35% GP）。
+   - **総合ランク算定**: Rank SSS / SS / S / A / B / C / D。
+   - **コンボ連鎖**: 捕食後4.2秒の有効時間内に連続捕食することで最大2.5倍のGP倍率。画面右側に「COMBO xN」＆残り時間ゲージを表示。
+   - **プロシージャル音響**: 連鎖数に応じて音程が半音ずつ上昇するチャイム、高ランク和音ファンファーレ、パウンス跳躍音、吸引音を追加。
+
+3. **冒頭3分導線の点検・調整（説明文に頼らない成功体験）**
+   - スポーン地点の正面（+Z軸）に安全な小型獲物（25 GP）を等間隔で4匹一直線に配置。
+   - プレイヤーが前進（Wキー）するだけで約25秒で123 GP（コンボ倍率込み）に到達し、即座に **Stage 2（大型昆虫級）** へ進化。
+   - 進化直後、前方の野生昆虫の足元ステータスリングが「赤（捕食不可）」から「緑（今食べられる！）」へ即座に反転し、言葉による説明なしで「大きくなって食べられる獲物が増えた」手応えを直感可能。
+
+---
+
+### 2. テスト結果・検証方法
+
+- **新規総合テスト（`node tests/reward_growth_qa.mjs`）**: **3 / 3 項目合格（100% PASS）**
+  - **Test 1（冒頭導線＆即時進化）**: 直進4匹捕食、初期GP 0 → 123、コンボ 1→2→3→4、Stage 2 進化モーダル正常表示（合格）
+  - **Test 2（段階評価＆コンボ連鎖）**: Rank S（AMBUSH/GIANT）、Rank A（SPEED）、COMBO x4 HUD表示（合格）
+  - **Test 3（できることの拡大）**: 捕食バキューム1.45倍、パウンス跳躍（速度42.5、高度上昇）、水面走破（不忍池水面上で高度4.1維持）、HUD同期（合格）
+- **既存テスト（`node tests/playtest_qa.mjs quick`）**: **1 / 1 項目合格（100% PASS）**
+  - ヒットストップ（0.047s）、カメラシェイク（0.167s）、パーティクル（20個）、GP付与、実測 60 FPS（合格）
+- **コンソールエラー**: **0 件**
+- **検証方法**: ヘッドレス Chrome（SwiftShader 1280×720）による自動実プレイ・メトリクス計測および録画動画の生成。
+
+---
+
+### 3. 生成成果物・検証録画
+
+- **新規検証録画**: [reward_growth_r2_1795104545576.mp4](file:///home/hatch/workspace/insect-game/recordings/reward_growth_r2_1795104545576.mp4)
+- **既存健全性録画**: [density_comfort_quick_1795104741392.mp4](file:///home/hatch/workspace/insect-game/recordings/density_comfort_quick_1795104741392.mp4)
+- **詳細メトリクス**: [latest_reward_growth_metrics.json](file:///home/hatch/workspace/insect-game/recordings/latest_reward_growth_metrics.json)
+- **ラウンドログ**: [ROUND_LOG_INSECT.md](file:///home/hatch/workspace/insect-game/ROUND_LOG_INSECT.md#L166-L280)
+- **完了マーカー**: [insect-r2.done](file:///home/hatch/workspace/jobs/overnight-1120/done/insect-r2.done)
+
+---
+
+### 4. 変更ファイル一覧
+
+1. [js/constants.js](file:///home/hatch/workspace/insect-game/js/constants.js): `GROWTH_STAGES` 全6段階の解放要素（エリア・獲物・アクション）および段階評価 `PREDATION_RATING` 定義。
+2. [js/sound.js](file:///home/hatch/workspace/insect-game/js/sound.js): Web Audio API プロシージャル連鎖チャイム、高ランクファンファーレ、アクション効果音。
+3. [js/juice.js](file:///home/hatch/workspace/insect-game/js/juice.js): 段階評価連携、立体跳ね上がりUI `showPredationRatingPopup`。
+4. [js/insects.js](file:///home/hatch/workspace/insect-game/js/insects.js): コンボ管理、評価算出 `evaluatePredation`、パウンス猛跳躍、水面浅瀬走破物理。
+5. [js/prey.js](file:///home/hatch/workspace/insect-game/js/prey.js): 冒頭直進4匹配置、吸引バキューム物理、威嚇オーラパニック、段階評価・コンボGP加算。
+6. [index.html](file:///home/hatch/workspace/insect-game/index.html): コンボHUDパネル、進化モーダル、HUD解放アクション表示、Shiftキー操作ヒント。
+7. [style.css](file:///home/hatch/workspace/insect-game/style.css): コンボゲージ・カウント、進化モーダルカード、段階評価ランクバッジ。
+8. [js/main.js](file:///home/hatch/workspace/insect-game/js/main.js): 進化モーダル表示、`Shift` キー入力ハンドラ、HUDコンボゲージ・解放アクション常時同期。
+9. [tests/reward_growth_qa.mjs](file:///home/hatch/workspace/insect-game/tests/reward_growth_qa.mjs): 新規QAテスト＆録画スクリプト。
+10. [ROUND_LOG_INSECT.md](file:///home/hatch/workspace/insect-game/ROUND_LOG_INSECT.md): ラウンドログ記録。
+
+---
+
+### 5. 未検証のまま残した点
+
+- **物理ゲームパッド（コントローラー）でのパウンス操作**: キーボード（`Shift`キー）および自動テストによるパウンス猛跳躍の発動と物理挙動は完全に検証済みですが、Gamepad API 経由での特定ボタン（例: RB / R1 ボタン）割り当てのテストは未検証です。
+[agy-run] success with model: gemini-3.8-flash-high
