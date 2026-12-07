@@ -643,6 +643,14 @@ export const SURVIVAL_CONFIG = {
   }
 };
 
+/**
+ * 開始直後の安全圏・猶予設定（スポーン周辺での不意打ち・被弾防止）
+ */
+export const SAFE_START_CONFIG = {
+  spawnSafeRadius: 28.0, // スポーン地点から半径28mを初期安全圏とする
+  graceDurationSec: 15.0 // 開始直後15秒間は敵の出現・索敵・攻撃に猶予を入れる
+};
+
 // HUDの「今食べられる獲物の一覧」表示用定義
 export const PREY_UNLOCK_LIST = [
   {

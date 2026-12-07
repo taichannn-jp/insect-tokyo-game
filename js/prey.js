@@ -8,7 +8,9 @@ import {
   bodyLengthToWorldScale,
   formatBodyLength,
   INSECT_HUNT_STYLES,
+  INSECT_SPECIES,
   PREY_HUNT_STATES,
+  SAFE_START_CONFIG,
   SURVIVAL_CONFIG
 } from './constants.js';
 
@@ -336,6 +338,10 @@ export class PreyManager {
     this.hasAlertedExterminators = false;
     this.societyManager = null;
 
+    // 開始直後の安全圏・猶予タイマー（スポーン直後の天敵・人間からの不意打ちを防止）
+    this.spawnSafeRadius = SAFE_START_CONFIG.spawnSafeRadius;
+    this.safeStartTimer = SAFE_START_CONFIG.graceDurationSec;
+
     // §5-1, §5-2 追跡用の痕跡ノード（匂い・足跡）と死骸残骸（人間の警戒ヒート要因）プール
     this.humanAlertHeat = 0; // 0〜100（societyManager 連携時は通報度と同期）
     this.worldRemains = [];
@@ -347,6 +353,32 @@ export class PreyManager {
 
   setSocietyManager(societyManager) {
     this.societyManager = societyManager;
+  }
+
+  resetSafeStart(durationSec = SAFE_START_CONFIG.graceDurationSec) {
+    this.safeStartTimer = Math.max(0, durationSec);
+  }
+
+  /**
+   * 開始直後の猶予時間内、または初期Stageでスポーン地点周辺の安全圏内にいるかを判定
+   */
+  isPlayerProtectedBySafeStart(player) {
+    if (!player || player.isUnderground) return false;
+    const sp = player.spec?.spawnPos;
+    const inSpawnSafeZone = Boolean(
+      sp && Math.hypot(player.position.x - sp.x, player.position.z - sp.z) <= this.spawnSafeRadius
+    );
+    if (this.safeStartTimer > 0) {
+      // 既にStage 2以上へ進化し、かつスポーン安全圏外へ踏み出した場合は通常の緊張感へ移行
+      if (player.stageObj?.stage >= 2 && !inSpawnSafeZone) {
+        return false;
+      }
+      return true;
+    }
+    if (player.stageObj?.stage === 1 && inSpawnSafeZone) {
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -499,9 +531,9 @@ export class PreyManager {
       { x: 10, z: -93.8, intro: 'mantis' }, { x: 10, z: -91.2, intro: 'mantis' },
       { x: 10, z: -88.2, intro: 'mantis' }, { x: 10, z: -84.8, intro: 'mantis' },
 
-      // トンボ 初期スポーン: x:22, z:-36 の目の前
-      { x: 22, z: -33.8, intro: 'dragonfly' }, { x: 22, z: -31.2, intro: 'dragonfly' },
-      { x: 22, z: -28.2, intro: 'dragonfly' }, { x: 22, z: -24.8, intro: 'dragonfly' },
+      // トンボ 初期スポーン: x:22, z:-46 の目の前
+      { x: 22, z: -43.8, intro: 'dragonfly' }, { x: 22, z: -41.2, intro: 'dragonfly' },
+      { x: 22, z: -38.2, intro: 'dragonfly' }, { x: 22, z: -34.8, intro: 'dragonfly' },
 
       // クモ 初期スポーン: x:-4, z:-68 の目の前
       { x: -4, z: -65.8, intro: 'spider' }, { x: -4, z: -63.2, intro: 'spider' },
@@ -580,18 +612,18 @@ export class PreyManager {
     );
 
     const wildInsectDefs = [
-      // 上野公園（バッタ・甲虫・カマキリ）
-      { sp: 'beetle', name: 'ケヤキのヤマトカブト', x: -24, z: -82, sched: 'night', len: 0.048, gp: 65 },
-      { sp: 'mantis', name: '草むらのオオカマキリ', x: -6, z: -68, sched: 'day', len: 0.065, gp: 75 },
-      { sp: 'dragonfly', name: '不忍池のシオカラトンボ', x: 12, z: -54, sched: 'day', len: 0.052, gp: 68 },
-      { sp: 'ant', name: '大樹のクロオオアリ兵隊', x: -18, z: -76, sched: 'all', len: 0.016, gp: 42 },
-      { sp: 'spider', name: '藪の中のジョロウグモ', x: -30, z: -88, sched: 'all', len: 0.028, gp: 52 },
+      // 上野公園（スポーン安全圏28m外周の森林・南岸・外縁に配置）
+      { sp: 'beetle', name: 'ケヤキのヤマトカブト', x: -44, z: -122, sched: 'night', len: 0.048, gp: 65 },
+      { sp: 'mantis', name: '草むらのオオカマキリ', x: -2, z: -130, sched: 'day', len: 0.065, gp: 75 },
+      { sp: 'dragonfly', name: '不忍池のシオカラトンボ', x: 14, z: -16, sched: 'day', len: 0.052, gp: 68 },
+      { sp: 'ant', name: '大樹のクロオオアリ兵隊', x: -48, z: -110, sched: 'all', len: 0.016, gp: 42 },
+      { sp: 'spider', name: '藪の中のジョロウグモ', x: -50, z: -54, sched: 'all', len: 0.028, gp: 52 },
 
       // 秋葉原（自販機・ネオン街の走光性昆虫・蛾・ゴキブリ）
-      { sp: 'spider', name: '自販機裏のアシダカグモ', x: 36, z: -40, sched: 'night', len: 0.038, gp: 58 },
-      { sp: 'ant', name: 'メイドカフェ裏のイエヒメアリ群', x: 32, z: -44, sched: 'all', len: 0.012, gp: 38 },
-      { sp: 'mantis', name: 'ネオン街の迷いカマキリ', x: 40, z: -38, sched: 'night', len: 0.058, gp: 70 },
-      { sp: 'beetle', name: '配電盤に潜むチャバネ甲虫', x: 34, z: -46, sched: 'night', len: 0.025, gp: 48 },
+      { sp: 'spider', name: '自販機裏のアシダカグモ', x: 50, z: -34, sched: 'night', len: 0.038, gp: 58 },
+      { sp: 'ant', name: 'メイドカフェ裏のイエヒメアリ群', x: 52, z: -40, sched: 'all', len: 0.012, gp: 38 },
+      { sp: 'mantis', name: 'ネオン街の迷いカマキリ', x: 54, z: -30, sched: 'night', len: 0.058, gp: 70 },
+      { sp: 'beetle', name: '配電盤に潜むチャバネ甲虫', x: 54, z: -46, sched: 'night', len: 0.025, gp: 48 },
 
       // 東京駅・丸の内（ビジネス街の植栽昆虫）
       { sp: 'ant', name: '行幸通りクロヤマアリ', x: 8, z: 2, sched: 'day', len: 0.014, gp: 40 },
@@ -678,12 +710,12 @@ export class PreyManager {
     // 昼行性鳥類・カエル、夜行性ネズミ・野良猫の生活サイクル
     // ---------------------------------------------------------
     const smallAnimalDefs = [
-      // 上野公園（カラス、スズメ、不忍池のカエル、野良猫、野ネズミ）
-      { subType: 'bird', name: '上野公園のハシブトガラス（捕食者）', len: 0.26, gp: 135, x: -8, z: -82, sched: 'day' },
-      { subType: 'bird', name: '不忍池のカルガモ', len: 0.28, gp: 140, x: 20, z: -46, sched: 'day' },
-      { subType: 'frog', name: '不忍池のトウキョウダルマガエル', len: 0.09, gp: 80, x: 6, z: -50, sched: 'twilight' },
-      { subType: 'cat', name: '谷中・上野の野良猫タマ（捕食者）', len: 0.30, gp: 145, x: -28, z: -34, sched: 'night' },
-      { subType: 'mouse', name: '上野公園の野ネズミ', len: 0.11, gp: 90, x: -15, z: -98, sched: 'night' },
+      // 上野公園（スポーン安全圏28m外周に配置し、開始直後の奇襲を防止）
+      { subType: 'bird', name: '上野公園のハシブトガラス（捕食者）', len: 0.26, gp: 135, x: -42, z: -132, sched: 'day' },
+      { subType: 'bird', name: '不忍池のカルガモ', len: 0.28, gp: 140, x: 16, z: -16, sched: 'day' },
+      { subType: 'frog', name: '不忍池のトウキョウダルマガエル', len: 0.09, gp: 80, x: 12, z: -18, sched: 'twilight' },
+      { subType: 'cat', name: '谷中・上野の野良猫タマ（捕食者）', len: 0.30, gp: 145, x: -46, z: -24, sched: 'night' },
+      { subType: 'mouse', name: '上野公園の野ネズミ', len: 0.11, gp: 90, x: -18, z: -128, sched: 'night' },
       { subType: 'mouse', name: '地下水路のドブネズミ（地下天敵）', len: 0.13, gp: 96, x: 22, z: -8, sched: 'all', ug: true, ugY: -8.5, predator: true },
       { subType: 'frog', name: '芝地下貯水槽のウシガエル（地下天敵）', len: 0.14, gp: 98, x: 22, z: 52, sched: 'all', ug: true, ugY: -8.5, predator: true },
       { subType: 'crab', name: '秋葉原暗渠のサワガニ', len: 0.095, gp: 86, x: 46, z: -28, sched: 'all', ug: true, ugY: -8.5 },
@@ -692,9 +724,9 @@ export class PreyManager {
       { subType: 'mouse', name: '車内のハツカネズミ', len: 0.095, gp: 85, x: -27, z: 24, car: true, sched: 'all' },
 
       // 秋葉原（路地裏クマネズミ、自販機猫、鳩）
-      { subType: 'mouse', name: '秋葉原ジャンク通りのクマネズミ', len: 0.13, gp: 95, x: 38, z: -42, sched: 'night' },
-      { subType: 'cat', name: '秋葉原自販機裏の三毛猫', len: 0.28, gp: 142, x: 34, z: -48, sched: 'night', color: 0xd97724 },
-      { subType: 'bird', name: '万世橋のドバト', len: 0.20, gp: 110, x: 42, z: -32, sched: 'day' },
+      { subType: 'mouse', name: '秋葉原ジャンク通りのクマネズミ', len: 0.13, gp: 95, x: 50, z: -38, sched: 'night' },
+      { subType: 'cat', name: '秋葉原自販機裏の三毛猫', len: 0.28, gp: 142, x: 54, z: -52, sched: 'night', color: 0xd97724 },
+      { subType: 'bird', name: '万世橋のドバト', len: 0.20, gp: 110, x: 50, z: -24, sched: 'day' },
 
       // 東京駅・丸の内（仲通りハトの大群、ビジネス街スズメ、ネズミ）
       { subType: 'bird', name: '丸の内仲通りのドバトA', len: 0.21, gp: 112, x: 8, z: -4, sched: 'day' },
@@ -774,18 +806,18 @@ export class PreyManager {
     // 昼間は観光客・店員、夕方は帰宅ラッシュ、夜は歓楽街の酔客・メイド
     // ---------------------------------------------------------
     const humanCoords = [
-      // 上野公園
-      { name: '上野公園の朝ランナー', x: -34, z: -64, len: 1.74, gp: 380, color: 0xef4444, sched: 'day' },
-      { name: '不忍池の散歩老人', x: 14, z: -48, len: 1.62, gp: 350, color: 0xf59e0b, sched: 'day' },
-      { name: '西郷銅像前の観光ガイド', x: -6, z: -78, len: 1.70, gp: 370, color: 0x3b82f6, sched: 'day' },
+      // 上野公園（スポーン安全圏28m外周）
+      { name: '上野公園の朝ランナー', x: -48, z: -128, len: 1.74, gp: 380, color: 0xef4444, sched: 'day' },
+      { name: '不忍池の散歩老人', x: 18, z: -14, len: 1.62, gp: 350, color: 0xf59e0b, sched: 'day' },
+      { name: '西郷銅像前の観光ガイド', x: 24, z: -128, len: 1.70, gp: 370, color: 0x3b82f6, sched: 'day' },
       // コンビニ
       { name: 'コンビニ店員（昼番）', x: 98, z: -12, len: 1.68, gp: 360, color: 0x10b981, sched: 'day' },
       { name: 'コンビニ夜勤バイト', x: 104, z: -14, len: 1.72, gp: 375, color: 0x64748b, sched: 'night' },
       { name: 'コンビニ買い物客', x: 114, z: -18, len: 1.75, gp: 390, color: 0x3b82f6, sched: 'all' },
       // 秋葉原
-      { name: '秋葉原のメイドカフェ店員', x: 36, z: -38, len: 1.60, gp: 350, color: 0xf43f5e, sched: 'all' },
-      { name: '秋葉原の電子工作マニア', x: 30, z: -44, len: 1.73, gp: 380, color: 0x3b82f6, sched: 'day' },
-      { name: '中央通りのコスプレイヤー', x: 42, z: -40, len: 1.65, gp: 360, color: 0xa855f7, sched: 'twilight' },
+      { name: '秋葉原のメイドカフェ店員', x: 52, z: -32, len: 1.60, gp: 350, color: 0xf43f5e, sched: 'all' },
+      { name: '秋葉原の電子工作マニア', x: 54, z: -42, len: 1.73, gp: 380, color: 0x3b82f6, sched: 'day' },
+      { name: '中央通りのコスプレイヤー', x: 56, z: -28, len: 1.65, gp: 360, color: 0xa855f7, sched: 'twilight' },
       // 東京駅・丸の内
       { name: '丸の内のエリート銀行員', x: 12, z: -8, len: 1.78, gp: 420, color: 0x1e293b, sched: 'day' },
       { name: '行幸通りの散歩ビジネスマン', x: -6, z: 2, len: 1.72, gp: 390, color: 0x475569, sched: 'day' },
@@ -1768,6 +1800,12 @@ export class PreyManager {
     let closestThreat = null;
     let minThreatDist = 999;
 
+    if (this.safeStartTimer > 0) {
+      this.safeStartTimer = Math.max(0, this.safeStartTimer - dt);
+    }
+    const safeStartProtected = this.isPlayerProtectedBySafeStart(player);
+    const playerSpawnPos = player.spec?.spawnPos || null;
+
     // §5-1, §5-2 逃走痕跡・死骸残骸・人間警戒ヒートの更新
     this._updateTrailsAndRemains(dt);
 
@@ -1812,7 +1850,7 @@ export class PreyManager {
     // ---------------------------------------------------------
     const pStage = player.stageObj.stage;
     const legacyFallbackSpawn = !this.societyManager ? (pStage >= 6 || this.humanAlertHeat >= 75) : (pStage >= 6 && this.exterminatorSpawnTimer <= 0);
-    if (legacyFallbackSpawn) {
+    if (legacyFallbackSpawn && !safeStartProtected) {
       this.exterminatorSpawnTimer -= dt;
       const activeExterminators = this.entities.filter((e) => e.alive && e.subType === 'exterminator');
       if (this.exterminatorSpawnTimer <= 0 && activeExterminators.length < 4) {
@@ -1852,6 +1890,22 @@ export class PreyManager {
       if (!ent.alive) {
         ent.respawnTimer -= dt;
         if (ent.respawnTimer <= 0) {
+          const isHostileRespawn =
+            ent.isAggressivePredator ||
+            ent.subType === 'human' ||
+            ent.subType === 'exterminator' ||
+            ['cat', 'dog', 'bird'].includes(ent.subType);
+          if (
+            safeStartProtected &&
+            isHostileRespawn &&
+            !ent.isUnderground &&
+            playerSpawnPos &&
+            Math.hypot(ent.homeX - playerSpawnPos.x, ent.homeZ - playerSpawnPos.z) < this.spawnSafeRadius
+          ) {
+            ent.respawnTimer = 1.0;
+            ent.mesh.visible = false;
+            continue;
+          }
           ent.alive = true;
           ent.stunnedTimer = 0;
           ent.trappedTimer = 0;
@@ -1960,13 +2014,20 @@ export class PreyManager {
 
       const edibleNow = this.canPlayerEat(player, ent);
       const isThreat = !edibleNow && ent.bodyLength > player.bodyLength * 0.95;
+      const isEnemyEntity =
+        isThreat ||
+        ent.isAggressivePredator ||
+        ent.subType === 'human' ||
+        ent.subType === 'exterminator';
+      const protectFromThisEnemy =
+        safeStartProtected && isEnemyEntity && !edibleNow && !ent.inCombatWithPlayer;
 
       // §5-4 複合検知判定（視界コーン＋遮蔽＋足音＋匂い）
       const det = this.evaluateDetection(ent, player, stealth);
-      const canDetect = det.canDetect;
+      const canDetect = protectFromThisEnemy ? false : det.canDetect;
 
       // 人間が死骸の痕跡（worldRemains）を目撃すると個体警戒度が上昇（R2: 通報は societyManager の電話動作経由）
-      if (ent.subType === 'human' && !ent.isUnderground && this.worldRemains.length > 0) {
+      if (ent.subType === 'human' && !ent.isUnderground && !protectFromThisEnemy && this.worldRemains.length > 0) {
         for (const rem of this.worldRemains) {
           if (rem.isUnderground) continue;
           const rDist = Math.hypot(ent.position.x - rem.x, ent.position.z - rem.z);
@@ -1991,7 +2052,10 @@ export class PreyManager {
         ent.huntElapsedSec = (ent.huntElapsedSec || 0) + dt;
       }
       if (ent.huntState !== 'dead') {
-        if (canDetect && !ent.isSleeping) {
+        if (protectFromThisEnemy) {
+          ent.alertness = 0;
+          ent.huntState = 'unaware';
+        } else if (canDetect && !ent.isSleeping) {
           let alertGain = 52;
           if (det.detectedByVision && det.inVisionCone) alertGain = 90;
           if (det.detectedBySound && player.activeMovementModeId === 'sprint') alertGain = 125;
@@ -2055,13 +2119,17 @@ export class PreyManager {
 
       // 捕食中のプレイヤーに対する天敵の嗅覚・聴覚誘引（受け入れ条件 b: 捕食中の脆弱さ）
       const isAttractedToMeal =
+        !protectFromThisEnemy &&
         player.isFeeding &&
         (isThreat || ent.isAggressivePredator) &&
         !ent.isUnderground === !player.isUnderground &&
         (det.detectedByScent || det.detectedBySound || distXZ < 26);
 
       // 天敵接近検出（距離30以内、かつ活動中でプレイヤーを検知している格上天敵）
-      if ((isThreat && !ent.isSleeping && canDetect && distXZ < 30 && Math.abs(dy) < 5.5) || isAttractedToMeal) {
+      if (
+        (!protectFromThisEnemy && isThreat && !ent.isSleeping && canDetect && distXZ < 30 && Math.abs(dy) < 5.5) ||
+        isAttractedToMeal
+      ) {
         dangerClose = true;
         if (distXZ < minThreatDist) {
           minThreatDist = distXZ;
@@ -2086,8 +2154,8 @@ export class PreyManager {
         } else if (edibleNow) {
           ent.statusRing.material.color.setHex(0x22ff66); // 緑色：無警戒の獲物
         } else {
-          // 危険な格上：接近時は警告パルス発光
-          if (distXZ < 30) {
+          // 危険な格上：接近時は警告パルス発光（開始安全圏・猶予中は脅威警告パルスを抑止）
+          if (distXZ < 30 && !protectFromThisEnemy) {
             const pulse = (Math.sin(performance.now() * 0.02) + 1) * 0.5;
             ent.statusRing.material.color.setRGB(1.0, pulse * 0.25, pulse * 0.25);
           } else {
@@ -2218,6 +2286,7 @@ export class PreyManager {
             ent.position.z += Math.cos(ent.yaw) * baseSpeed * escapeMult * dt;
           }
         } else if (
+          !protectFromThisEnemy &&
           (isThreat || isAttractedToMeal) &&
           ent.isAggressivePredator &&
           (canDetect || isAttractedToMeal) &&
@@ -2236,8 +2305,26 @@ export class PreyManager {
             ent.wanderTimer = 2.0 + Math.random() * 3.5;
             ent.yaw += (Math.random() * 2 - 1) * 1.5;
           }
-          ent.position.x += Math.sin(ent.yaw) * baseSpeed * 0.28 * dt;
-          ent.position.z += Math.cos(ent.yaw) * baseSpeed * 0.28 * dt;
+
+          // 安全圏・開始猶予中は敵対生物がスポーン周辺へ進入しないよう外周へ誘導
+          let wanderSpeedMult = 0.28;
+          if (protectFromThisEnemy && playerSpawnPos && !ent.isUnderground) {
+            const sdx = ent.position.x - playerSpawnPos.x;
+            const sdz = ent.position.z - playerSpawnPos.z;
+            const distFromSpawn = Math.hypot(sdx, sdz);
+            if (distFromSpawn < this.spawnSafeRadius) {
+              ent.yaw = Math.atan2(sdx, sdz);
+              wanderSpeedMult = 0.65;
+            } else if (distFromSpawn < this.spawnSafeRadius + 4.0) {
+              const fwdDot = Math.sin(ent.yaw) * sdx + Math.cos(ent.yaw) * sdz;
+              if (fwdDot < 0) {
+                ent.yaw = Math.atan2(sdx, sdz);
+              }
+            }
+          }
+
+          ent.position.x += Math.sin(ent.yaw) * baseSpeed * wanderSpeedMult * dt;
+          ent.position.z += Math.cos(ent.yaw) * baseSpeed * wanderSpeedMult * dt;
 
           // ホーム位置からの逸脱抑制
           const maxRoam = Math.max(22, ent.worldScale * 14);
@@ -2326,7 +2413,7 @@ export class PreyManager {
         if (edibleNow) {
           // §5-1 接触即死を廃止し、段階制の格闘・拘束・捕食を実行！
           this._engagePreyCombat(player, ent, dt, onEventText, onPlayerDead, camera);
-        } else if (isThreat && player.invincibleTimer <= 0 && !player.isFlying()) {
+        } else if (isThreat && !protectFromThisEnemy && player.invincibleTimer <= 0 && !player.isFlying()) {
           // プレイヤーが格上からダメージを受ける（即死廃止・ノックバック・無敵・部位負傷連携）
           const baseDmg = 20 + Math.min(26, ent.bodyLength * 8.5);
           const kLen = Math.hypot(dx, dz) || 1;

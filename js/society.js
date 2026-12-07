@@ -496,6 +496,12 @@ export class HumanSocietyManager {
       return { witnessed: false, witnessCount: 0, reason: 'underground' };
     }
 
+    // 開始直後の安全圏・猶予中は通報を発生させない
+    if (type !== 'destruction' && preyManager.isPlayerProtectedBySafeStart?.(player)) {
+      this.stats.unwitnessedCrimesIgnored++;
+      return { witnessed: false, witnessCount: 0, reason: 'safe_start' };
+    }
+
     const stealth = player.getStealthState
       ? player.getStealthState(this.worldManager)
       : { isStealthed: false, isExposed: true };
@@ -624,7 +630,7 @@ export class HumanSocietyManager {
     // 1. 目撃者検出（Stage 3+ の露出大型虫・放置死骸の発見）
     //    ※Stage 1〜2 の微小昆虫は街を歩いただけでは通報されない（序盤の鬼ごっこ感を保つ）
     // ------------------------------------------------------------------
-    if (!player.isUnderground) {
+    if (!player.isUnderground && !preyManager.isPlayerProtectedBySafeStart?.(player)) {
       for (const ent of preyManager.entities) {
         if (!ent.alive || ent.subType !== 'human' || ent.isUnderground || ent.isSleeping) continue;
         if (ent.huntState === 'dead' || ent.stunnedTimer > 0 || ent.trappedTimer > 0 || ent.inCombatWithPlayer) continue;
