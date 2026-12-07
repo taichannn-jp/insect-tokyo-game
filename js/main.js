@@ -18,6 +18,7 @@ import {
   UNDERGROUND_SYSTEMS,
   MOVEMENT_MODES,
   SURVIVAL_CONFIG,
+  SAFE_START_CONFIG,
   getJapanRegionAt,
   getNearestJapanLandmark,
   formatBodyLength
@@ -274,7 +275,7 @@ class InsectWorldGame {
     document.getElementById('gameover-modal').classList.add('hidden');
 
     this.showEventBanner(
-      `🐞 ${this.player.spec.name}（${formatBodyLength(this.player.bodyLength)}）として「${this.player.spec.spawnZoneHint}」にスポーン！まずは同種の小型昆虫を食べよう！`
+      `🐞 ${this.player.spec.name}（${formatBodyLength(this.player.bodyLength)}）として「${this.player.spec.spawnZoneHint}」にスポーン！周辺は安全圏（開始猶予${Math.round(SAFE_START_CONFIG.graceDurationSec)}秒）—まずは目の前の同種小型昆虫を食べよう！`
     );
     this._updateHUD();
   }
@@ -309,6 +310,7 @@ class InsectWorldGame {
     this.player.trapSlowTimer = 0;
     this.player.trapSlowMult = 1.0;
     this.societyManager?.reset();
+    this.preyManager?.resetSafeStart?.(SAFE_START_CONFIG.graceDurationSec);
     this.player.position.set(
       this.player.spec.spawnPos.x,
       this.player.spec.spawnPos.y,
