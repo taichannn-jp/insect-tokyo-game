@@ -14,6 +14,9 @@ export class HumanSocietyManager {
     this.worldManager = worldManager;
     this.juiceManager = juiceManager;
     this.soundManager = soundManager;
+    // 駆除隊員の新規出動をメイン側（カットイン演出）へ知らせるコールバック
+    this.onExterminatorDispatch = null;
+    this._lastPreyManager = null;
 
     // 社会反応・指名度コア状態
     this.wantedScore = 0; // 0〜100
@@ -611,6 +614,9 @@ export class HumanSocietyManager {
    */
   update(dt, player, preyManager, onEventText = null) {
     if (!player || !preyManager) return;
+    this._lastPreyManager = preyManager;
+    // 開始安全圏・復活猶予中は駆除班の出動・視認・捕獲圧を止める（天敵側と同じ判定）
+    const safeStartProtected = Boolean(preyManager.isPlayerProtectedBySafeStart?.(player));
 
     const pPos = player.position;
     const pStage = player.stageObj.stage;
@@ -776,7 +782,7 @@ export class HumanSocietyManager {
         ? HUMAN_SOCIETY_CONFIG.squad.maxExterminatorsLv3
         : 0;
 
-    if (desiredSquadCount > 0 && activeExterminators.length < desiredSquadCount) {
+    if (!safeStartProtected && desiredSquadCount > 0 && activeExterminators.length < desiredSquadCount) {
       preyManager.exterminatorSpawnTimer -= dt;
       if (preyManager.exterminatorSpawnTimer <= 0) {
         preyManager.exterminatorSpawnTimer = this.wantedLevel >= 4 ? 5.5 : 8.0;
@@ -809,6 +815,7 @@ export class HumanSocietyManager {
           squadRole: role
         });
         activeExterminators.push(spawned);
+        this.onExterminatorDispatch?.(spawned);
         if (!preyManager.hasAlertedExterminators) {
           preyManager.hasAlertedExterminators = true;
           onEventText?.('🚨【駆除チーム展開】連携包囲班が現場へ急行！飛行・潜伏・地下移動で包囲網を抜けろ！');
@@ -821,6 +828,11 @@ export class HumanSocietyManager {
     const roleOrder = ['point_chaser', 'flanker_left', 'flanker_right', 'interceptor'];
     activeExterminators.forEach((ex, idx) => {
       if (!ex.squadRole) ex.squadRole = roleOrder[idx % roleOrder.length];
+      if (safeStartProtected) {
+        // 猶予中は視認集計・最終目撃位置の更新をしない
+        ex._societyCanSeePlayer = false;
+        return;
+      }
       const det = preyManager.evaluateDetection(ex, player, stealth);
       ex._societyCanSeePlayer = det.canDetect && !player.isUnderground;
       if (ex._societyCanSeePlayer) {
@@ -833,7 +845,7 @@ export class HumanSocietyManager {
     // ------------------------------------------------------------------
     // 5. 高レベル対策①：フェロモン誘引餌＆粘着化学罠（Lv.3+）
     // ------------------------------------------------------------------
-    this._updateBaitTraps(dt, player, activeExterminators, onEventText);
+    this._updateBaitTraps(dt, player, activeExterminators, onEventText, safeStartProtected);
 
     // ------------------------------------------------------------------
     // 6. 高レベル対策②：道路封鎖バリケード（Lv.4+、舗装道路のみ・森林0厳守）
@@ -843,14 +855,16 @@ export class HumanSocietyManager {
     // ------------------------------------------------------------------
     // 7. 高レベル演出＆追尾：3D報道ヘリ（Lv.4+）
     // ------------------------------------------------------------------
-    this._updateMediaHelicopter(dt, player, stealth, onEventText);
+    this._updateMediaHelicopter(dt, player, stealth, onEventText, safeStartProtected);
 
     // ------------------------------------------------------------------
     // 7.5 連携包囲の捕獲拘束圧（captureProgress: 0..100）更新
     //    地上露出で包囲・粘着減速されると急上昇、飛行・地下・潜伏・離脱で即座に解除！
     // ------------------------------------------------------------------
     const playerAirborneNow = Boolean((player.isFlying && player.isFlying()) || player.isPouncing || pPos.y > 2.2);
-    const isImmuneToCapture = Boolean(player.isUnderground || playerAirborneNow || stealth.isStealthed);
+    const isImmuneToCapture = Boolean(
+      safeStartProtected || player.isUnderground || playerAirborneNow || stealth.isStealthed
+    );
     if (!isImmuneToCapture && activeExterminators.length > 0 && this.wantedLevel >= 3) {
       const sqCfg = HUMAN_SOCIETY_CONFIG.squad;
       let unitsInRange = 0;
@@ -884,7 +898,8 @@ export class HumanSocietyManager {
     // ------------------------------------------------------------------
     // 8. 視認継続 vs 対抗離脱（地下・潜伏/擬態・飛行）による指名度の増減理由更新
     // ------------------------------------------------------------------
-    this.visualLockCount = squadVisualCount + (this.heliTracking ? 1 : 0);
+    this.visualLockCount =
+      squadVisualCount + (!safeStartProtected && this.heliTracking ? 1 : 0);
     if (this.visualLockCount > 0) {
       this.timeSinceLastVisual = 0;
       this.responsePhase = 'active';
@@ -970,8 +985,15 @@ export class HumanSocietyManager {
    * 駆除隊員の連携包囲AI（PreyManager のループから呼び出される）
    * 戻り値: true ならこの隊員の移動・攻撃を処理済み
    */
-  updateExterminatorTactics(ent, dt, player, baseSpeed, onEventText, onPlayerDead) {
+  updateExterminatorTactics(ent, dt, player, baseSpeed, onEventText, onPlayerDead, preyManager = null) {
     if (!ent || ent.subType !== 'exterminator') return false;
+    // 開始安全圏・復活猶予中は連携包囲・ネット・噴霧を行わない。
+    // false を返すことで prey 側の徘徊（安全圏外への誘導）へ戻す。
+    const pm = preyManager || this._lastPreyManager;
+    if (pm?.isPlayerProtectedBySafeStart?.(player)) {
+      ent._societyCanSeePlayer = false;
+      return false;
+    }
     const pPos = player.position;
     const dx = pPos.x - ent.position.x;
     const dz = pPos.z - ent.position.z;
@@ -1117,11 +1139,11 @@ export class HumanSocietyManager {
   /**
    * 餌・化学罠の展開と判定（飛行・地下・忍び歩きで対抗可能）
    */
-  _updateBaitTraps(dt, player, activeExterminators, onEventText) {
+  _updateBaitTraps(dt, player, activeExterminators, onEventText, safeStartProtected = false) {
     const cfg = HUMAN_SOCIETY_CONFIG.baitTrap;
     const pPos = player.position;
 
-    if (this.wantedLevel >= 3 && !player.isUnderground && activeExterminators.length > 0) {
+    if (!safeStartProtected && this.wantedLevel >= 3 && !player.isUnderground && activeExterminators.length > 0) {
       this.baitDeployTimer -= dt;
       if (this.baitDeployTimer <= 0) {
         const slot = this.baitPool.find((b) => !b.active);
@@ -1167,13 +1189,14 @@ export class HumanSocietyManager {
 
       // 抜け道①：地下移動・飛行・パウンス跳躍なら地上罠を完全回避！
       const bypassedAirOrUg =
+        safeStartProtected ||
         player.isUnderground ||
         (player.isFlying && player.isFlying()) ||
         player.isPouncing ||
         pPos.y - trap.position.y > 1.2;
 
       if (bypassedAirOrUg) {
-        if (distXZ < cfg.triggerRadius + 1.5 && !trap.evadedCounted) {
+        if (!safeStartProtected && distXZ < cfg.triggerRadius + 1.5 && !trap.evadedCounted) {
           trap.evadedCounted = true;
           this.stats.trapsEvadedByFlightOrUnderground++;
           onEventText?.(
@@ -1369,14 +1392,14 @@ export class HumanSocietyManager {
   /**
    * 3D報道ヘリの旋回＆サーチライト追尾（動的ライト追加なし）
    */
-  _updateMediaHelicopter(dt, player, stealth, onEventText) {
+  _updateMediaHelicopter(dt, player, stealth, onEventText, safeStartProtected = false) {
     const cfg = HUMAN_SOCIETY_CONFIG.helicopter;
     const shouldBeActive = this.wantedLevel >= cfg.minLevel;
 
     if (!shouldBeActive) {
+      this.heliTracking = false;
       if (this.heliActive) {
         this.heliActive = false;
-        this.heliTracking = false;
         this.heliGroup.visible = false;
         this.heliBeamMesh.visible = false;
         this.heliSpotDisc.visible = false;
@@ -1421,7 +1444,9 @@ export class HumanSocietyManager {
     const underCanopy = !!(
       this.worldManager?.isUnderTreeCanopy && this.worldManager.isUnderTreeCanopy(pPos.x, pPos.z, pPos.y)
     );
-    const hiddenFromAir = Boolean(player.isUnderground || stealth.isStealthed || underCanopy);
+    const hiddenFromAir = Boolean(
+      safeStartProtected || player.isUnderground || stealth.isStealthed || underCanopy
+    );
 
     const beamGoalX = hiddenFromAir ? focusX + Math.sin(nowSec * 0.9) * 14 : pPos.x;
     const beamGoalZ = hiddenFromAir ? focusZ + Math.cos(nowSec * 0.7) * 14 : pPos.z;
@@ -1525,6 +1550,8 @@ export class HumanSocietyManager {
     this.newsSubline = '';
     this.hasLastKnownPos = false;
     this.timeSinceLastVisual = 99;
+    this.visualLockCount = 0;
+    this.heliTracking = false;
     this.captureProgress = 0;
     this.lastCaptorEntity = null;
     for (const b of this.baitPool) {

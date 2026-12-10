@@ -1383,3 +1383,45 @@ kbd {
 
 
 
+
+/* 駆除隊出動カットイン：上下黒帯＋下帯テロップ（画面中央は塞がない） */
+.dispatch-cutin {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  pointer-events: auto;
+}
+.dispatch-cutin-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 11vh;
+  min-height: 52px;
+  background: #000;
+}
+.dispatch-cutin-bar-top { top: 0; }
+.dispatch-cutin-bar-bottom {
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4vw;
+}
+.dispatch-cutin-title {
+  font-size: clamp(20px, 3.4vw, 34px);
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: #fff;
+  line-height: 1.15;
+}
+.dispatch-cutin-sub {
+  font-size: clamp(11px, 1.4vw, 14px);
+  color: rgba(255, 255, 255, 0.72);
+  letter-spacing: 0.08em;
+}
+.dispatch-cutin-skip {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}

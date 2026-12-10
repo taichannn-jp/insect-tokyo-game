@@ -59,6 +59,10 @@ class InsectWorldGame {
     this.lastPointerX = 0;
     this.lastPointerY = 0;
 
+    // 駆除隊出動カットイン（短いシネマティックカメラ＋黒帯テロップ）
+    this.dispatchCutin = null; // { entity, elapsed, duration, startAngle, prevFov }
+    this._lastDispatchCutinAtMs = -Infinity;
+
     // ゲーム内時間（0.0〜24.0時、初期は12:00昼）と天候（clear / rain / fog）
     this.gameHour = 12.0;
     this.weatherId = 'clear';
@@ -246,6 +250,8 @@ class InsectWorldGame {
       this.soundManager
     );
     this.preyManager.setSocietyManager(this.societyManager);
+    this.societyManager.onExterminatorDispatch = (ent) => this._maybeStartDispatchCutin(ent);
+    this.preyManager.onExterminatorDispatch = (ent) => this._maybeStartDispatchCutin(ent);
     this.player.onDestructionIncident = (hits, onEventText) => {
       if (!this.societyManager || !hits || hits.length === 0) return;
       const first = hits[0];
@@ -263,6 +269,7 @@ class InsectWorldGame {
 
     this.cameraYaw = 0;
     this.cameraPitch = 0.36;
+    this._lastDispatchCutinAtMs = -Infinity;
     this.isPlaying = true;
     this.isGameOver = false;
     this.reachedTenMeters = false;
@@ -281,6 +288,7 @@ class InsectWorldGame {
   }
 
   _cleanupActiveSession() {
+    this._endDispatchCutin();
     if (this.player) {
       this.scene.remove(this.player.mesh);
       for (const trap of this.player.webTraps) {
@@ -305,6 +313,7 @@ class InsectWorldGame {
 
   respawnPlayer() {
     if (!this.player) return;
+    this._endDispatchCutin();
     this.player.hp = this.player.maxHp;
     this.player.invincibleTimer = 2.5;
     this.player.trapSlowTimer = 0;
@@ -345,6 +354,12 @@ class InsectWorldGame {
     });
 
     window.addEventListener('keydown', (e) => {
+      // カットイン中は任意のキーでスキップ（入力は受け付けない）
+      if (this.dispatchCutin) {
+        e.preventDefault();
+        this._endDispatchCutin();
+        return;
+      }
       const code = e.code;
       if (code === 'KeyW' || code === 'ArrowUp') this.input.forward = true;
       if (code === 'KeyS' || code === 'ArrowDown') this.input.backward = true;
@@ -457,6 +472,10 @@ class InsectWorldGame {
     // マウスドラッグによるカメラ回転
     const dom = this.renderer.domElement;
     dom.addEventListener('mousedown', (e) => {
+      if (this.dispatchCutin) {
+        this._endDispatchCutin();
+        return;
+      }
       if (e.button === 0 || e.button === 2) {
         this.isPointerDragging = true;
         this.lastPointerX = e.clientX;
@@ -478,6 +497,91 @@ class InsectWorldGame {
     window.addEventListener('mouseup', () => {
       this.isPointerDragging = false;
     });
+
+    // カットインの黒帯オーバーレイ自体へのタップ／クリックでもスキップ
+    const cutinEl = document.getElementById('dispatch-cutin');
+    if (cutinEl) {
+      const skipCutin = (e) => {
+        if (!this.dispatchCutin) return;
+        e.preventDefault();
+        this._endDispatchCutin();
+      };
+      cutinEl.addEventListener('mousedown', skipCutin);
+      cutinEl.addEventListener('touchstart', skipCutin, { passive: false });
+    }
+  }
+
+  /**
+   * 駆除隊員が新規出動した瞬間のカットイン。
+   * 出動は最短5.5秒間隔で最大4名まで続くため、毎回出すと操作を奪い続ける。
+   * 前回表示から45秒以内は出さず、波の初回だけ見せる。
+   */
+  _maybeStartDispatchCutin(entity) {
+    if (!this.isPlaying || this.isGameOver || !entity || this.dispatchCutin) return false;
+    const nowMs = performance.now();
+    if (nowMs - this._lastDispatchCutinAtMs < 45000) return false;
+    this._lastDispatchCutinAtMs = nowMs;
+    // 出動直後はメッシュ位置が未同期のため、映す前に合わせる
+    if (entity.mesh) {
+      entity.mesh.position.copy(entity.position);
+      entity.mesh.rotation.y = entity.yaw || 0;
+      entity.mesh.visible = true;
+    }
+    this.dispatchCutin = {
+      entity,
+      elapsed: 0,
+      startedAtMs: nowMs,
+      duration: 2.4,
+      // プレイヤー側から隊員を捉える角度で入り、ゆっくり回り込みながら寄る
+      startAngle:
+        (this.player
+          ? Math.atan2(this.player.position.x - entity.position.x, this.player.position.z - entity.position.z)
+          : entity.yaw || 0) + 0.5,
+      prevFov: this.camera.fov
+    };
+    // 入力を止める（押しっぱなし状態を持ち越さない）
+    for (const k of Object.keys(this.input)) this.input[k] = false;
+    this.isPointerDragging = false;
+    document.getElementById('dispatch-cutin')?.classList.remove('hidden');
+    document.getElementById('hud-overlay')?.classList.add('hidden');
+    this.soundManager?.playPoliceSiren?.();
+    this._updateDispatchCutinCamera();
+    return true;
+  }
+
+  _endDispatchCutin() {
+    if (!this.dispatchCutin) return;
+    this.camera.fov = this.dispatchCutin.prevFov;
+    this.camera.updateProjectionMatrix();
+    this.dispatchCutin = null;
+    document.getElementById('dispatch-cutin')?.classList.add('hidden');
+    if (this.isPlaying) document.getElementById('hud-overlay')?.classList.remove('hidden');
+    // カメラ位置は通常制御の補間で元の視点へ滑らかに戻る（yaw/pitchは変更していない）
+  }
+
+  _updateDispatchCutinCamera() {
+    const cutin = this.dispatchCutin;
+    if (!cutin) return;
+    const ent = cutin.entity;
+    if (!ent || !ent.alive) {
+      this._endDispatchCutin();
+      return;
+    }
+    const t = Math.min(1, cutin.elapsed / cutin.duration);
+    const ease = t * t * (3 - 2 * t); // smoothstep
+    const angle = cutin.startAngle + ease * 0.55;
+    // 隊員モデルは worldScale 倍（約5.2倍）で描かれるため、距離・高さも連動させる
+    const unit = Math.max(1, ent.worldScale || 1);
+    const radius = unit * (3.2 - ease * 0.6);
+    const height = unit * (0.85 - ease * 0.2);
+    this.camera.position.set(
+      ent.position.x + Math.sin(angle) * radius,
+      ent.position.y + height,
+      ent.position.z + Math.cos(angle) * radius
+    );
+    this.camera.fov = 46;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(ent.position.x, ent.position.y + unit * 1.0, ent.position.z);
   }
 
   showEventBanner(text, isStageUp = false) {
@@ -603,6 +707,10 @@ class InsectWorldGame {
   }
 
   _updateCamera(dt) {
+    if (this.dispatchCutin) {
+      this._updateDispatchCutinCamera();
+      return;
+    }
     if (!this.player) return;
 
     // 1. 手動カメラ回転（Q/Eキー）
@@ -1811,6 +1919,20 @@ class InsectWorldGame {
       this.camera.position.set(camX, 36, camZ);
       this.camera.lookAt(0, 10, -10);
       this.worldManager.updateLOD(1.1, this.camera.position, null, 2);
+      this.renderer.render(this.scene, this.camera);
+      this._updateStreamingDebugUI(now, dt);
+      return;
+    }
+
+    // カットイン中はゲーム進行を止め、カメラだけを動かす（操作不能の間に被弾しない）
+    if (this.dispatchCutin) {
+      // 実時間で進める（低FPSでも2.4秒で確実に終わる）
+      this.dispatchCutin.elapsed = (now - this.dispatchCutin.startedAtMs) * 0.001;
+      if (this.dispatchCutin.elapsed >= this.dispatchCutin.duration) {
+        this._endDispatchCutin();
+      } else {
+        this._updateDispatchCutinCamera();
+      }
       this.renderer.render(this.scene, this.camera);
       this._updateStreamingDebugUI(now, dt);
       return;

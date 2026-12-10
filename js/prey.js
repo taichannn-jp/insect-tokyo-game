@@ -336,6 +336,8 @@ export class PreyManager {
     this.entities = [];
     this.exterminatorSpawnTimer = 6.0;
     this.hasAlertedExterminators = false;
+    // 駆除隊員の新規出動をメイン側（カットイン演出）へ知らせるコールバック
+    this.onExterminatorDispatch = null;
     this.societyManager = null;
 
     // 開始直後の安全圏・猶予タイマー（スポーン直後の天敵・人間からの不意打ちを防止）
@@ -1860,7 +1862,7 @@ export class PreyManager {
         const exX = pPos.x + Math.sin(angle) * spawnDist;
         const exZ = pPos.z + Math.cos(angle) * spawnDist;
 
-        this.spawnEntity({
+        const dispatched = this.spawnEntity({
           category: 'humans',
           subType: 'exterminator',
           displayName: '防護服の害虫駆除隊員',
@@ -1872,6 +1874,7 @@ export class PreyManager {
           activeSchedule: 'all',
           isAggressivePredator: true
         });
+        this.onExterminatorDispatch?.(dispatched);
 
         if (!this.hasAlertedExterminators) {
           this.hasAlertedExterminators = true;
@@ -2019,8 +2022,11 @@ export class PreyManager {
         ent.isAggressivePredator ||
         ent.subType === 'human' ||
         ent.subType === 'exterminator';
+      // 駆除隊員は、捕食可能サイズでも格闘中でも、安全圏・猶予中は視認・攻撃を止める
       const protectFromThisEnemy =
-        safeStartProtected && isEnemyEntity && !edibleNow && !ent.inCombatWithPlayer;
+        safeStartProtected &&
+        isEnemyEntity &&
+        (ent.subType === 'exterminator' || (!edibleNow && !ent.inCombatWithPlayer));
 
       // §5-4 複合検知判定（視界コーン＋遮蔽＋足音＋匂い）
       const det = this.evaluateDetection(ent, player, stealth);
@@ -2233,7 +2239,7 @@ export class PreyManager {
         } else if (
           ent.subType === 'exterminator' &&
           this.societyManager &&
-          this.societyManager.updateExterminatorTactics(ent, dt, player, baseSpeed, onEventText, onPlayerDead)
+          this.societyManager.updateExterminatorTactics(ent, dt, player, baseSpeed, onEventText, onPlayerDead, this)
         ) {
           // R2: 連携包囲・捕獲ネット・高圧噴霧は societyManager 側で処理済み
         } else if (ent.huntState === 'alert' && edibleNow && Math.abs(dy) < 5) {
