@@ -59,6 +59,10 @@ class InsectWorldGame {
     this.lastPointerX = 0;
     this.lastPointerY = 0;
 
+    // 駆除隊出動カットイン（短いシネマティックカメラ＋黒帯テロップ）
+    this.dispatchCutin = null; // { entity, elapsed, duration, startAngle, prevFov }
+    this._lastDispatchCutinAtMs = -Infinity;
+
     // ゲーム内時間（0.0〜24.0時、初期は12:00昼）と天候（clear / rain / fog）
     this.gameHour = 12.0;
     this.weatherId = 'clear';
@@ -246,6 +250,8 @@ class InsectWorldGame {
       this.soundManager
     );
     this.preyManager.setSocietyManager(this.societyManager);
+    this.societyManager.onExterminatorDispatch = (ent) => this._maybeStartDispatchCutin(ent);
+    this.preyManager.onExterminatorDispatch = (ent) => this._maybeStartDispatchCutin(ent);
     this.player.onDestructionIncident = (hits, onEventText) => {
       if (!this.societyManager || !hits || hits.length === 0) return;
       const first = hits[0];
@@ -263,6 +269,7 @@ class InsectWorldGame {
 
     this.cameraYaw = 0;
     this.cameraPitch = 0.36;
+    this._lastDispatchCutinAtMs = -Infinity;
     this.isPlaying = true;
     this.isGameOver = false;
     this.reachedTenMeters = false;
@@ -281,6 +288,7 @@ class InsectWorldGame {
   }
 
   _cleanupActiveSession() {
+    this._endDispatchCutin();
     if (this.player) {
       this.scene.remove(this.player.mesh);
       for (const trap of this.player.webTraps) {
@@ -305,6 +313,7 @@ class InsectWorldGame {
 
   respawnPlayer() {
     if (!this.player) return;
+    this._endDispatchCutin();
     this.player.hp = this.player.maxHp;
     this.player.invincibleTimer = 2.5;
     this.player.trapSlowTimer = 0;
@@ -338,6 +347,23 @@ class InsectWorldGame {
   }
 
   _bindEvents() {
+    const fieldMenu = document.getElementById('field-menu');
+    const toggleFieldMenu = (force) => {
+      if (!fieldMenu) return;
+      const show = force !== undefined ? force : fieldMenu.classList.contains('hidden');
+      fieldMenu.classList.toggle('hidden', !show);
+    };
+    this._toggleFieldMenu = toggleFieldMenu;
+    document.getElementById('field-menu-btn')?.addEventListener('click', () => toggleFieldMenu());
+    document.getElementById('field-menu-close')?.addEventListener('click', () => toggleFieldMenu(false));
+    window.addEventListener('keydown', (e) => {
+      if ((e.code === 'Tab' || e.code === 'KeyM') && this.isPlaying && !this.dispatchCutin) {
+        e.preventDefault();
+        toggleFieldMenu();
+      } else if (e.code === 'Escape') {
+        toggleFieldMenu(false);
+      }
+    });
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
@@ -345,6 +371,12 @@ class InsectWorldGame {
     });
 
     window.addEventListener('keydown', (e) => {
+      // カットイン中は任意のキーでスキップ（入力は受け付けない）
+      if (this.dispatchCutin) {
+        e.preventDefault();
+        this._endDispatchCutin();
+        return;
+      }
       const code = e.code;
       if (code === 'KeyW' || code === 'ArrowUp') this.input.forward = true;
       if (code === 'KeyS' || code === 'ArrowDown') this.input.backward = true;
@@ -457,6 +489,10 @@ class InsectWorldGame {
     // マウスドラッグによるカメラ回転
     const dom = this.renderer.domElement;
     dom.addEventListener('mousedown', (e) => {
+      if (this.dispatchCutin) {
+        this._endDispatchCutin();
+        return;
+      }
       if (e.button === 0 || e.button === 2) {
         this.isPointerDragging = true;
         this.lastPointerX = e.clientX;
@@ -478,25 +514,109 @@ class InsectWorldGame {
     window.addEventListener('mouseup', () => {
       this.isPointerDragging = false;
     });
+
+    // カットインの黒帯オーバーレイ自体へのタップ／クリックでもスキップ
+    const cutinEl = document.getElementById('dispatch-cutin');
+    if (cutinEl) {
+      const skipCutin = (e) => {
+        if (!this.dispatchCutin) return;
+        e.preventDefault();
+        this._endDispatchCutin();
+      };
+      cutinEl.addEventListener('mousedown', skipCutin);
+      cutinEl.addEventListener('touchstart', skipCutin, { passive: false });
+    }
+  }
+
+  /**
+   * 駆除隊員が新規出動した瞬間のカットイン。
+   * 出動は最短5.5秒間隔で最大4名まで続くため、毎回出すと操作を奪い続ける。
+   * 前回表示から45秒以内は出さず、波の初回だけ見せる。
+   */
+  _maybeStartDispatchCutin(entity) {
+    if (!this.isPlaying || this.isGameOver || !entity || this.dispatchCutin) return false;
+    const nowMs = performance.now();
+    if (nowMs - this._lastDispatchCutinAtMs < 45000) return false;
+    this._lastDispatchCutinAtMs = nowMs;
+    // 出動直後はメッシュ位置が未同期のため、映す前に合わせる
+    if (entity.mesh) {
+      entity.mesh.position.copy(entity.position);
+      entity.mesh.rotation.y = entity.yaw || 0;
+      entity.mesh.visible = true;
+    }
+    this.dispatchCutin = {
+      entity,
+      elapsed: 0,
+      startedAtMs: nowMs,
+      duration: 2.4,
+      // プレイヤー側から隊員を捉える角度で入り、ゆっくり回り込みながら寄る
+      startAngle:
+        (this.player
+          ? Math.atan2(this.player.position.x - entity.position.x, this.player.position.z - entity.position.z)
+          : entity.yaw || 0) + 0.5,
+      prevFov: this.camera.fov
+    };
+    // 入力を止める（押しっぱなし状態を持ち越さない）
+    for (const k of Object.keys(this.input)) this.input[k] = false;
+    this.isPointerDragging = false;
+    document.getElementById('dispatch-cutin')?.classList.remove('hidden');
+    document.getElementById('hud-overlay')?.classList.add('hidden');
+    this.soundManager?.playPoliceSiren?.();
+    this._updateDispatchCutinCamera();
+    return true;
+  }
+
+  _endDispatchCutin() {
+    if (!this.dispatchCutin) return;
+    this.camera.fov = this.dispatchCutin.prevFov;
+    this.camera.updateProjectionMatrix();
+    this.dispatchCutin = null;
+    document.getElementById('dispatch-cutin')?.classList.add('hidden');
+    if (this.isPlaying) document.getElementById('hud-overlay')?.classList.remove('hidden');
+    // カメラ位置は通常制御の補間で元の視点へ滑らかに戻る（yaw/pitchは変更していない）
+  }
+
+  _updateDispatchCutinCamera() {
+    const cutin = this.dispatchCutin;
+    if (!cutin) return;
+    const ent = cutin.entity;
+    if (!ent || !ent.alive) {
+      this._endDispatchCutin();
+      return;
+    }
+    const t = Math.min(1, cutin.elapsed / cutin.duration);
+    const ease = t * t * (3 - 2 * t); // smoothstep
+    const angle = cutin.startAngle + ease * 0.55;
+    // 隊員モデルは worldScale 倍（約5.2倍）で描かれるため、距離・高さも連動させる
+    const unit = Math.max(1, ent.worldScale || 1);
+    const radius = unit * (3.2 - ease * 0.6);
+    const height = unit * (0.85 - ease * 0.2);
+    this.camera.position.set(
+      ent.position.x + Math.sin(angle) * radius,
+      ent.position.y + height,
+      ent.position.z + Math.cos(angle) * radius
+    );
+    this.camera.fov = 46;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(ent.position.x, ent.position.y + unit * 1.0, ent.position.z);
   }
 
   showEventBanner(text, isStageUp = false) {
     const logEl = document.getElementById('hud-event-log');
-    const isDanger = typeof text === 'string' && text.includes('⚠️');
+    const isDanger = typeof text === 'string' && (text.includes('⚠️') || text.includes('危険') || text.includes('襲'));
     if (logEl) {
-      logEl.textContent = text;
+      logEl.textContent = String(text).replace(/^[\s\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F]+/u, '');
+      logEl.classList.remove('hidden');
       logEl.classList.toggle('stage-up-highlight', !!isStageUp && !isDanger);
       logEl.classList.toggle('danger-highlight', isDanger);
-    }
-    const bottomBar = document.querySelector('.hud-bottom-bar');
-    if (bottomBar) {
-      bottomBar.classList.toggle('has-danger', isDanger);
+      clearTimeout(this._eventLogTimer);
+      this._eventLogTimer = setTimeout(() => logEl.classList.add('hidden'), isDanger ? 6000 : 4200);
     }
 
     if (isStageUp && this.player) {
       const toast = document.getElementById('stage-up-banner');
       if (toast) {
-        toast.innerHTML = `🎉 <strong>${this.player.stageObj.name}</strong> に進化！ 新たな獲物「${this.player.stageObj.unlockedLabel}」が解放！`;
+        toast.textContent = `${this.player.stageObj.name} へ進化 — 「${this.player.stageObj.unlockedLabel}」が獲物になった`;
         toast.classList.remove('hidden');
         clearTimeout(this._stageToastTimer);
         this._stageToastTimer = setTimeout(() => {
@@ -532,7 +652,7 @@ class InsectWorldGame {
         .map(
           (a) => `
         <div class="evo-item-row">
-          <div class="evo-item-title">📍 ${a.name}</div>
+          <div class="evo-item-title">${a.name}</div>
           <div class="evo-item-desc">${a.desc}</div>
         </div>
       `
@@ -554,7 +674,7 @@ class InsectWorldGame {
           .map(
             (p) => `
         <div class="evo-item-row">
-          <div class="evo-item-title">🍖 ${p.name}</div>
+          <div class="evo-item-title">${p.name}</div>
           <div class="evo-item-desc">${p.reward}</div>
         </div>
       `
@@ -569,7 +689,7 @@ class InsectWorldGame {
         .map(
           (m) => `
         <div class="evo-item-row" style="background: rgba(245, 158, 11, 0.12);">
-          <div class="evo-item-title" style="color: #fbbf24;">⚡ ${m.name}</div>
+          <div class="evo-item-title">${m.name}</div>
           <div class="evo-item-desc">${m.desc}</div>
         </div>
       `
@@ -603,6 +723,10 @@ class InsectWorldGame {
   }
 
   _updateCamera(dt) {
+    if (this.dispatchCutin) {
+      this._updateDispatchCutinCamera();
+      return;
+    }
     if (!this.player) return;
 
     // 1. 手動カメラ回転（Q/Eキー）
@@ -675,7 +799,7 @@ class InsectWorldGame {
     // 10m超え達成時の祝福メッセージ
     if (!this.reachedTenMeters && this.player.bodyLength >= 10.0) {
       this.reachedTenMeters = true;
-      this.showEventBanner('👑 体長10m超え達成！都市を見下ろす究極巨大昆虫王に君臨しました！', true);
+      this.showEventBanner('体長10mを超えた。都市を見下ろす大きさだ', true);
     }
 
     // 2. 成長段階名
@@ -694,9 +818,9 @@ class InsectWorldGame {
     );
     if (gpTextEl) {
       if (st.stage < 7) {
-        gpTextEl.textContent = `${this.player.gp} / ${st.nextGp} GP（次段階まであと ${Math.max(0, st.nextGp - this.player.gp)} GP）`;
+        gpTextEl.textContent = `あと ${Math.max(0, st.nextGp - this.player.gp)} GP`;
       } else {
-        gpTextEl.textContent = `${this.player.gp} GP（最大段階・無限巨大化＆全建造物破壊モード）`;
+        gpTextEl.textContent = `${this.player.gp} GP`;
       }
     }
     if (gpBarEl) {
@@ -708,7 +832,7 @@ class InsectWorldGame {
     const hpBarEl = document.getElementById('hud-hp-bar');
     const hpRatio = Math.max(0, (this.player.hp / this.player.maxHp) * 100);
     if (hpTextEl) {
-      hpTextEl.textContent = `${Math.ceil(this.player.hp)} / ${this.player.maxHp}`;
+      hpTextEl.textContent = `${Math.ceil(this.player.hp)}`;
     }
     if (hpBarEl) {
       hpBarEl.style.width = `${hpRatio}%`;
@@ -719,12 +843,8 @@ class InsectWorldGame {
     const energyBarEl = document.getElementById('hud-energy-bar');
     const energyPct = Math.max(0, Math.min(100, (this.player.energy / this.player.maxEnergy) * 100));
     if (energyTextEl) {
-      const stateTag = this.player.isStarving
-        ? '💀 飢餓 (速度・攻撃低下!)'
-        : this.player.isHungry
-        ? '⚠️ 空腹 (要捕食)'
-        : '良好';
-      energyTextEl.textContent = `${Math.ceil(this.player.energy)} / ${this.player.maxEnergy} (${stateTag})`;
+      const stateTag = this.player.isStarving ? ' 飢餓' : this.player.isHungry ? ' 要捕食' : '';
+      energyTextEl.textContent = `${Math.ceil(this.player.energy)}${stateTag}`;
     }
     if (energyBarEl) {
       energyBarEl.style.width = `${energyPct}%`;
@@ -738,17 +858,17 @@ class InsectWorldGame {
     const activeInjuries = this.player.getActiveInjuryList ? this.player.getActiveInjuryList() : [];
     if (injStatusEl) {
       if (activeInjuries.length === 0) {
-        injStatusEl.textContent = '🟢 部位: 正常 (脚・翅・顎)';
+        injStatusEl.textContent = '部位: 正常';
         injStatusEl.className = 'injury-ok';
       } else {
-        const names = activeInjuries.map((i) => `${i.icon}${i.name}`).join(' / ');
-        injStatusEl.textContent = `🩹 負傷: ${names}`;
+        const names = activeInjuries.map((i) => i.name).join(' / ');
+        injStatusEl.textContent = `負傷: ${names}`;
         injStatusEl.className = 'injury-warn';
       }
     }
     if (restStatusEl && restTrackEl && restBarEl) {
       if (this.player.isResting) {
-        restStatusEl.textContent = `🌿 休息回復中 (${this.player.safeZoneState?.placeName || '安全地帯'})`;
+        restStatusEl.textContent = `休息回復中（${this.player.safeZoneState?.placeName || '安全地帯'}）`;
         if (activeInjuries.length > 0) {
           restTrackEl.classList.remove('hidden');
           restBarEl.style.width = `${Math.round(this.player.injuryCureProgress)}%`;
@@ -757,9 +877,7 @@ class InsectWorldGame {
         }
       } else {
         restTrackEl.classList.add('hidden');
-        restStatusEl.textContent = this.player.safeZoneState?.isSafe
-          ? `🌿 安全地帯 (${this.player.safeZoneState.placeName})`
-          : '⚠️ 露出地帯 (休息不可)';
+        restStatusEl.textContent = '';
       }
     }
 
@@ -771,22 +889,22 @@ class InsectWorldGame {
     const curModeCfg = MOVEMENT_MODES[curModeId] || MOVEMENT_MODES.normal;
     if (moveModeEl) {
       if (this.player.isHighAltitudeCruising) {
-        const upTag = this.player.activeUpdraft ? ' 🌪️上昇気流' : '';
-        moveModeEl.textContent = `🦅 高空巡航[F]${upTag}`;
+        const upTag = this.player.activeUpdraft ? '・上昇気流' : '';
+        moveModeEl.textContent = `高空巡航 [F]${upTag}`;
         moveModeEl.className = 'move-mode-pill mode-sprint';
       } else if (this.player.activeWaterCurrent) {
-        moveModeEl.textContent = `🌊 海流ライド`;
+        moveModeEl.textContent = '海流に乗っている';
         moveModeEl.className = 'move-mode-pill mode-sprint';
       } else {
-        moveModeEl.textContent = `${curModeCfg.icon} ${curModeCfg.name}`;
+        moveModeEl.textContent = curModeCfg.name;
         moveModeEl.className = `move-mode-pill mode-${curModeId}`;
       }
     }
     if (surfMatEl && this.player.surfaceMaterial) {
-      surfMatEl.textContent = `${this.player.surfaceMaterial.icon} ${this.player.surfaceMaterial.name}`;
+      surfMatEl.textContent = this.player.surfaceMaterial.name;
     }
     if (noiseEl) {
-      noiseEl.textContent = `🔊 足音 ${this.player.currentNoiseLevel || 0}%`;
+      noiseEl.textContent = `足音 ${this.player.currentNoiseLevel || 0}%`;
     }
 
     // 5. 現在ゾーン名（地下階層にいる時は地下空間名と最寄り出口の距離・方向も案内 §1-3）
@@ -805,7 +923,7 @@ class InsectWorldGame {
       }
       if (zoneDescEl) {
         const exitHint = nearestExit
-          ? `🧭 最寄り出口:「${nearestExit.portal.name}」まで約 ${Math.round(nearestExit.distance)}m`
+          ? `最寄り出口「${nearestExit.portal.name}」まで約 ${Math.round(nearestExit.distance)}m`
           : zoneObj.description;
         zoneDescEl.textContent = `${exitHint}（地上から完全隠蔽）`;
       }
@@ -813,12 +931,12 @@ class InsectWorldGame {
       const reg = getJapanRegionAt(this.player.position.x, this.player.position.z);
       const nearestLm = getNearestJapanLandmark(this.player.position.x, this.player.position.z);
       const lmHint = nearestLm
-        ? `🧭 最寄り目印: ${nearestLm.dirLabel} ${Math.round(nearestLm.distance)}m「${nearestLm.landmark.name}」`
+        ? `最寄り目印: ${nearestLm.dirLabel} ${Math.round(nearestLm.distance)}m「${nearestLm.landmark.name}」`
         : '';
       const navExtra = this.player.activeWaterCurrent
-        ? ` | 🌊 ${this.player.activeWaterCurrent.name}`
+        ? ` | ${this.player.activeWaterCurrent.name}`
         : this.player.activeUpdraft
-        ? ` | 🌪️ ${this.player.activeUpdraft.name}`
+        ? ` | ${this.player.activeUpdraft.name}`
         : '';
       if (zoneNameEl) {
         zoneNameEl.textContent = reg && reg.id !== 'kanto' ? `【${reg.name}】${zoneObj.name}` : zoneObj.name;
@@ -843,14 +961,14 @@ class InsectWorldGame {
       const hourInt = Math.floor(this.gameHour);
       const minInt = Math.floor((this.gameHour % 1) * 60);
       const timeStr = `${String(hourInt).padStart(2, '0')}:${String(minInt).padStart(2, '0')}`;
-      timeEl.textContent = `${phaseIcon} ${timeStr} (${phaseName})`;
+      timeEl.textContent = `${timeStr}（${phaseName}）`;
     }
 
     // 5.55 §5-2 天候バッジ
     const weatherEl = document.getElementById('hud-weather-badge');
     if (weatherEl) {
       const wCfg = SURVIVAL_CONFIG.weatherTypes[this.weatherId] || SURVIVAL_CONFIG.weatherTypes.clear;
-      weatherEl.textContent = `${wCfg.icon} ${wCfg.name}`;
+      weatherEl.textContent = wCfg.name;
     }
 
     // 5.58 §5-4 プレイヤー側警戒メーター（視界＋音＋匂いの段階表示）
@@ -862,7 +980,7 @@ class InsectWorldGame {
       const alabel = this.player.alertStateLabel || '未検知';
       const icon = am >= 75 ? '🔴' : am >= 50 ? '🟠' : am >= 20 ? '🟡' : '🟢';
       const lvlClass = am >= 75 ? 'alert-lvl-3' : am >= 50 ? 'alert-lvl-2' : am >= 20 ? 'alert-lvl-1' : 'alert-lvl-0';
-      alertLabelEl.textContent = `${icon} 周囲警戒度: ${alabel} (${am}%)`;
+      alertLabelEl.textContent = `警戒 ${alabel} ${am}%`;
       alertLabelEl.className = lvlClass;
       alertBarEl.style.width = `${am}%`;
     }
@@ -871,7 +989,7 @@ class InsectWorldGame {
       const vTxt = tr.vision ? '検知!' : '安全';
       const sTxt = `${this.player.currentNoiseLevel || 0}%`;
       const cTxt = `${this.player.currentScentLevel || 10}%`;
-      alertChannelsEl.textContent = `👁️視界:${vTxt} 🔊音:${sTxt} 🩸匂い:${cTxt}`;
+      alertChannelsEl.textContent = `視界:${vTxt} 音:${sTxt} 匂い:${cTxt}`;
     }
 
     // 5.59 §5-1 段階狩り（格闘/拘束・捕食進行・引きずり運搬）ライブボックス
@@ -885,20 +1003,20 @@ class InsectWorldGame {
         const pct = Math.min(100, Math.round((this.player.feedingProgress / Math.max(0.1, this.player.feedingDuration)) * 100));
         const rem = Math.max(0, this.player.feedingDuration - this.player.feedingProgress).toFixed(1);
         huntBoxEl.classList.remove('hidden');
-        huntTitleEl.textContent = `🍖 捕食中（無防備）: ${ft.displayName} (${pct}%)`;
+        huntTitleEl.textContent = `捕食中 ${ft.displayName} ${pct}%`;
         huntBarEl.style.width = `${pct}%`;
         huntSubEl.textContent = `完了まで ${rem}秒 — 匂いと音で天敵が接近中！危険なら移動キーまたは[Shift]で離脱！`;
       } else if (this.player.grapplingTarget && this.player.grapplingTarget.alive) {
         const gt = this.player.grapplingTarget;
         const hpPct = Math.max(0, Math.round((gt.preyHp / Math.max(1, gt.maxPreyHp)) * 100));
         huntBoxEl.classList.remove('hidden');
-        huntTitleEl.textContent = `⚔️ 格闘・拘束中【${this.player.huntStyle?.shortLabel || '拘束'}】: ${gt.displayName}`;
+        huntTitleEl.textContent = `格闘中 ${gt.displayName}`;
         huntBarEl.style.width = `${hpPct}%`;
         huntSubEl.textContent = `獲物体力 ${Math.ceil(gt.preyHp)} / ${gt.maxPreyHp} — ${this.player.huntStyle?.actionVerb || '押さえ込んで仕留めろ！'}`;
       } else if (this.player.draggingEntity && this.player.draggingEntity.alive) {
         const de = this.player.draggingEntity;
         huntBoxEl.classList.remove('hidden');
-        huntTitleEl.textContent = `🐜 引きずり運搬中: ${de.displayName}`;
+        huntTitleEl.textContent = `引きずり中 ${de.displayName}`;
         huntBarEl.style.width = '100%';
         huntSubEl.textContent = '草むら・樹冠下・地下へ運んで立ち止まるか [G] キーで安全に捕食！';
       } else {
@@ -912,12 +1030,12 @@ class InsectWorldGame {
     const stState = this.player.stealthState;
     if (stState && stealthEl) {
       if (stState.isStealthed) {
-        stealthEl.textContent = `🌿 隠蔽中：${stState.reason}`;
-        stealthEl.className = 'hud-stealth-badge stealth-active';
+        stealthEl.textContent = `隠蔽中 — ${stState.reason}`;
+        stealthEl.className = 'stealth-line stealth-active';
         stealthVignetteEl?.classList.add('active');
       } else {
-        stealthEl.textContent = '⚠️ 露出中！人間・車から見えやすい';
-        stealthEl.className = 'hud-stealth-badge stealth-exposed';
+        stealthEl.textContent = '露出中 — 人間や車から見えやすい';
+        stealthEl.className = 'stealth-line stealth-exposed';
         stealthVignetteEl?.classList.remove('active');
       }
     }
@@ -948,7 +1066,7 @@ class InsectWorldGame {
       }
     }
     if (threatBadgeEl) {
-      threatBadgeEl.textContent = `警報 [${currentThreat.stars}]: ${currentThreat.name}`;
+      threatBadgeEl.textContent = `${currentThreat.stars} ${currentThreat.name}`;
       threatBadgeEl.className = `hud-threat-badge threat-lvl-${currentThreat.level}`;
     }
 
@@ -961,20 +1079,20 @@ class InsectWorldGame {
         evading: { label: '離脱・沈静化中', cls: 'society-phase-evading', icon: '🌿' }
       }[socSnap.responsePhase] || { label: '平穏', cls: 'society-phase-calm', icon: '📡' };
 
-      socStatusEl.textContent = `${phaseMeta.icon} 社会反応: ${phaseMeta.label} (通報度 ${socSnap.wantedScore}/100)`;
+      socStatusEl.textContent = `通報 ${phaseMeta.label} ${socSnap.wantedScore}`;
       socStatusEl.className = phaseMeta.cls;
       socBarEl.style.width = `${socSnap.wantedScore}%`;
 
       if (socMeasuresEl) {
         const list = [...socSnap.activeMeasures];
         if (socSnap.captureProgress > 5) {
-          list.unshift(`🕸️捕獲拘束 ${socSnap.captureProgress}%`);
+          list.unshift(`捕獲拘束 ${socSnap.captureProgress}%`);
         }
         socMeasuresEl.textContent = list.length > 0 ? list.join(' / ') : '対策: なし';
       }
       if (socReasonEl) {
         const latest = socSnap.recentReasons[0];
-        socReasonEl.textContent = `通報理由: ${socSnap.lastReasonText}`;
+        socReasonEl.textContent = socSnap.lastReasonText;
         socReasonEl.className =
           'wanted-reason-line' +
           (latest ? (latest.type === 'up' ? ' reason-up' : ' reason-down') : '');
@@ -986,7 +1104,7 @@ class InsectWorldGame {
         newsBoxEl.classList.remove('hidden');
         newsBoxEl.classList.toggle('priority-breaking', socSnap.newsPriority === 'breaking');
         if (newsBadgeEl) {
-          newsBadgeEl.textContent = socSnap.heliActive ? '🚁 LIVE ヘリ中継' : '📺 LIVE 速報';
+          newsBadgeEl.textContent = socSnap.heliActive ? 'ヘリ中継' : '速報';
         }
         newsHeadEl.textContent = socSnap.newsHeadline;
         newsSubEl.textContent = socSnap.newsSubline || '';
@@ -1000,10 +1118,10 @@ class InsectWorldGame {
     if (territoryBadgeEl) {
       const count = this.player.capturedTerritories?.length || 0;
       if (this.player.stageObj.stage >= TERRITORY_SYSTEM.minStageRequired) {
-        territoryBadgeEl.textContent = `🏰 縄張り制覇: ${count} 拠点 [Tキー]`;
-        territoryBadgeEl.style.display = 'inline-block';
+        territoryBadgeEl.textContent = `${count} 拠点 [T]`;
+        territoryBadgeEl.style.display = '';
       } else {
-        territoryBadgeEl.style.display = 'none';
+        territoryBadgeEl.textContent = '未解禁';
       }
     }
 
@@ -1011,12 +1129,18 @@ class InsectWorldGame {
       this.currentZoneId = zoneObj.id;
       const zoneToast = document.getElementById('zone-toast');
       if (zoneToast) {
-        zoneToast.textContent = `📍 エリア進入：${zoneObj.name}`;
+        const nameEl = document.getElementById('zone-toast-name');
+        const subEl = document.getElementById('zone-toast-sub');
+        if (nameEl) nameEl.textContent = zoneObj.name;
+        if (subEl) {
+          const wName = (SURVIVAL_CONFIG.weatherTypes[this.weatherId] || {}).name || '';
+          subEl.textContent = `${zoneObj.description || ''}${wName ? `（${wName}）` : ''}`;
+        }
         zoneToast.classList.remove('hidden');
         clearTimeout(this._zoneToastTimer);
         this._zoneToastTimer = setTimeout(() => {
           zoneToast.classList.add('hidden');
-        }, 2800);
+        }, 4200);
       }
     }
 
@@ -1043,11 +1167,11 @@ class InsectWorldGame {
       } else if (this.player.abilityCooldownTimer > 0) {
         const cd = this.player.spec.ability.cooldown;
         const pct = ((cd - this.player.abilityCooldownTimer) / cd) * 100;
-        abStatusEl.textContent = `クールダウン (${this.player.abilityCooldownTimer.toFixed(1)}s)`;
+        abStatusEl.textContent = `あと ${this.player.abilityCooldownTimer.toFixed(1)}秒`;
         abStatusEl.className = 'ability-state cooldown';
         abBarEl.style.width = `${pct}%`;
       } else {
-        abStatusEl.textContent = 'READY (発動可能)';
+        abStatusEl.textContent = '発動可能';
         abStatusEl.className = 'ability-state ready';
         abBarEl.style.width = '100%';
       }
@@ -1063,9 +1187,9 @@ class InsectWorldGame {
         const li = document.createElement('li');
         li.className = unlocked ? 'prey-item unlocked' : 'prey-item locked';
         if (unlocked) {
-          li.innerHTML = `<span class="prey-icon">✔</span> <span class="prey-label">${item.label}</span> <span class="prey-tag ok">捕食可能</span>`;
+          li.innerHTML = `<span class="prey-label">${item.label}</span> <span class="prey-tag ok">捕食可能</span>`;
         } else {
-          li.innerHTML = `<span class="prey-icon">🔒</span> <span class="prey-label">${item.label}</span> <span class="prey-tag lock">${item.requiredStageName}で解放</span>`;
+          li.innerHTML = `<span class="prey-label">${item.label}</span> <span class="prey-tag lock">${item.requiredStageName}で解放</span>`;
         }
         preyListEl.appendChild(li);
       }
@@ -1075,15 +1199,13 @@ class InsectWorldGame {
       if (moves.length > 0) {
         const moveHeader = document.createElement('li');
         moveHeader.className = 'prey-item';
-        moveHeader.style.cssText =
-          'font-weight:700; color:#fbbf24; border-top:1px solid rgba(255,255,255,0.12); margin-top:5px; padding-top:4px;';
-        moveHeader.innerHTML = `<span>⚡ 使える動き（解放済）</span>`;
+        moveHeader.innerHTML = `<span class="prey-label" style="letter-spacing:.2em;color:var(--moss);font-size:12px;">使える動き</span>`;
         preyListEl.appendChild(moveHeader);
 
         moves.forEach((m) => {
           const mLi = document.createElement('li');
           mLi.className = 'prey-item unlocked';
-          mLi.innerHTML = `<span style="color:#fbbf24;">▶</span> <span class="prey-label" style="color:#fde047; font-weight:600;">${m.name}</span>`;
+          mLi.innerHTML = `<span class="prey-label">${m.name}</span>`;
           preyListEl.appendChild(mLi);
         });
       }
@@ -1132,7 +1254,7 @@ class InsectWorldGame {
     // =====================================================================
     if (this.player.isUnderground) {
       if (mapHeaderEl) {
-        mapHeaderEl.textContent = '🕳️ 地下階層ネットワークレーダー（出口・水路・トンネル）';
+        mapHeaderEl.textContent = '地下ネットワーク';
       }
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = '#070b14';
@@ -1324,7 +1446,7 @@ class InsectWorldGame {
     }
 
     if (mapHeaderEl) {
-      mapHeaderEl.textContent = '🗺️ ミニ日本全土レーダー（北海道〜沖縄・全9地域）【地上階層】';
+      mapHeaderEl.textContent = '東京・日本';
     }
 
     ctx.clearRect(0, 0, w, h);
@@ -1811,6 +1933,20 @@ class InsectWorldGame {
       this.camera.position.set(camX, 36, camZ);
       this.camera.lookAt(0, 10, -10);
       this.worldManager.updateLOD(1.1, this.camera.position, null, 2);
+      this.renderer.render(this.scene, this.camera);
+      this._updateStreamingDebugUI(now, dt);
+      return;
+    }
+
+    // カットイン中はゲーム進行を止め、カメラだけを動かす（操作不能の間に被弾しない）
+    if (this.dispatchCutin) {
+      // 実時間で進める（低FPSでも2.4秒で確実に終わる）
+      this.dispatchCutin.elapsed = (now - this.dispatchCutin.startedAtMs) * 0.001;
+      if (this.dispatchCutin.elapsed >= this.dispatchCutin.duration) {
+        this._endDispatchCutin();
+      } else {
+        this._updateDispatchCutinCamera();
+      }
       this.renderer.render(this.scene, this.camera);
       this._updateStreamingDebugUI(now, dt);
       return;
