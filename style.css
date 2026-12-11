@@ -1425,3 +1425,214 @@ kbd {
   letter-spacing: 0.06em;
   white-space: nowrap;
 }
+
+/* ============================================================
+   HUD再設計 (2026-12-12)
+   根拠: GTA/PUBG/CoDは常時表示を体力・小地図・武器に絞り、他は状況依存か
+   メニューへ。Hollow Knight/Outer Wildsは最小HUD＋世界内表現。脱AIっぽさ=
+   ガラス質・ピル型バッジ・絵文字・均一角丸カード・青緑グラデーションを捨て、
+   標本ラベル/フィールドノートの質感（墨色の面、骨色の文字、細い罫、明朝の地名）
+   に寄せる。常時HUD占有率は15%以下を目安にする。
+   ============================================================ */
+:root{
+  --ink:rgba(14,16,12,.82);
+  --ink-solid:#14160f;
+  --bone:#f2ecdc;
+  --bone-dim:#c9c2ab;
+  --moss:#9db35c;
+  --amber:#d9a441;
+  --blood:#c8452c;
+  --rule:rgba(242,236,220,.28);
+  --serif:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  --sans:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif;
+}
+.hud-container{font-family:var(--sans);color:var(--bone)}
+.hud-container .hidden{display:none!important}
+.progress-track{background:rgba(242,236,220,.16);border:none;border-radius:0;overflow:hidden}
+.progress-fill{border-radius:0;transition:width .18s linear}
+.gp-fill{background:var(--moss)}
+.hp-fill{background:var(--bone)}
+.energy-fill{background:var(--amber)}
+.ability-fill{background:var(--moss)}
+.alert-fill{background:var(--amber)}
+.society-fill{background:var(--blood)}
+.rest-fill{background:var(--moss)}
+
+/* 左下バイタル */
+.vital{position:fixed;left:18px;bottom:18px;width:250px;padding:10px 12px 11px;
+  background:var(--ink);border-top:2px solid var(--bone);pointer-events:none}
+.vital-head{display:flex;align-items:baseline;gap:10px}
+.vital-length{font-size:34px;font-weight:800;letter-spacing:.01em;line-height:1;font-variant-numeric:tabular-nums}
+.vital-stage{font-size:12px;color:var(--bone-dim);letter-spacing:.08em}
+.vital-gp{display:flex;align-items:center;gap:8px;margin:7px 0 9px}
+.gp-track{flex:1;height:3px}
+.vital-gp-text{font-size:11px;color:var(--bone-dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+.vital-bar-row{display:flex;align-items:center;gap:8px;margin-top:5px}
+.vital-label{font-size:12px;font-weight:700;width:32px;letter-spacing:.1em}
+.vital-track{flex:1;height:10px}
+.vital-num{font-size:13px;font-weight:700;min-width:64px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vital-ability{display:flex;align-items:center;gap:8px;margin-top:9px;padding-top:8px;border-top:1px solid var(--rule);font-size:13px}
+#hud-ability-name{font-weight:700}
+.ability-state{font-size:12px;font-weight:800;letter-spacing:.06em}
+.ability-state.ready{color:var(--moss)}
+.ability-state.active{color:var(--amber)}
+.ability-state.cooldown{color:var(--bone-dim)}
+.ability-track{flex:1;height:4px}
+.injury-line{display:none;margin-top:8px;font-size:13px;font-weight:700;color:#f0b49a}
+.injury-line:has(.injury-warn),.injury-line:has(.rest-hint:not(:empty)){display:block}
+.injury-ok{color:var(--bone-dim);font-weight:400}
+.rest-hint{color:var(--moss);margin-left:8px;font-weight:400}
+#hud-rest-track{height:4px;margin-top:4px}
+
+/* 右上 危険度 */
+.danger{position:fixed;right:18px;top:64px;width:196px;padding:8px 10px;background:var(--ink);
+  border-top:2px solid var(--amber);pointer-events:none}
+.danger-row{display:flex;align-items:center;gap:8px;margin-top:4px}
+.danger-row:first-child{margin-top:0}
+.danger-row>span{font-size:12px;font-weight:700;white-space:nowrap;min-width:86px}
+.danger-track{flex:1;height:6px}
+.stealth-line{margin-top:6px;font-size:12px;color:var(--moss);letter-spacing:.05em}
+.stealth-line.stealth-exposed{color:var(--amber);font-weight:700}
+.alert-lvl-0{color:var(--bone-dim)} .alert-lvl-1{color:#e8cf7a}
+.alert-lvl-2{color:var(--amber)} .alert-lvl-3{color:#f08a6a}
+.society-phase-calm{color:var(--bone-dim)}
+.society-phase-witness,.society-phase-active{color:#f08a6a}
+.society-phase-searching{color:var(--amber)}
+.society-phase-evading{color:var(--moss)}
+
+/* 記録ボタン */
+.field-menu-btn{position:fixed;right:18px;top:16px;min-height:40px;padding:8px 14px;
+  background:var(--ink);color:var(--bone);border:1px solid var(--rule);border-radius:0;
+  font-family:var(--sans);font-size:14px;font-weight:700;letter-spacing:.14em;cursor:pointer;z-index:60}
+.field-menu-btn:hover{border-color:var(--bone)}
+.field-menu-key{margin-left:8px;font-size:11px;color:var(--bone-dim);letter-spacing:.05em}
+
+/* 地名テロップ */
+.zone-toast{position:fixed;left:18px;bottom:190px;max-width:min(480px,80vw);pointer-events:none;
+  animation:telop-in .45s ease-out}
+.zone-toast-name{font-family:var(--serif);font-size:30px;font-weight:700;letter-spacing:.12em;
+  color:var(--bone);text-shadow:0 2px 10px rgba(0,0,0,.85);border-bottom:1px solid var(--bone);padding-bottom:4px}
+.zone-toast-sub{margin-top:5px;font-size:13px;color:var(--bone);text-shadow:0 1px 6px rgba(0,0,0,.9);line-height:1.5}
+@keyframes telop-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.stage-up-banner{position:fixed;left:50%;top:16%;transform:translateX(-50%);pointer-events:none;
+  font-family:var(--serif);font-size:26px;font-weight:700;letter-spacing:.1em;color:var(--bone);
+  text-shadow:0 2px 12px rgba(0,0,0,.9);border-top:1px solid var(--bone);border-bottom:1px solid var(--bone);
+  padding:8px 22px;background:rgba(14,16,12,.55);white-space:nowrap}
+
+/* 速報 */
+.news-ticker-box{position:fixed;left:50%;top:16px;transform:translateX(-50%);display:flex;gap:12px;align-items:baseline;
+  max-width:min(640px,92vw);padding:8px 14px;background:var(--ink-solid);border-left:4px solid var(--blood);pointer-events:none}
+.news-live-badge{font-size:12px;font-weight:800;letter-spacing:.2em;color:#f08a6a;white-space:nowrap}
+.news-headline{font-size:16px;font-weight:800;line-height:1.35}
+.news-subline{font-size:12px;color:var(--bone-dim);line-height:1.4}
+
+/* 格闘 */
+.hunt-action-box{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:min(420px,88vw);
+  padding:9px 14px;background:var(--ink);border-top:2px solid var(--amber);pointer-events:none;text-align:center}
+.hunt-action-title{font-size:16px;font-weight:800;letter-spacing:.05em}
+.hunt-action-track{height:8px;margin:7px 0 5px}
+.hunt-action-fill{background:var(--amber)}
+.hunt-action-sub{font-size:12px;color:var(--bone-dim)}
+
+/* 小地図 */
+.minimap-wrap{position:fixed;right:18px;bottom:18px;width:132px;padding:5px;background:var(--ink);pointer-events:none}
+.minimap-header{font-size:10px;letter-spacing:.14em;color:var(--bone-dim);padding:1px 2px 4px;white-space:nowrap;overflow:hidden}
+#minimap-canvas{width:100%;height:auto;display:block}
+
+/* 出来事テロップ */
+.event-log-box{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);max-width:min(620px,90vw);
+  padding:7px 16px;background:rgba(14,16,12,.72);color:var(--bone);font-size:15px;font-weight:600;
+  line-height:1.45;text-align:center;pointer-events:none;border-bottom:2px solid var(--moss)}
+.event-log-box.danger-highlight{border-bottom-color:var(--blood);color:#f6c9b8}
+.event-log-box.stage-up-highlight{border-bottom-color:var(--amber)}
+
+/* コンボ */
+.hud-combo-panel{position:fixed;right:24px;top:34%;text-align:right;pointer-events:none}
+.combo-number{font-size:44px;font-weight:800;line-height:1;text-shadow:0 2px 10px rgba(0,0,0,.8);font-variant-numeric:tabular-nums}
+.combo-timer-track{height:3px;background:rgba(242,236,220,.2);margin:5px 0}
+.combo-timer-fill{height:100%;background:var(--amber)}
+.combo-rating-tag{font-size:12px;font-weight:800;letter-spacing:.18em;color:var(--amber)}
+
+/* 記録メニュー */
+.field-menu{position:fixed;inset:0;z-index:70;background:rgba(10,11,8,.78);display:flex;flex-direction:column;
+  padding:28px clamp(16px,5vw,64px);overflow:auto;font-family:var(--sans);color:var(--bone)}
+.field-menu-head{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--bone);padding-bottom:8px}
+.field-menu-title{font-family:var(--serif);font-size:28px;font-weight:700;letter-spacing:.3em}
+.field-menu-close{min-height:44px;padding:8px 18px;background:none;color:var(--bone);border:1px solid var(--rule);
+  border-radius:0;font-size:14px;font-weight:700;cursor:pointer}
+.field-menu-cols{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:18px}
+.field-menu h3{font-size:13px;letter-spacing:.24em;color:var(--moss);margin:18px 0 8px}
+.field-menu h3:first-child{margin-top:0}
+.menu-zone-name{font-family:var(--serif);font-size:24px;font-weight:700;letter-spacing:.08em}
+.menu-zone-desc{font-size:14px;line-height:1.7;color:var(--bone-dim);margin:6px 0 12px}
+.menu-facts{margin:0}
+.menu-facts>div{display:flex;gap:14px;padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.menu-facts dt{width:72px;color:var(--bone-dim);letter-spacing:.1em;flex:none}
+.menu-facts dd{margin:0;line-height:1.5}
+.menu-controls{list-style:none;margin:0;padding:0;font-size:14px;line-height:2}
+.prey-unlock-list{list-style:none;margin:0;padding:0}
+.prey-item{display:flex;align-items:baseline;gap:10px;padding:7px 0;border-bottom:1px solid var(--rule);font-size:15px;background:none;border-radius:0}
+.prey-item.locked{color:#8d8772}
+.prey-label{flex:1}
+.prey-tag{font-size:12px;letter-spacing:.05em}
+.prey-tag.ok{color:var(--moss);font-weight:700}
+.prey-tag.lock{color:#8d8772}
+
+/* 選択・進化・ゲームオーバーも同じ質感に寄せる（角丸/グラデーション/ガラスを外す） */
+.selection-panel,.evolution-panel,.gameover-box{background:var(--ink-solid);border:1px solid var(--rule);
+  border-radius:0;box-shadow:none;backdrop-filter:none;font-family:var(--sans);color:var(--bone)}
+.selection-header h1{font-family:var(--serif);letter-spacing:.14em}
+.insect-card,.preview-box,.controls-box,.evo-column-card{background:#1b1e14;border:1px solid var(--rule);border-radius:0}
+.insect-card.selected{border-color:var(--moss);box-shadow:inset 0 0 0 1px var(--moss)}
+.insect-badge,.hud-stage-badge{background:none;border:1px solid var(--rule);border-radius:0}
+.primary-start-btn{background:var(--moss);color:#14160f;border:none;border-radius:0;font-weight:800;letter-spacing:.08em}
+.primary-start-btn:hover{background:#b3c873}
+.secondary-btn{background:none;color:var(--bone);border:1px solid var(--rule);border-radius:0}
+.evolution-sparkle{font-family:var(--serif);letter-spacing:.3em;color:var(--amber)}
+.streaming-debug-box{display:none}
+.streaming-debug-box.visible{display:block}
+
+@media (max-width:760px){
+  .vital{left:10px;bottom:10px;width:196px;padding:8px 10px}
+  .vital-length{font-size:26px}
+  .vital-stage{font-size:11px}
+  .vital-num{min-width:52px;font-size:12px}
+  .danger{right:10px;top:58px;width:158px}
+  .field-menu-btn{right:10px;top:10px;min-height:44px}
+  .minimap-wrap{right:10px;bottom:10px;width:92px}
+  .zone-toast{left:12px;bottom:168px}
+  .zone-toast-name{font-size:22px}
+  .event-log-box{bottom:118px;font-size:14px;max-width:94vw}
+  .hunt-action-box{bottom:172px}
+  .field-menu-cols{grid-template-columns:1fr;gap:8px}
+  .stage-up-banner{font-size:19px;white-space:normal;text-align:center;max-width:92vw}
+}
+
+/* 旧ピル/バッジ系クラスの上書き */
+.stealth-line{background:none!important;border:none!important;border-radius:0!important;padding:0!important}
+.menu-facts dd span{background:none!important;border:none!important;border-radius:0!important;padding:0!important;color:inherit!important}
+#hud-zone-name{color:var(--bone)}
+.prey-tag{background:none!important;border:none!important;padding:0!important}
+.field-menu{background:rgba(13,14,10,.96)}
+.vital{width:272px}
+.vital-length{font-size:30px;white-space:nowrap}
+.vital-stage{white-space:nowrap}
+.vital-ability{flex-wrap:nowrap}
+#hud-ability-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ability-state{white-space:nowrap}
+.injury-line:has(.rest-hint:not(:empty)){display:none}
+.injury-line:has(.injury-warn){display:block}
+@media (max-width:760px){
+  .vital{width:210px}
+  .vital-length{font-size:24px}
+  .vital-bar-row{margin-top:4px}
+  .vital-ability{margin-top:7px;padding-top:6px;font-size:12px}
+}
+@media (max-width:760px){
+  .danger{width:140px;padding:6px 8px}
+  .danger-row>span{min-width:76px;font-size:11px}
+  .stealth-line{font-size:11px}
+  .minimap-wrap{width:76px}
+  .vital{width:196px}
+}
+.hud-stealth-badge{background:none!important;border:none!important;border-radius:0!important;padding:0!important}

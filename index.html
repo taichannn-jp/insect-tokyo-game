@@ -40,7 +40,7 @@
   <div id="selection-screen" class="screen-overlay">
     <div class="selection-panel">
       <header class="selection-header">
-        <h1>🐞 昆虫ワールド <span class="subtitle">INSECT WORLD 3D</span></h1>
+        <h1>昆虫ワールド <span class="subtitle">INSECT WORLD 3D</span></h1>
         <p class="lead">
           5種の肉食昆虫から1匹を選び、周囲の生き物を捕食してGPを獲得！<br />
           数ミリのミクロな草むらから体長10m超の怪獣サイズまで巨大化し、東京17地区＆広大なミニ日本を探検しよう！
@@ -61,7 +61,7 @@
           </div>
 
           <div class="controls-box">
-            <h3>🎮 基本操作（全昆虫共通）</h3>
+            <h3>基本操作（全昆虫共通）</h3>
             <ul>
               <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>矢印キー</kbd> : 移動</li>
               <li><kbd>Space</kbd> : 昆虫固有能力を発動</li>
@@ -82,182 +82,127 @@
     </div>
   </div>
 
-  <!-- 2. ゲームプレイ中 HUD -->
+  <!-- 2. ゲームプレイ中 HUD（階層化: 常時=体長/HP/空腹/能力/危険度/小地図、状況依存=地名テロップ/速報/格闘、詳細=記録メニュー） -->
   <div id="hud-overlay" class="hud-container hidden">
-    <!-- 左上：ステータス（体長・成長段階・GPバー・HPバー・能力） -->
-    <section class="hud-card hud-top-left">
-      <div class="hud-row-between">
-        <div>
-          <div class="hud-caption">現在の体長</div>
-          <div id="hud-body-length" class="hud-length-val">8.0 mm</div>
-        </div>
-        <div class="stage-badge-wrap">
-          <div class="hud-caption">成長段階</div>
-          <div id="hud-stage-name" class="hud-stage-badge">Stage 1: 微小昆虫級</div>
-        </div>
+    <!-- 左下：生命維持の最小クラスタ -->
+    <section class="vital">
+      <div class="vital-head">
+        <span id="hud-body-length" class="vital-length">8.0 mm</span>
+        <span id="hud-stage-name" class="vital-stage">Stage 1: 微小昆虫級</span>
       </div>
-
-      <!-- GPバー -->
-      <div class="bar-group">
-        <div class="bar-label-row">
-          <span>成長ポイント (GP)</span>
-          <span id="hud-gp-text">0 / 100 GP</span>
-        </div>
-        <div class="progress-track">
-          <div id="hud-gp-bar" class="progress-fill gp-fill" style="width: 0%"></div>
-        </div>
+      <div class="vital-gp">
+        <div class="progress-track gp-track"><div id="hud-gp-bar" class="progress-fill gp-fill" style="width:0%"></div></div>
+        <span id="hud-gp-text" class="vital-gp-text">0 / 100 GP</span>
       </div>
-
-      <!-- HPバー -->
-      <div class="bar-group">
-        <div class="bar-label-row">
-          <span>HP（体力）</span>
-          <span id="hud-hp-text">100 / 100</span>
-        </div>
-        <div class="progress-track">
-          <div id="hud-hp-bar" class="progress-fill hp-fill" style="width: 100%"></div>
-        </div>
+      <div class="vital-bar-row">
+        <span class="vital-label">体力</span>
+        <div class="progress-track vital-track"><div id="hud-hp-bar" class="progress-fill hp-fill" style="width:100%"></div></div>
+        <span id="hud-hp-text" class="vital-num">100</span>
       </div>
-
-      <!-- §5-2 空腹（エネルギー/代謝：GP＝成長と分離）バー -->
-      <div class="bar-group">
-        <div class="bar-label-row">
-          <span>🍖 空腹（エネルギー）</span>
-          <span id="hud-energy-text">100 / 100 (良好)</span>
-        </div>
-        <div class="progress-track">
-          <div id="hud-energy-bar" class="progress-fill energy-fill" style="width: 100%"></div>
-        </div>
+      <div class="vital-bar-row">
+        <span class="vital-label">空腹</span>
+        <div class="progress-track vital-track"><div id="hud-energy-bar" class="progress-fill energy-fill" style="width:100%"></div></div>
+        <span id="hud-energy-text" class="vital-num">100</span>
       </div>
-
-      <!-- 固有能力バー -->
-      <div class="bar-group">
-        <div class="bar-label-row">
-          <span id="hud-ability-name">[Space] 固有能力</span>
-          <span id="hud-ability-status" class="ability-state ready">READY</span>
-        </div>
-        <div class="progress-track ability-track">
-          <div id="hud-ability-bar" class="progress-fill ability-fill" style="width: 100%"></div>
-        </div>
+      <div class="vital-ability">
+        <span id="hud-ability-name">[Space] 固有能力</span>
+        <span id="hud-ability-status" class="ability-state ready">発動可能</span>
+        <div class="progress-track ability-track"><div id="hud-ability-bar" class="progress-fill ability-fill" style="width:100%"></div></div>
       </div>
-
-      <!-- §5-2 部位負傷ステータス＆安全地帯休息治癒インジケーター -->
-      <div id="hud-injury-box" class="hud-survival-subbox">
-        <div class="bar-label-row">
-          <span id="hud-injury-status" class="injury-ok">🟢 部位: 正常 (脚・翅・顎)</span>
-          <span id="hud-rest-status" class="rest-hint">[R/静止] 安全地帯で休息</span>
-        </div>
-        <div id="hud-rest-track" class="progress-track hidden" style="height: 6px; margin-top: 3px;">
-          <div id="hud-rest-bar" class="progress-fill rest-fill" style="width: 0%"></div>
-        </div>
-      </div>
-
-      <!-- §5-3 移動速度段階・地面材質・足音ノイズ表示 -->
-      <div class="hud-movement-row">
-        <span id="hud-movement-mode" class="move-mode-pill mode-normal">🚶 通常移動</span>
-        <span id="hud-surface-mat" class="surface-pill">🌿 草むら</span>
-        <span id="hud-noise-level" class="noise-pill">🔊 足音 0%</span>
+      <div id="hud-injury-box" class="injury-line">
+        <span id="hud-injury-status" class="injury-ok">部位: 正常</span>
+        <span id="hud-rest-status" class="rest-hint"></span>
+        <div id="hud-rest-track" class="progress-track hidden"><div id="hud-rest-bar" class="progress-fill rest-fill" style="width:0%"></div></div>
       </div>
     </section>
 
-    <!-- 中央上：現在ゾーン表示・警戒メーター・段階狩りプログレス・進化バナー -->
-    <section class="hud-top-center">
-      <div class="zone-indicator-box">
-        <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 3px; flex-wrap: wrap;">
-          <span class="zone-prefix">現在ゾーン:</span>
-          <strong id="hud-zone-name">公園の草むら</strong>
-          <span id="hud-time-badge" class="hud-time-badge">🕒 12:00 (昼)</span>
-          <span id="hud-weather-badge" class="hud-time-badge">☀️ 晴天</span>
-          <span id="hud-stealth-badge" class="hud-stealth-badge stealth-active">🌿 隠蔽中 (草むら)</span>
-          <span id="hud-threat-badge" class="hud-threat-badge threat-lvl-1">警報 [🐛]: 平穏</span>
-          <span id="hud-territory-badge" class="hud-territory-badge" style="display: none;">🏰 縄張り: 0</span>
-        </div>
-        <div id="hud-zone-desc" class="zone-subdesc">背の高い草の葉、クローバー、水滴、食べかすが点在する自然公園。</div>
-
-        <!-- §5-4 プレイヤー側警戒メーター（視界＋音＋匂いの複合段階表示） -->
-        <div id="hud-alert-meter-wrap" class="alert-meter-wrap">
-          <div class="alert-meter-header">
-            <span id="hud-alert-label" class="alert-lvl-0">🟢 周囲警戒度: 未検知 (0%)</span>
-            <span id="hud-alert-channels" class="alert-channels-row">👁️視界:-- 🔊音:-- 🩸匂い:--</span>
-          </div>
-          <div class="progress-track alert-track">
-            <div id="hud-alert-bar" class="progress-fill alert-fill" style="width: 0%"></div>
-          </div>
-        </div>
-
-        <!-- R2 人間社会の反応メーター＆指名度増減理由表示 -->
-        <div id="hud-society-wrap" class="society-meter-wrap">
-          <div class="society-meter-header">
-            <span id="hud-society-status" class="society-phase-calm">📡 社会反応: 平穏 (通報度 0/100)</span>
-            <span id="hud-society-measures" class="society-measures-row">対策: なし</span>
-          </div>
-          <div class="progress-track society-track">
-            <div id="hud-society-bar" class="progress-fill society-fill" style="width: 0%"></div>
-          </div>
-          <div id="hud-wanted-reason" class="wanted-reason-line">理由: 目撃なしの行動は通報されません</div>
-        </div>
+    <!-- 右上：危険度だけを常時。数値が動いた時だけ目に入る配置 -->
+    <section class="danger">
+      <div class="danger-row">
+        <span id="hud-alert-label" class="alert-lvl-0">警戒 未検知</span>
+        <div class="progress-track danger-track"><div id="hud-alert-bar" class="progress-fill alert-fill" style="width:0%"></div></div>
       </div>
-
-      <!-- R2 報道ヘリ・ニュース速報テロップ（Lv.2+ で社会反応をリアルタイム報道） -->
-      <div id="hud-news-ticker" class="news-ticker-box hidden">
-        <span id="hud-news-badge" class="news-live-badge">📺 LIVE 速報</span>
-        <div class="news-ticker-text">
-          <div id="hud-news-headline" class="news-headline">巨大昆虫の目撃通報！</div>
-          <div id="hud-news-subline" class="news-subline"></div>
-        </div>
+      <div class="danger-row">
+        <span id="hud-society-status" class="society-phase-calm">通報 平穏</span>
+        <div class="progress-track danger-track"><div id="hud-society-bar" class="progress-fill society-fill" style="width:0%"></div></div>
       </div>
-
-      <!-- §5-1 段階狩り（格闘/拘束・捕食進行・引きずり運搬）ライブステータス -->
-      <div id="hud-hunt-action-box" class="hunt-action-box hidden">
-        <div id="hud-hunt-action-title" class="hunt-action-title">⚔️ 格闘・拘束中</div>
-        <div class="progress-track hunt-action-track">
-          <div id="hud-hunt-action-bar" class="progress-fill hunt-action-fill" style="width: 100%"></div>
-        </div>
-        <div id="hud-hunt-action-sub" class="hunt-action-sub">獲物が暴れています！押さえ込んで仕留めよう！</div>
-      </div>
-      <div id="zone-toast" class="zone-toast hidden">📍 エリア進入：公園の草むら</div>
-      <div id="stage-up-banner" class="stage-up-banner hidden"></div>
+      <div id="hud-stealth-badge" class="stealth-line stealth-active">隠蔽中</div>
     </section>
 
-    <!-- 右上：今食べられる獲物の一覧（未解放は「○○級で解放」と表示）＆ミニマップ -->
-    <section class="hud-card hud-top-right">
-      <div class="prey-panel-title">🍖 今食べられる獲物の一覧</div>
-      <ul id="hud-prey-list" class="prey-unlock-list"></ul>
+    <button id="field-menu-btn" class="field-menu-btn" type="button">記録<span class="field-menu-key">Tab</span></button>
 
-      <div class="minimap-wrap">
-        <div class="minimap-header">日本・東京ワールドレーダー（17地区＋ミニ日本）</div>
-        <canvas id="minimap-canvas" width="540" height="504"></canvas>
-        <div class="zone-mini-guide">
-          中央: 東京17地区 / 北: 奥羽森林 / 西: 武蔵野田園 / 南: 相模郊外 / 東: 東京湾埠頭
-        </div>
+    <!-- 地名テロップ：ゾーンが変わった時だけ数秒 -->
+    <div id="zone-toast" class="zone-toast hidden">
+      <div id="zone-toast-name" class="zone-toast-name">公園の草むら</div>
+      <div id="zone-toast-sub" class="zone-toast-sub"></div>
+    </div>
+    <div id="stage-up-banner" class="stage-up-banner hidden"></div>
+
+    <!-- 速報：社会反応が上がった時だけ -->
+    <div id="hud-news-ticker" class="news-ticker-box hidden">
+      <span id="hud-news-badge" class="news-live-badge">速報</span>
+      <div class="news-ticker-text">
+        <div id="hud-news-headline" class="news-headline"></div>
+        <div id="hud-news-subline" class="news-subline"></div>
       </div>
+    </div>
+
+    <!-- 格闘・捕食・引きずり：その最中だけ下中央に -->
+    <div id="hud-hunt-action-box" class="hunt-action-box hidden">
+      <div id="hud-hunt-action-title" class="hunt-action-title">格闘中</div>
+      <div class="progress-track hunt-action-track"><div id="hud-hunt-action-bar" class="progress-fill hunt-action-fill" style="width:100%"></div></div>
+      <div id="hud-hunt-action-sub" class="hunt-action-sub"></div>
+    </div>
+
+    <!-- 右下：小地図 -->
+    <section class="minimap-wrap">
+      <div class="minimap-header">東京・日本</div>
+      <canvas id="minimap-canvas" width="540" height="504"></canvas>
     </section>
 
-    <!-- 下部：リアルタイムイベントログ＆操作ガイド -->
-    <section class="hud-bottom-bar">
-      <div id="hud-event-log" class="event-log-box">
-        周囲の緑色リングの獲物に触れて捕食しよう！赤色リングの捕食者からは逃げよう！
-      </div>
-      <div class="bottom-controls-hint">
-        <span>[WASD] 移動</span>
-        <span>[C] 忍び歩き</span>
-        <span>[V] 疾走</span>
-        <span>[Space] 固有能力/拘束</span>
-        <span>[G] 獲物引きずり</span>
-        <span>[R] 安全地帯休息</span>
-        <span>[Shift] 跳躍</span>
-        <span>[F3] デバッグ</span>
-      </div>
-    </section>
+    <!-- 下中央：出来事の一行テロップ（数秒で消える） -->
+    <div id="hud-event-log" class="event-log-box hidden"></div>
 
-    <!-- 画面右側：コンボ＆段階評価ライブ表示 -->
     <div id="hud-combo-container" class="hud-combo-panel hidden">
-      <div class="combo-label">COMBO STREAK</div>
       <div id="hud-combo-number" class="combo-number">x3</div>
-      <div class="combo-timer-track">
-        <div id="hud-combo-timer-bar" class="combo-timer-fill" style="width: 100%"></div>
+      <div class="combo-timer-track"><div id="hud-combo-timer-bar" class="combo-timer-fill" style="width:100%"></div></div>
+      <div id="hud-combo-rating" class="combo-rating-tag"></div>
+    </div>
+
+    <!-- 記録メニュー：獲物・動き・状況の詳細はここに集約 -->
+    <div id="field-menu" class="field-menu hidden" role="dialog" aria-label="記録">
+      <div class="field-menu-head">
+        <span class="field-menu-title">記録</span>
+        <button id="field-menu-close" class="field-menu-close" type="button">閉じる</button>
       </div>
-      <div id="hud-combo-rating" class="combo-rating-tag">GREAT FRENZY!</div>
+      <div class="field-menu-cols">
+        <div class="field-menu-col">
+          <h3>いまの場所</h3>
+          <div class="menu-zone-name" id="hud-zone-name">公園の草むら</div>
+          <p id="hud-zone-desc" class="menu-zone-desc"></p>
+          <dl class="menu-facts">
+            <div><dt>時刻</dt><dd id="hud-time-badge">12:00</dd></div>
+            <div><dt>天気</dt><dd id="hud-weather-badge">晴天</dd></div>
+            <div><dt>警報</dt><dd id="hud-threat-badge">平穏</dd></div>
+            <div><dt>縄張り</dt><dd id="hud-territory-badge">—</dd></div>
+            <div><dt>移動</dt><dd><span id="hud-movement-mode">通常移動</span> / <span id="hud-surface-mat">草むら</span> / <span id="hud-noise-level">足音 0%</span></dd></div>
+            <div><dt>検知</dt><dd id="hud-alert-channels">視界:安全 音:0% 匂い:10%</dd></div>
+            <div><dt>対策</dt><dd id="hud-society-measures">なし</dd></div>
+            <div><dt>通報理由</dt><dd id="hud-wanted-reason">目撃なしの行動は通報されません</dd></div>
+          </dl>
+          <h3>操作</h3>
+          <ul class="menu-controls">
+            <li>WASD 移動 / Q・E カメラ</li>
+            <li>Space 固有能力・拘束 / Shift 跳躍</li>
+            <li>C 忍び歩き / V 疾走 / G 引きずり</li>
+            <li>R 安全地帯で休息 / Tab 記録</li>
+          </ul>
+        </div>
+        <div class="field-menu-col">
+          <h3>食べられる獲物と、使える動き</h3>
+          <ul id="hud-prey-list" class="prey-unlock-list"></ul>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -273,7 +218,7 @@
   <!-- 3. 成長の証明・進化モーダル（できることの拡大） -->
   <div id="evolution-modal" class="screen-overlay hidden">
     <div class="evolution-panel">
-      <div class="evolution-sparkle">✨ 成長の証明 ✨</div>
+      <div class="evolution-sparkle">成長の証明</div>
       <h2 id="evo-stage-title" class="evo-title">Stage 2: 大型昆虫級 に進化！</h2>
       <div id="evo-stage-sub" class="evo-subtitle">体長 8.0 mm → 2.4 cm に巨大化！</div>
 
@@ -281,7 +226,7 @@
         <!-- 1. 新しく行ける場所 -->
         <div class="evo-column-card">
           <div class="evo-col-header">
-            <span class="evo-icon">🌍</span>
+            
             <span>新しく行ける場所</span>
           </div>
           <div id="evo-unlocked-areas" class="evo-col-content"></div>
@@ -290,7 +235,7 @@
         <!-- 2. 新しく食べられる獲物 -->
         <div class="evo-column-card">
           <div class="evo-col-header">
-            <span class="evo-icon">🍖</span>
+            
             <span>新しく食べられる獲物</span>
           </div>
           <div id="evo-unlocked-prey" class="evo-col-content"></div>
@@ -299,7 +244,7 @@
         <!-- 3. 新しく使える動き -->
         <div class="evo-column-card highlight">
           <div class="evo-col-header">
-            <span class="evo-icon">⚡</span>
+            
             <span>新しく使える動き</span>
           </div>
           <div id="evo-unlocked-moves" class="evo-col-content"></div>
@@ -315,7 +260,7 @@
   <!-- 4. ゲームオーバー／リスポーンモーダル -->
   <div id="gameover-modal" class="screen-overlay hidden">
     <div class="gameover-box">
-      <h2>💀 捕食されてしまった！</h2>
+      <h2>捕食されてしまった</h2>
       <p id="gameover-message">格上の天敵に食べられてしまいました。</p>
       <div class="gameover-actions">
         <button id="respawn-btn" class="primary-start-btn">現在の成長段階で復活する</button>
