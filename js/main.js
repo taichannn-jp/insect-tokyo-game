@@ -29,6 +29,7 @@ import { PreyManager } from './prey.js';
 import { HumanSocietyManager } from './society.js';
 import { SoundManager } from './sound.js';
 import { JuiceManager } from './juice.js';
+import { PrologueMovie, hasSeenPrologue } from './prologueMovie.js';
 
 class InsectWorldGame {
   constructor() {
@@ -76,6 +77,27 @@ class InsectWorldGame {
     this._initPreviewRenderer();
     this._buildSelectionUI();
     this._bindEvents();
+
+    // プロローグムービー: 初回だけ自動再生し、終わったら種選択へ。
+    // 2回目以降は種選択画面の「プロローグを見る」から再生する。
+    this.prologue = new PrologueMovie({
+      scene: this.scene,
+      camera: this.camera,
+      worldManager: this.worldManager,
+      soundManager: this.soundManager,
+      onFinish: () => {
+        document.documentElement.classList.remove('prologue-pending');
+        if (!this.isPlaying) {
+          document.getElementById('selection-screen')?.classList.remove('hidden');
+        }
+      }
+    });
+    document.getElementById('prologue-replay-btn')?.addEventListener('click', () => {
+      this.prologue.start();
+    });
+    if (!hasSeenPrologue()) {
+      this.prologue.start();
+    }
 
     this.lastTime = performance.now();
     this.lastRawFrameTime = this.lastTime;
@@ -225,6 +247,9 @@ class InsectWorldGame {
   }
 
   startGame(speciesId) {
+    // プロローグ再生中に開始されたら、ムービーを畳んでから始める
+    if (this.prologue?.active) this.prologue.finish(true, false);
+    document.documentElement.classList.remove('prologue-pending');
     // 既存のプレイヤーや獲物をクリーンアップ
     this._cleanupActiveSession();
 
@@ -1920,6 +1945,12 @@ class InsectWorldGame {
 
     const dt = Math.min(0.05, (now - this.lastTime) * 0.001);
     this.lastTime = now;
+
+    // プロローグムービー中は映像が画面を覆うため、3D描画を止めて字幕だけ同期する
+    if (this.prologue?.active) {
+      this.prologue.update();
+      return;
+    }
 
     // タイトル選択画面中は3Dプレビューを回転させ、背景カメラも東京ランドマークを一望できるようゆっくり旋回
     if (!this.isPlaying) {

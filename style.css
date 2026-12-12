@@ -1636,3 +1636,43 @@ kbd {
   .vital{width:196px}
 }
 .hud-stealth-badge{background:none!important;border:none!important;border-radius:0!important;padding:0!important}
+
+/* ============================================================
+   プロローグムービー (2026-12-12)
+   HUD再設計と同じ標本ラベル/フィールドノートの質感:
+   墨色の黒帯・骨色の文字・細い罫・明朝の字幕。画面中央は塞がない。
+   ============================================================ */
+html.prologue-pending #selection-screen{display:none!important}
+.prologue-movie{position:fixed;inset:0;z-index:30;cursor:pointer}
+.prologue-bar{position:absolute;left:0;right:0;height:13vh;min-height:64px;background:#0a0b08;
+  display:flex;align-items:center;padding:0 4vw;gap:24px}
+.prologue-bar-top{top:0;justify-content:space-between;border-bottom:1px solid rgba(242,236,220,.28)}
+.prologue-bar-bottom{bottom:0;justify-content:space-between;border-top:1px solid rgba(242,236,220,.28)}
+.prologue-label{font-family:var(--serif);font-size:13px;letter-spacing:.34em;color:var(--bone-dim)}
+.prologue-subtitle{font-family:var(--serif);font-size:clamp(17px,2.6vw,27px);font-weight:600;
+  letter-spacing:.14em;line-height:1.6;color:var(--bone);text-shadow:0 1px 8px rgba(0,0,0,.8)}
+.prologue-fade{animation:prologueFadeIn 1.1s ease both}
+@keyframes prologueFadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.prologue-title{position:absolute;left:0;right:0;top:34%;text-align:center;pointer-events:none;
+  font-family:var(--serif);font-size:clamp(38px,7vw,76px);font-weight:700;letter-spacing:.3em;
+  color:var(--bone);text-shadow:0 2px 24px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.9)}
+.prologue-skip-btn{background:none;border:1px solid rgba(242,236,220,.45);color:var(--bone);
+  font-family:var(--serif);font-size:13px;letter-spacing:.2em;padding:8px 18px;cursor:pointer}
+.prologue-skip-btn:hover{background:rgba(242,236,220,.12)}
+.prologue-skip-hint{font-size:11px;letter-spacing:.12em;color:rgba(242,236,220,.45);white-space:nowrap}
+.prologue-progress{position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(242,236,220,.15)}
+.prologue-progress-fill{height:100%;width:0;background:var(--bone-dim)}
+.prologue-replay-btn{display:block;width:100%;margin-top:10px;background:none;
+  border:1px solid rgba(242,236,220,.35);color:var(--bone-dim);
+  font-family:var(--serif);font-size:13px;letter-spacing:.24em;padding:9px 0;cursor:pointer}
+.prologue-replay-btn:hover{background:rgba(242,236,220,.1);color:var(--bone)}
+@media (max-width:760px){
+  .prologue-bar{height:15vh;padding:0 5vw}
+  .prologue-subtitle{font-size:16px;letter-spacing:.08em}
+  .prologue-skip-hint{display:none}
+  .prologue-label{font-size:11px;letter-spacing:.2em}
+}
+.prologue-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.prologue-bar{z-index:2}
+.prologue-title{z-index:2}
+.prologue-progress{z-index:2}

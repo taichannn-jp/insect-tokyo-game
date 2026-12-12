@@ -7,6 +7,14 @@
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./style.css" />
   <!-- ローカルインストールした Three.js を ES Modules + importmap で読み込み（CDN非依存） -->
+  <!-- 初回はプロローグムービーから始めるため、種選択画面のちらつきを防ぐ -->
+  <script>
+    try {
+      if (localStorage.getItem('insectWorldPrologueSeenV1') !== '1') {
+        document.documentElement.classList.add('prologue-pending');
+      }
+    } catch (e) {}
+  </script>
   <script type="importmap">
     {
       "imports": {
@@ -29,6 +37,20 @@
       </div>
       <div class="dispatch-cutin-skip">キー／タップでスキップ</div>
     </div>
+  </div>
+
+  <!-- プロローグムービー（黒帯＋標本ラベル＋明朝字幕。Space/Esc/タップでスキップ） -->
+  <div id="prologue-movie" class="prologue-movie hidden" aria-label="プロローグムービー">
+    <div class="prologue-bar prologue-bar-top">
+      <div id="prologue-label" class="prologue-label"></div>
+      <button id="prologue-skip-btn" class="prologue-skip-btn" type="button">スキップ ▸</button>
+    </div>
+    <div id="prologue-title" class="prologue-title hidden"></div>
+    <div class="prologue-bar prologue-bar-bottom">
+      <div id="prologue-subtitle" class="prologue-subtitle"></div>
+      <div class="prologue-skip-hint">Space / Esc / タップでスキップ</div>
+    </div>
+    <div class="prologue-progress"><div id="prologue-progress-fill" class="prologue-progress-fill"></div></div>
   </div>
 
   <!-- 天敵接近デンジャーヴィネット警告オーバーレイ -->
@@ -76,6 +98,9 @@
 
           <button id="start-game-btn" class="primary-start-btn">
             この昆虫でワールドに出発する ▶
+          </button>
+          <button id="prologue-replay-btn" class="prologue-replay-btn" type="button">
+            プロローグを見る
           </button>
         </aside>
       </div>
