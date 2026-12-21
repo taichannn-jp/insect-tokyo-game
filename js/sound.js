@@ -138,7 +138,7 @@ export class SoundManager {
 
     const t = this.ctx.currentTime;
 
-    if (speciesId === 'ant') {
+    if (speciesId === 'ant' || speciesId === 'army_ant') {
       // 高速ダッシュ：シュバッ！風切り音
       const dur = 0.28;
       const bufferSize = Math.floor(this.ctx.sampleRate * dur);
@@ -176,32 +176,45 @@ export class SoundManager {
       gain.connect(this.masterGain);
       osc.start(t);
       osc.stop(t + 0.5);
-    } else if (speciesId === 'mantis') {
+    } else if (speciesId === 'mantis' || speciesId === 'samurai_ant' || speciesId === 'leafcutter_ant') {
       // 鎌スラッシュ：鋭いシャキーン音
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(2400, t);
-      osc.frequency.exponentialRampToValueAtTime(600, t + 0.2);
+      osc.frequency.setValueAtTime(speciesId === 'leafcutter_ant' ? 1600 : 2400, t);
+      osc.frequency.exponentialRampToValueAtTime(speciesId === 'leafcutter_ant' ? 380 : 600, t + 0.2);
       gain.gain.setValueAtTime(0.55, t);
       gain.gain.exponentialRampToValueAtTime(0.01, t + 0.22);
       osc.connect(gain);
       gain.connect(this.masterGain);
       osc.start(t);
       osc.stop(t + 0.22);
-    } else if (speciesId === 'dragonfly') {
-      // 高速ホバリング・飛行音：ブーンという翅音
+    } else if (speciesId === 'dragonfly' || speciesId === 'emerald_wasp') {
+      // 高速ホバリング・飛行／毒針音
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(180, t);
-      osc.frequency.linearRampToValueAtTime(240, t + 0.3);
-      gain.gain.setValueAtTime(0.35, t);
-      gain.gain.exponentialRampToValueAtTime(0.01, t + 0.4);
+      osc.type = speciesId === 'emerald_wasp' ? 'sine' : 'sawtooth';
+      osc.frequency.setValueAtTime(speciesId === 'emerald_wasp' ? 460 : 180, t);
+      osc.frequency.linearRampToValueAtTime(speciesId === 'emerald_wasp' ? 920 : 240, t + 0.28);
+      gain.gain.setValueAtTime(0.38, t);
+      gain.gain.exponentialRampToValueAtTime(0.01, t + 0.36);
       osc.connect(gain);
       gain.connect(this.masterGain);
       osc.start(t);
-      osc.stop(t + 0.4);
+      osc.stop(t + 0.36);
+    } else if (speciesId === 'fire_ant') {
+      // 毒針スティング：鋭いチクッ＋ジュワ音
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(1400, t);
+      osc.frequency.exponentialRampToValueAtTime(320, t + 0.18);
+      gain.gain.setValueAtTime(0.42, t);
+      gain.gain.exponentialRampToValueAtTime(0.01, t + 0.2);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.2);
     } else if (speciesId === 'spider') {
       // 蜘蛛の糸：ピシュッ！
       const osc = this.ctx.createOscillator();
