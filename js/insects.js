@@ -3,6 +3,7 @@
 // プレイヤー昆虫の移動物理・アニメーション・固有能力（Spaceキー）の実装
 
 import * as THREE from 'three';
+import { GLTFLoader } from '../three/examples/jsm/loaders/GLTFLoader.js';
 import {
   INSECT_SPECIES,
   computeGrowthFromGp,
@@ -17,18 +18,111 @@ import {
 import { WORLD_BOUNDS } from './world.js';
 import { getInsectPhotoTextures } from './textures.js';
 
-// 将来BlenderのGLTFアセットに差し替えるためのレジストリ（未登録時はプリミティブ生成を使用）
+// Blender GLTF/GLB アセットレジストリ（ロード完了後は全10種でリアル造形GLBを使用）
 const customAssetRegistry = new Map();
+const mainSceneMaterialCache = new Map();
+let _mainInsectEnvMap = null;
+let _preloadPromise = null;
+
+export function setMainInsectEnvMap(envMap) {
+  _mainInsectEnvMap = envMap || null;
+  mainSceneMaterialCache.clear();
+}
 
 export function registerCustomInsectAsset(speciesId, prototypeObject3D) {
   customAssetRegistry.set(speciesId, prototypeObject3D);
 }
 
+export function hasCustomInsectAsset(speciesId) {
+  return customAssetRegistry.has(speciesId);
+}
+
 /**
- * Three.jsプリミティブ（球・円柱・円錐・カプセル等）を組み合わせて昆虫の3Dモデルを生成
- * @param {string} speciesId - 'ant' | 'beetle' | 'mantis' | 'dragonfly' | 'spider'
- * @param {object} options - 色オーバーライドなど
- * @returns {{ root: THREE.Group, legs: Array, wings: Array, weapons: Array }}
+ * Blenderで生成した全10種のGLBモデルをプリロードし、customAssetRegistryへ登録する
+ * @param {(speciesId: string, scene: THREE.Object3D) => void} onModelLoaded
+ */
+export function preloadInsectModels(onModelLoaded = null) {
+  if (_preloadPromise) return _preloadPromise;
+  const loader = new GLTFLoader();
+  const entries = Object.values(INSECT_SPECIES);
+  _preloadPromise = Promise.allSettled(
+    entries.map(
+      (spec) =>
+        new Promise((resolve) => {
+          const url = spec.modelUrl || `./assets/models/${spec.id}.glb`;
+          const loadUrl = url.replace('./assets/models/','').replace('.glb','');
+          import(`./models/${loadUrl}.js`).then(m=>{const bin=atob(m.default);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);const blobUrl=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));loader.load(blobUrl,
+            (gltf) => {
+              const sceneObj = gltf.scene;
+              sceneObj.traverse((node) => {
+                if (node.isMesh) {
+                  node.castShadow = true;
+                  node.receiveShadow = true;
+                }
+              });
+              registerCustomInsectAsset(spec.id, sceneObj);
+              onModelLoaded?.(spec.id, sceneObj);
+              resolve({ id: spec.id, ok: true });
+            },
+            undefined,
+            (err) => {
+              console.warn(`[preloadInsectModels] Failed to load ${url}:`, err);
+              resolve({ id: spec.id, ok: false, err });
+            }
+          );}).catch(err=>{console.warn(`[preloadInsectModels] Failed to load ${url}:`,err);resolve({id:spec.id,ok:false,err});});
+        })
+    )
+  );
+  return _preloadPromise;
+}
+
+/**
+ * Blender GLBクローンから脚・翅・武器の関節ノードを抽出しアニメーション接続する
+ */
+function _extractRigFromModel(cloned) {
+  const legs = [];
+  const wings = [];
+  const weapons = [];
+
+  cloned.traverse((node) => {
+    const name = node.name || '';
+    const legMatch = /^Leg_(L|R)(\d+)$/.exec(name);
+    if (legMatch) {
+      const side = legMatch[1] === 'L' ? 1 : -1;
+      legs.push({
+        pivot: node,
+        side,
+        baseYaw: node.rotation.y,
+        baseZ: node.rotation.z,
+        index: Number(legMatch[2]) - 1
+      });
+      return;
+    }
+    const wingMatch = /^Wing_(L|R)(\d+)$/.exec(name);
+    if (wingMatch) {
+      const side = wingMatch[1] === 'L' ? 1 : -1;
+      wings.push({
+        pivot: node,
+        side,
+        baseZ: node.rotation.z
+      });
+      return;
+    }
+    if (/^Weapon_/.test(name)) {
+      weapons.push(node);
+    }
+  });
+
+  // 左右・前後順にソートして歩容位相を安定化
+  legs.sort((a, b) => a.index - b.index || a.side - b.side);
+  return { legs, wings, weapons };
+}
+
+/**
+ * Blender GLBモデル（ロード済み時）またはフォールバックモデルを生成
+ * @param {string} speciesId
+ * @param {object} options
+ * @returns {{ root: THREE.Group, legs: Array, wings: Array, weapons: Array, isBlenderAsset?: boolean }}
  */
 export function createInsectModel(speciesId, options = {}) {
   const spec = INSECT_SPECIES[speciesId] || INSECT_SPECIES.ant;
@@ -36,11 +130,33 @@ export function createInsectModel(speciesId, options = {}) {
   root.name = `insect_${speciesId}`;
   root.userData.assetKey = `insect:${speciesId}`;
 
-  // カスタムBlenderアセットが登録されていればクローンして返す
+  // Blender GLBアセットがロード済みならクローン＋関節抽出して返す
   if (customAssetRegistry.has(speciesId)) {
     const cloned = customAssetRegistry.get(speciesId).clone(true);
+    cloned.traverse((node) => {
+      if (!node.isMesh) return;
+      if (options.isPrey) {
+        // 小型獲物昆虫はシャドウパスを省略しDrawCalls負荷を抑制（プレイヤー本体・大型生物は影を維持）
+        node.castShadow = false;
+      }
+      if (!options.isPreview && _mainInsectEnvMap && node.material) {
+        const applyEnv = (mat) => {
+          const key = `${speciesId}:${mat.uuid}`;
+          if (!mainSceneMaterialCache.has(key)) {
+            const c = mat.clone();
+            c.envMap = _mainInsectEnvMap;
+            c.envMapIntensity = 0.85;
+            c.needsUpdate = true;
+            mainSceneMaterialCache.set(key, c);
+          }
+          return mainSceneMaterialCache.get(key);
+        };
+        node.material = Array.isArray(node.material) ? node.material.map(applyEnv) : applyEnv(node.material);
+      }
+    });
     root.add(cloned);
-    return { root, legs: [], wings: [], weapons: [] };
+    const rig = _extractRigFromModel(cloned);
+    return { root, ...rig, isBlenderAsset: true };
   }
 
   const primaryColor = options.colorPrimary ?? 0xffffff;
@@ -131,8 +247,8 @@ export function createInsectModel(speciesId, options = {}) {
     });
   }
 
-  // 種別ごとのプロシージャル造形（進行方向は +Z）
-  if (speciesId === 'ant') {
+  // 種別ごとのフォールバック造形（GLB未ロード時のみ使用）
+  if (speciesId === 'ant' || speciesId === 'fire_ant' || speciesId === 'samurai_ant' || speciesId === 'army_ant' || speciesId === 'leafcutter_ant') {
     // 頭部・胸部・腹柄節・腹部のくびれ構造
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 12), matPrimary);
     head.scale.set(1.0, 0.82, 1.15);
@@ -303,7 +419,7 @@ export function createInsectModel(speciesId, options = {}) {
       addArticulatedLeg(0.18, 0.36, zOffsets[i], -1, yaws[i], 0.52, 0.58, 0.032);
       addArticulatedLeg(0.18, 0.36, zOffsets[i], 1, yaws[i], 0.52, 0.58, 0.032);
     }
-  } else if (speciesId === 'dragonfly') {
+  } else if (speciesId === 'dragonfly' || speciesId === 'emerald_wasp') {
     // トンボ（オニヤンマ）：黒と黄色の長い腹部、緑の巨大複眼、4枚の透明な翅
     const thorax = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), matPrimary);
     thorax.scale.set(0.9, 0.95, 1.25);
@@ -532,11 +648,7 @@ export class PlayerInsect {
     this.huntDurationHistory = []; // 狩り1件あたりの所要時間記録（計測報告用）
 
     // 3Dモデル生成
-    const modelData = createInsectModel(speciesId);
-    this.mesh = modelData.root;
-    this.legs = modelData.legs;
-    this.wings = modelData.wings;
-    this.weapons = modelData.weapons;
+    this._rebuildInsectMesh();
 
     // 能力エフェクト用メッシュ（突進オーラ、スラッシュ波、ダッシュリング）
     this.effectGroup = new THREE.Group();
@@ -544,6 +656,24 @@ export class PlayerInsect {
     this._buildAbilityEffectMeshes();
 
     this.scene.add(this.mesh);
+    this.syncTransform();
+  }
+
+  _rebuildInsectMesh() {
+    const prevMesh = this.mesh;
+    const modelData = createInsectModel(this.speciesId);
+    this.mesh = modelData.root;
+    this.legs = modelData.legs;
+    this.wings = modelData.wings;
+    this.weapons = modelData.weapons;
+    this.isBlenderAsset = !!modelData.isBlenderAsset;
+    if (this.effectGroup) {
+      this.mesh.add(this.effectGroup);
+    }
+    if (prevMesh && prevMesh.parent === this.scene) {
+      this.scene.remove(prevMesh);
+      this.scene.add(this.mesh);
+    }
     this.syncTransform();
   }
 
@@ -996,8 +1126,14 @@ export class PlayerInsect {
     }
     // 捕食中に被弾した場合は無防備ペナルティ（1.25倍、ただし最大HPの40%上限は絶対維持）＆捕食中断
     const vulnMult = this.isFeeding ? 1.25 : 1.0;
+    const speciesTakenMult = this.spec.damageTakenMult ?? 1.0;
+    // ハキリアリの能力発動中は硬質頭部による60%ダメージ軽減
+    const armorMult =
+      this.speciesId === 'leafcutter_ant' && this.abilityActiveTimer > 0
+        ? (1 - (this.spec.ability.damageReduction ?? 0.6))
+        : 1.0;
     // 事故死・即死を完全に防止：1発の被ダメージを最大HPの40%に上限制限
-    const cappedDamage = Math.min(this.maxHp * 0.40, amount * vulnMult);
+    const cappedDamage = Math.min(this.maxHp * 0.40, amount * vulnMult * speciesTakenMult * armorMult);
     this.hp = Math.max(0, this.hp - cappedDamage);
     this.invincibleTimer = 1.8; // 1.8秒の十分な無敵離脱時間
 
@@ -1122,19 +1258,99 @@ export class PlayerInsect {
     }
 
     const ab = this.spec.ability;
+    const abType = ab.type || this.speciesId;
     const cdScale = this.stageObj.stage >= 7 ? 0.20 : 1.0;
     this._attackSeqId++;
     this._hitBuildingsInSeq.clear();
     this._buildingImpactCooldowns.clear();
     soundManager?.playAbility(this.speciesId);
 
-    if (this.speciesId === 'ant') {
+    if (abType === 'dash' || this.speciesId === 'ant') {
       this.abilityCooldownTimer = ab.cooldown * cdScale;
       this.abilityActiveTimer = ab.duration;
       onEventText?.('【高速ダッシュ＆大顎つかみ】フェロモン加速発動！');
       if (this.stageObj.stage >= 7 && worldManager) {
         const grabRad = Math.min(20, Math.max(6.0, this.worldScale * 0.92));
         this._applyBuildingImpact(worldManager, grabRad, 115, 'grab', soundManager, juiceManager, onEventText, {
+          cooldownSec: 0.45,
+          oncePerSeq: true
+        });
+      }
+    } else if (abType === 'venom_sting') {
+      this.abilityCooldownTimer = ab.cooldown * cdScale;
+      this.abilityActiveTimer = ab.duration;
+      const hitCount = preyManager?.performVenomSting ? preyManager.performVenomSting(this, onEventText) : 0;
+      onEventText?.(
+        hitCount > 0
+          ? `【毒針スティング】${hitCount}匹に神経毒を注入！持続ダメージ＆大幅減速！`
+          : '【毒針スティング】周囲に神経毒針を構えた！'
+      );
+      if (this.stageObj.stage >= 7 && worldManager) {
+        const rad = Math.min(20, Math.max(6.0, this.worldScale * 0.9));
+        this._applyBuildingImpact(worldManager, rad, 110, 'grab', soundManager, juiceManager, onEventText, {
+          cooldownSec: 0.45,
+          oncePerSeq: true
+        });
+      }
+    } else if (abType === 'mandible_slash' || abType === 'leaf_cleave') {
+      this.abilityCooldownTimer = ab.cooldown * cdScale;
+      this.abilityActiveTimer = ab.duration;
+      const hitCount = preyManager?.performConeSlash
+        ? preyManager.performConeSlash(this, onEventText, {
+            reachMult: ab.reachMultiplier || 3.0,
+            bonusSizeAllowance: ab.bonusSizeAllowance || 1.5,
+            slashDmgBase: abType === 'leaf_cleave' ? 120 : 110,
+            restraintType: abType === 'leaf_cleave' ? 'flipped' : 'grappled'
+          })
+        : 0;
+      const label = ab.name;
+      onEventText?.(
+        hitCount > 0
+          ? `【${label}】${hitCount}匹を大顎で斬り伏せた！`
+          : `【${label}】強靭な大顎で前方を斬り払った！`
+      );
+      if (this.stageObj.stage >= 7 && worldManager) {
+        const slashRad = Math.min(20, Math.max(6.0, this.worldScale * 0.95));
+        this._applyBuildingImpact(worldManager, slashRad, 145, 'slash', soundManager, juiceManager, onEventText, {
+          cooldownSec: 0.45,
+          oncePerSeq: true
+        });
+      }
+    } else if (abType === 'swarm_rush') {
+      this.abilityCooldownTimer = ab.cooldown * cdScale;
+      this.abilityActiveTimer = ab.duration;
+      const hitCount = preyManager?.performConeSlash
+        ? preyManager.performConeSlash(this, onEventText, {
+            reachMult: 2.6,
+            bonusSizeAllowance: ab.bonusSizeAllowance || 1.4,
+            slashDmgBase: 95,
+            restraintType: 'bitten_drag'
+          })
+        : 0;
+      onEventText?.(
+        hitCount > 0
+          ? `【軍隊突進フレンジー】${hitCount}匹に噛みつき猛進！`
+          : '【軍隊突進フレンジー】怒涛の行軍加速で突撃！'
+      );
+      if (this.stageObj.stage >= 7 && worldManager) {
+        const grabRad = Math.min(20, Math.max(6.2, this.worldScale * 0.95));
+        this._applyBuildingImpact(worldManager, grabRad, 130, 'grab', soundManager, juiceManager, onEventText, {
+          cooldownSec: 0.45,
+          oncePerSeq: true
+        });
+      }
+    } else if (abType === 'parasite_sting') {
+      this.abilityCooldownTimer = ab.cooldown * cdScale;
+      this.abilityActiveTimer = ab.duration;
+      const hitCount = preyManager?.performParasiteSting ? preyManager.performParasiteSting(this, onEventText) : 0;
+      onEventText?.(
+        hitCount > 0
+          ? `【神経寄生スティング】${hitCount}匹の神経を麻痺させ完全従属化！`
+          : '【神経寄生スティング】高速飛翔から毒針を構えた！'
+      );
+      if (this.stageObj.stage >= 7 && worldManager) {
+        const diveRad = Math.min(20, Math.max(6.5, this.worldScale * 0.95));
+        this._applyBuildingImpact(worldManager, diveRad, 125, 'dive', soundManager, juiceManager, onEventText, {
           cooldownSec: 0.45,
           oncePerSeq: true
         });
@@ -1265,7 +1481,10 @@ export class PlayerInsect {
   }
 
   isFlying() {
-    return (this.speciesId === 'dragonfly' && this.abilityActiveTimer > 0) || !!this.isHighAltitudeCruising;
+    return (
+      ((this.speciesId === 'dragonfly' || this.speciesId === 'emerald_wasp') && this.abilityActiveTimer > 0) ||
+      !!this.isHighAltitudeCruising
+    );
   }
 
   /**
@@ -1534,15 +1753,16 @@ export class PlayerInsect {
       }
     }
 
-    // カメラの向きを基準にした移動ベクトル計算
-    let moveForward = 0;
-    let moveRight = 0;
+    // カメラの向きを基準にした移動ベクトル計算（キーボード＋モバイルアナログスティック統合）
+    let moveForward = inputState?.stickY || 0;
+    let moveRight = inputState?.stickX || 0;
     if (inputState?.forward) moveForward += 1;
     if (inputState?.backward) moveForward -= 1;
     if (inputState?.right) moveRight += 1;
     if (inputState?.left) moveRight -= 1;
 
-    const hasInput = moveForward !== 0 || moveRight !== 0;
+    const inputMag = Math.min(1, Math.hypot(moveForward, moveRight));
+    const hasInput = inputMag > 0.08;
 
     // §5-1 捕食中（isFeeding）に大きく移動キーを押し続けた場合は捕食を中断して緊急離脱可能
     if (this.feedingCancelCooldown > 0) {
@@ -1587,9 +1807,11 @@ export class PlayerInsect {
       this.isResting = false;
     }
 
-    // §5-2 空腹（代謝によるエネルギー消費）
+    // §5-2 空腹（代謝によるエネルギー消費：種ごとの代謝係数反映）
+    const speciesHungerMult = this.spec.hungerDrainMult ?? 1.0;
     const drainRate =
       SURVIVAL_CONFIG.baseMetabolismPerSec *
+      speciesHungerMult *
       modeCfg.energyDrainMult *
       (hasInput ? 1.0 : this.isResting ? 0.2 : 0.4);
     this.energy = Math.max(0, this.energy - drainRate * dt);
@@ -1621,9 +1843,15 @@ export class PlayerInsect {
       maxSpeed *= 0.84;
     }
 
-    // 脚の部位損傷による移動速度低下（§5-2）
+    // 脚の部位損傷・種族弱点（水辺・寒冷）による移動速度低下（§5-2）
     if (this.injuries.legs) {
       maxSpeed *= SURVIVAL_CONFIG.injuryTypes.legs.speedMult;
+    }
+    if (this.surfaceMaterial?.id === 'water' && this.spec.waterSlowMult) {
+      maxSpeed /= this.spec.waterSlowMult;
+    }
+    if (this.surfaceMaterial?.id === 'snow' && this.spec.coldSlowMult) {
+      maxSpeed /= this.spec.coldSlowMult;
     }
 
     // R2: 餌罠・捕獲ネットによる地上減速（飛行・パウンス・地下では無効）
@@ -1631,9 +1859,9 @@ export class PlayerInsect {
       maxSpeed *= this.trapSlowMult;
     }
 
-    // 獲物の引きずり運搬中（アリは得意なので軽微、他種は減速）
+    // 獲物の引きずり運搬中（アリ類は得意なので軽微、他種は減速）
     if (this.draggingEntity) {
-      maxSpeed *= this.speciesId === 'ant' ? 0.90 : 0.68;
+      maxSpeed *= this.spec.categoryGroup === 'ant' ? 0.90 : 0.68;
     }
 
     if (this.isPouncing) {
@@ -1643,18 +1871,20 @@ export class PlayerInsect {
       // §6-4 高空巡航・上昇気流滑空（成長段階と種族に応じた列島縦断速度）
       const wingMult = this.injuries.wings ? SURVIVAL_CONFIG.injuryTypes.wings.flightMult : 1.0;
       const stageCruise = 2.6 + Math.min(2.2, (this.stageObj.stage - 1) * 0.42);
-      const speciesBonus = this.speciesId === 'dragonfly' ? 1.35 : this.speciesId === 'spider' ? 0.95 : 1.1;
+      const speciesBonus = (this.speciesId === 'dragonfly' || this.speciesId === 'emerald_wasp') ? 1.35 : this.speciesId === 'spider' ? 0.95 : 1.1;
       maxSpeed *= stageCruise * speciesBonus * wingMult;
-    } else if (this.speciesId === 'ant' && this.abilityActiveTimer > 0) {
-      maxSpeed *= this.spec.ability.speedMultiplier * 0.88;
+    } else if ((this.speciesId === 'ant' || this.speciesId === 'army_ant' || this.speciesId === 'fire_ant') && this.abilityActiveTimer > 0) {
+      const boost = this.spec.ability.speedMultiplier || 1.32;
+      maxSpeed *= boost * 0.88;
     } else if (this.speciesId === 'beetle' && this.abilityActiveTimer > 0) {
       maxSpeed *= this.spec.ability.chargeSpeedMultiplier * 0.92;
-    } else if (this.speciesId === 'dragonfly' && this.abilityActiveTimer > 0) {
+    } else if ((this.speciesId === 'dragonfly' || this.speciesId === 'emerald_wasp') && this.abilityActiveTimer > 0) {
       const wingMult = this.injuries.wings ? SURVIVAL_CONFIG.injuryTypes.wings.flightMult : 1.0;
       const weatherId = worldManager?.currentWeatherId || 'clear';
-      const weatherFlightMult = SURVIVAL_CONFIG.weatherTypes[weatherId]?.flightSpeedMult || 1.0;
+      const baseWeatherFlight = SURVIVAL_CONFIG.weatherTypes[weatherId]?.flightSpeedMult || 1.0;
+      const rainPenalty = weatherId === 'rain' ? (this.spec.rainFlightMult ?? 1.0) : 1.0;
       const stageFlightBonus = 1.0 + Math.min(1.4, (this.stageObj.stage - 1) * 0.28);
-      maxSpeed *= this.spec.ability.flightSpeedMultiplier * stageFlightBonus * wingMult * weatherFlightMult;
+      maxSpeed *= (this.spec.ability.flightSpeedMultiplier || 1.45) * stageFlightBonus * wingMult * baseWeatherFlight * rainPenalty;
     }
 
     // §6-4 山岳上昇気流（UPDRAFT_ZONES）による滑空・飛行ブースト
@@ -1719,9 +1949,10 @@ export class PlayerInsect {
         this.yaw += Math.sign(angleDiff) * maxTurn;
       }
 
-      // 昆虫ごとの加速度（脚の本数・羽の有無・地面グリップ・質量慣性差）
-      const targetVx = Math.sin(this.yaw) * maxSpeed;
-      const targetVz = Math.cos(this.yaw) * maxSpeed;
+      // 昆虫ごとの加速度（脚の本数・羽の有無・地面グリップ・質量慣性差・スティック倒し量比例）
+      const analogThrottle = Math.max(0.32, inputMag);
+      const targetVx = Math.sin(this.yaw) * maxSpeed * analogThrottle;
+      const targetVz = Math.cos(this.yaw) * maxSpeed * analogThrottle;
       const cutbackAccelBoost = isSharpCutback ? 1.38 : 1.0;
       const accelLerp = Math.min(1, effectiveAccel * cutbackAccelBoost * dt);
       this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, targetVx, accelLerp);
@@ -1927,10 +2158,10 @@ export class PlayerInsect {
       const baseCruiseAlt = 22.0 + Math.min(24.0, (this.stageObj.stage - 1) * 4.5);
       const updraftLift = this.activeUpdraft ? (this.activeUpdraft.liftY || 28) * 0.65 : 0;
       targetFlight = (baseCruiseAlt + updraftLift) * wingAltMult;
-    } else if (this.speciesId === 'dragonfly' && this.abilityActiveTimer > 0) {
+    } else if ((this.speciesId === 'dragonfly' || this.speciesId === 'emerald_wasp') && this.abilityActiveTimer > 0) {
       const altFactor = this.spec.ability.flightAltitudeFactor || 3.2;
       const updraftLift = this.activeUpdraft ? (this.activeUpdraft.liftY || 28) * 0.5 : 0;
-      targetFlight = (Math.max(3.8, this.worldScale * altFactor) + updraftLift) * wingAltMult;
+      targetFlight = (Math.max(2.6, this.worldScale * altFactor) + updraftLift) * wingAltMult;
     }
     this.flightOffset = THREE.MathUtils.lerp(this.flightOffset, targetFlight, 5.5 * dt);
 
@@ -2083,6 +2314,7 @@ export class PlayerInsect {
     // 羽ばたきアニメーション
     const isUsingWings =
       this.speciesId === 'dragonfly' ||
+      this.speciesId === 'emerald_wasp' ||
       this.isFlying() ||
       this.isCharging() ||
       normSpeed > 4.0;
@@ -2110,8 +2342,12 @@ export class PlayerInsect {
 
     // 能力エフェクトの表示切替
     this.chargeEffectMesh.visible = this.speciesId === 'beetle' && this.abilityActiveTimer > 0;
-    this.slashEffectMesh.visible = this.speciesId === 'mantis' && this.abilityActiveTimer > 0;
-    this.dashEffectMesh.visible = this.speciesId === 'ant' && this.abilityActiveTimer > 0;
+    this.slashEffectMesh.visible =
+      (this.speciesId === 'mantis' || this.speciesId === 'samurai_ant' || this.speciesId === 'leafcutter_ant') &&
+      this.abilityActiveTimer > 0;
+    this.dashEffectMesh.visible =
+      (this.speciesId === 'ant' || this.speciesId === 'army_ant' || this.speciesId === 'fire_ant' || this.speciesId === 'emerald_wasp') &&
+      this.abilityActiveTimer > 0;
 
     // 被ダメージ時の点滅
     if (this.invincibleTimer > 0) {
