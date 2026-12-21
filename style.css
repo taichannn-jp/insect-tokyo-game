@@ -113,20 +113,24 @@ body, html {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
 }
 
 .insect-title {
-  font-size: 1.15rem;
+  font-size: 1.05rem;
   font-weight: 700;
   color: #ffffff;
+  white-space: nowrap;
 }
 
 .insect-badge {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   background: rgba(88, 166, 255, 0.2);
   color: #79c0ff;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 99px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .insect-fullname {
@@ -189,7 +193,7 @@ body, html {
 
 #insect-3d-preview {
   width: 300px;
-  height: 210px;
+  height: 175px;
   margin: 0 auto;
   border-radius: 8px;
   overflow: hidden;
@@ -1509,6 +1513,7 @@ kbd {
 
 /* 地名テロップ */
 .zone-toast{position:fixed;left:18px;bottom:190px;max-width:min(480px,80vw);pointer-events:none;
+  background:transparent;padding:0;border-radius:0;box-shadow:none;
   animation:telop-in .45s ease-out}
 .zone-toast-name{font-family:var(--serif);font-size:30px;font-weight:700;letter-spacing:.12em;
   color:var(--bone);text-shadow:0 2px 10px rgba(0,0,0,.85);border-bottom:1px solid var(--bone);padding-bottom:4px}
@@ -1676,3 +1681,874 @@ html.prologue-pending #selection-screen{display:none!important}
 .prologue-bar{z-index:2}
 .prologue-title{z-index:2}
 .prologue-progress{z-index:2}
+
+
+/* ============================================================
+   V5 選択画面拡張・スマホ専用最小HUD＆3パターン指使い (2026-12-21)
+   - スマホ実プレイ中は PCキー表記 / 常時数値パネル / 大型情報枠をすべて非表示
+   - 常時表示は左上極細バー + 右上半透明円ボタン2個 + 下部親指操作のみ
+   - 画面中央の昆虫と東京の街を主役として最大限開放
+   ============================================================ */
+
+.species-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.filter-tab {
+  background: transparent;
+  color: var(--bone-dim, #c9c2ab);
+  border: 1px solid var(--rule, rgba(242, 236, 220, 0.28));
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.filter-tab.active {
+  background: var(--moss, #9db35c);
+  color: #14160f;
+  border-color: var(--moss, #9db35c);
+}
+
+.insect-dossier-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.74rem;
+  color: #d6d1bf;
+  line-height: 1.4;
+}
+
+.insect-dossier-mini .mini-k {
+  display: inline-block;
+  font-weight: 700;
+  color: var(--moss, #9db35c);
+  margin-right: 4px;
+}
+
+.insect-dossier-mini .mini-k.weak {
+  color: #e68a6a;
+}
+
+.preview-dossier {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule, rgba(242, 236, 220, 0.24));
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.dossier-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.dossier-key {
+  flex: none;
+  width: 34px;
+  font-weight: 800;
+  color: var(--moss, #9db35c);
+  letter-spacing: 0.06em;
+}
+
+.dossier-val {
+  color: var(--bone, #f2ecdc);
+}
+
+.dossier-weak {
+  color: #f0b49a;
+}
+
+.mobile-only-controls {
+  display: none !important;
+}
+
+body.is-mobile-ui .desktop-only-controls {
+  display: none !important;
+}
+
+body.is-mobile-ui .mobile-only-controls {
+  display: flex !important;
+}
+
+/* デスクトップ720p高さ向け：右サイドバーと出発ボタンをスクロールせず画面内に収める */
+@media (min-width: 941px) and (max-height: 780px) {
+  .selection-panel {
+    padding: 14px 20px;
+    gap: 10px;
+  }
+  .selection-header h1 {
+    font-size: 1.45rem;
+  }
+  .selection-header .lead {
+    margin-top: 4px;
+    font-size: 0.82rem;
+  }
+  .species-filter-tabs {
+    margin-top: 6px;
+  }
+  .preview-sidebar {
+    gap: 8px;
+  }
+  .preview-box {
+    padding: 8px 10px;
+  }
+  #insect-3d-preview {
+    height: 138px;
+  }
+  .preview-title {
+    margin-top: 4px;
+    font-size: 0.94rem;
+  }
+  .preview-dossier {
+    margin-top: 6px;
+    padding-top: 6px;
+    gap: 4px;
+    font-size: 11.5px;
+    line-height: 1.38;
+  }
+  .controls-box {
+    padding: 8px 10px;
+    font-size: 0.74rem;
+  }
+  .controls-box h3 {
+    font-size: 0.82rem;
+    margin-bottom: 4px;
+  }
+  .controls-box ul {
+    gap: 3px;
+  }
+  .primary-start-btn {
+    padding: 10px 14px;
+    font-size: 0.94rem;
+  }
+  .prologue-replay-btn {
+    margin-top: 0;
+    padding: 6px 0;
+    font-size: 12px;
+  }
+}
+
+/* モバイル・狭幅の選択画面最適化（縦横どちらでもプレビューと出発ボタンがすぐ操作可能） */
+@media (max-width: 940px), (max-height: 520px) {
+  .screen-overlay {
+    padding: 8px;
+    align-items: stretch;
+  }
+  .selection-panel {
+    width: 100%;
+    max-height: 100%;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .selection-header h1 {
+    font-size: 1.25rem;
+  }
+  .selection-header .lead {
+    font-size: 0.78rem;
+  }
+  .selection-body {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .preview-sidebar {
+    order: -1;
+  }
+  #insect-3d-preview {
+    width: 100%;
+    max-width: 280px;
+    height: 165px;
+  }
+  #insect-3d-preview canvas {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: contain;
+  }
+  .insect-cards-grid {
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    gap: 8px;
+  }
+  .insect-card {
+    padding: 9px 10px;
+    gap: 5px;
+  }
+  .card-header {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .insect-title {
+    font-size: 0.9rem;
+  }
+  .insect-badge {
+    font-size: 10px;
+    padding: 1px 5px;
+  }
+  .ability-desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+/* デフォルトではモバイルHUDは非表示（デスクトップHUDを維持） */
+.mobile-hud {
+  display: none;
+}
+
+/* モバイルUI有効時：PC向け常時パネルとPCキー表記を完全非表示にして昆虫と東京を主役にする */
+body.is-mobile-ui .vital,
+body.is-mobile-ui .danger,
+body.is-mobile-ui .field-menu-btn,
+body.is-mobile-ui .minimap-wrap,
+body.is-mobile-ui .streaming-debug-box,
+body.is-mobile-ui .hud-combo-panel {
+  display: none !important;
+}
+
+body.is-mobile-ui .mobile-hud {
+  display: block;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  touch-action: none;
+}
+
+/* 状況依存テロップもモバイル時は上部ボタン/中央昆虫/下部操作を避けて細く出す */
+body.is-mobile-ui .zone-toast {
+  left: 50%;
+  bottom: auto;
+  top: 56px;
+  transform: translateX(-50%);
+  text-align: center;
+  max-width: min(320px, 76vw);
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+body.is-mobile-ui .zone-toast-name {
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  border-bottom-color: rgba(242, 236, 220, 0.45);
+}
+
+body.is-mobile-ui .zone-toast-sub {
+  font-size: 10.5px;
+  line-height: 1.35;
+  opacity: 0.88;
+}
+
+body.is-mobile-ui .event-log-box {
+  bottom: auto;
+  top: 54px;
+  max-width: min(330px, 84vw);
+  font-size: 11px;
+  line-height: 1.35;
+  padding: 4px 10px;
+  background: rgba(12, 14, 10, 0.48);
+  border-bottom-width: 1px;
+}
+
+body.is-mobile-landscape .event-log-box {
+  top: auto;
+  bottom: 12px;
+  max-width: min(440px, 52vw);
+}
+
+body.is-mobile-ui .hunt-action-box {
+  bottom: auto;
+  top: 54px;
+  width: min(260px, 68vw);
+  padding: 5px 10px;
+  background: rgba(12, 14, 10, 0.56);
+}
+
+body.is-mobile-ui .hunt-action-title {
+  font-size: 12px;
+}
+
+body.is-mobile-ui .hunt-action-sub {
+  display: none;
+}
+
+body.is-mobile-ui .news-ticker-box {
+  top: 54px;
+  max-width: 82vw;
+  padding: 5px 10px;
+}
+
+/* 左上：最小限の浮遊細バー（背景ボックスなし） */
+.mob-top-left {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  width: 114px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.mob-mini-tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(242, 236, 220, 0.92);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
+.mob-bar-track {
+  width: 100%;
+  background: rgba(14, 16, 12, 0.45);
+  overflow: hidden;
+  border-radius: 99px;
+}
+
+.mob-bar-hp { height: 4px; }
+.mob-bar-energy { height: 3px; width: 84%; }
+.mob-bar-gp { height: 2px; width: 72%; }
+.mob-bar-danger { height: 2px; width: 72%; background: transparent; }
+
+.mob-bar-fill {
+  height: 100%;
+  transition: width 0.16s linear;
+}
+.mob-bar-hp .mob-bar-fill { background: rgba(242, 236, 220, 0.92); }
+.mob-bar-energy .mob-bar-fill { background: rgba(217, 164, 65, 0.92); }
+.mob-bar-gp .mob-bar-fill { background: rgba(157, 179, 92, 0.9); }
+
+.mob-danger-line {
+  height: 100%;
+  opacity: 0;
+  background: #e8a440;
+  transition: width 0.16s linear, opacity 0.2s ease;
+}
+.mob-danger-line.visible { opacity: 0.95; }
+.mob-danger-line.high { background: #e0523a; }
+
+/* 右上：半透明の円＋単色線画アイコン 2個 */
+.mob-top-right {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  gap: 10px;
+  pointer-events: auto;
+  z-index: 22;
+}
+
+.mob-circle-btn {
+  appearance: none;
+  border-radius: 50%;
+  background: rgba(14, 18, 13, 0.34);
+  border: 1px solid rgba(242, 236, 220, 0.34);
+  color: rgba(242, 236, 220, 0.94);
+  backdrop-filter: blur(4px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.mob-circle-btn:active {
+  transform: scale(0.93);
+  background: rgba(242, 236, 220, 0.18);
+}
+
+.mob-circle-btn svg {
+  width: 54%;
+  height: 54%;
+  display: block;
+}
+
+.mob-circle-sm {
+  width: 40px;
+  height: 40px;
+}
+
+.mob-circle-act {
+  width: 44px;
+  height: 44px;
+}
+
+.mob-circle-primary {
+  width: 60px;
+  height: 60px;
+  position: relative;
+  background: rgba(14, 18, 13, 0.42);
+  border-color: rgba(242, 236, 220, 0.44);
+}
+
+.mob-circle-btn.is-active {
+  border-color: rgba(157, 179, 92, 0.95);
+  background: rgba(157, 179, 92, 0.24);
+  color: #ffffff;
+}
+
+.mob-circle-btn.is-cooldown {
+  opacity: 0.56;
+}
+
+.mob-ring-svg {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px) !important;
+  height: calc(100% + 2px) !important;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.mob-ring-bg {
+  fill: none;
+  stroke: rgba(242, 236, 220, 0.12);
+  stroke-width: 2.2;
+}
+
+.mob-ring-fg {
+  fill: none;
+  stroke: rgba(157, 179, 92, 0.95);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.1s linear;
+}
+
+.mob-ability-icon {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.mob-ability-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* トグル式コンパクトレーダー */
+.mob-radar-wrap {
+  display: none;
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+  right: max(12px, env(safe-area-inset-right));
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid rgba(242, 236, 220, 0.34);
+  background: rgba(10, 14, 18, 0.68);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.mobile-hud.radar-open .mob-radar-wrap {
+  display: block;
+}
+
+#mob-radar-slot,
+#mob-radar-slot canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 左親指バーチャルスティック領域 */
+.mob-joystick-zone {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 44vw;
+  height: 58vh;
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 16;
+}
+
+.mob-joystick-base {
+  position: absolute;
+  left: max(24px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: rgba(14, 18, 13, 0.24);
+  border: 1px solid rgba(242, 236, 220, 0.32);
+  backdrop-filter: blur(2px);
+  transition: opacity 0.14s ease;
+}
+
+.mob-joystick-base.floating-idle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mob-joystick-base.active {
+  border-color: rgba(242, 236, 220, 0.68);
+  background: rgba(14, 18, 13, 0.36);
+}
+
+.mob-joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(242, 236, 220, 0.34);
+  border: 1.5px solid rgba(242, 236, 220, 0.78);
+  pointer-events: none;
+}
+
+/* パターンBのフローティング時はleft/top絶対配置に切替 */
+.mobile-hud[data-pattern="pattern_b"] .mob-joystick-base {
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+
+/* 右親指視点操作領域（ボタン以外の右画面全体） */
+.mob-camera-zone {
+  position: fixed;
+  right: 0;
+  top: 54px;
+  bottom: 0;
+  width: 56vw;
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 15;
+}
+
+.mob-camera-pad-hint {
+  display: none;
+}
+
+/* パターンA：標準弧（右下親指） */
+.mob-action-cluster {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  width: 136px;
+  height: 136px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.mob-act-ability {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+}
+
+.mob-act-pounce {
+  position: absolute;
+  right: 68px;
+  bottom: 8px;
+}
+
+.mob-act-pace {
+  position: absolute;
+  right: 6px;
+  bottom: 72px;
+}
+
+.mob-act-ctx {
+  position: absolute;
+  right: 62px;
+  bottom: 62px;
+}
+
+/* パターンB：片手寄り・コンパクト円配置 */
+.mobile-hud[data-pattern="pattern_b"] .mob-action-cluster {
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 122px;
+  height: 122px;
+}
+
+.mobile-hud[data-pattern="pattern_b"] .mob-act-pounce {
+  right: 64px;
+  bottom: 4px;
+}
+
+.mobile-hud[data-pattern="pattern_b"] .mob-act-pace {
+  right: 4px;
+  bottom: 68px;
+}
+
+.mobile-hud[data-pattern="pattern_b"] .mob-act-ctx {
+  right: 54px;
+  bottom: 56px;
+}
+
+/* パターンC：右下カメラパッド優先＋アクションボタン上寄せ */
+.mobile-hud[data-pattern="pattern_c"] .mob-action-cluster {
+  right: max(16px, env(safe-area-inset-right));
+  bottom: auto;
+  top: 50%;
+  transform: translateY(-48%);
+  width: 128px;
+  height: 136px;
+}
+
+.mobile-hud[data-pattern="pattern_c"] .mob-camera-pad-hint {
+  display: block;
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  width: 48px;
+  height: 48px;
+  border-right: 1.5px solid rgba(242, 236, 220, 0.28);
+  border-bottom: 1.5px solid rgba(242, 236, 220, 0.28);
+  pointer-events: none;
+}
+
+/* 横持ちモバイル（Landscape）の微調整 */
+body.is-mobile-landscape .mob-joystick-zone {
+  width: 42vw;
+  height: 70vh;
+}
+
+body.is-mobile-landscape .mob-joystick-base {
+  width: 96px;
+  height: 96px;
+  left: max(22px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+body.is-mobile-landscape .mob-action-cluster {
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+}
+
+/* 設定・ステータス・指使いモーダル */
+.mob-settings-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(12, 14, 10, 0.94);
+  color: var(--bone, #f2ecdc);
+  font-family: var(--sans);
+  display: flex;
+  flex-direction: column;
+  padding: max(14px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+
+.mob-settings-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--rule, rgba(242, 236, 220, 0.28));
+  padding-bottom: 8px;
+}
+
+.mob-settings-title {
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.mob-settings-close {
+  background: none;
+  color: var(--bone, #f2ecdc);
+  border: 1px solid var(--rule, rgba(242, 236, 220, 0.35));
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mob-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.mob-tab-btn {
+  background: #1b1e14;
+  color: var(--bone-dim, #c9c2ab);
+  border: 1px solid var(--rule, rgba(242, 236, 220, 0.24));
+  padding: 8px 6px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mob-tab-btn.active {
+  background: var(--moss, #9db35c);
+  color: #14160f;
+  border-color: var(--moss, #9db35c);
+}
+
+.mob-tab-panel {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mob-tab-panel.active {
+  display: flex;
+}
+
+.mob-facts {
+  margin: 0;
+}
+
+.mob-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(242, 236, 220, 0.14);
+  font-size: 13px;
+}
+
+.mob-facts dt {
+  color: var(--bone-dim, #c9c2ab);
+  flex: none;
+}
+
+.mob-facts dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+
+.mob-setting-group {
+  background: #1b1e14;
+  border: 1px solid rgba(242, 236, 220, 0.2);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mob-setting-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--moss, #9db35c);
+}
+
+.mob-pattern-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pattern-option-btn {
+  text-align: left;
+  background: #13150e;
+  color: var(--bone, #f2ecdc);
+  border: 1px solid rgba(242, 236, 220, 0.24);
+  padding: 9px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pattern-option-btn.active {
+  border-color: var(--moss, #9db35c);
+  background: rgba(157, 179, 92, 0.18);
+  color: #ffffff;
+}
+
+.mob-setting-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--bone-dim, #c9c2ab);
+}
+
+.mob-setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.mob-eco-block {
+  background: #1b1e14;
+  border: 1px solid rgba(242, 236, 220, 0.2);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.mob-eco-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mob-eco-row strong {
+  font-size: 11px;
+  color: var(--moss, #9db35c);
+  letter-spacing: 0.12em;
+}
+
+.mob-subhead {
+  font-size: 13px;
+  color: var(--moss, #9db35c);
+  letter-spacing: 0.12em;
+  margin-top: 2px;
+}
+
+.mob-prey-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mob-prey-list li {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(242, 236, 220, 0.14);
+  font-size: 13px;
+}
+
+.mob-prey-list li.ok span:last-child {
+  color: var(--moss, #9db35c);
+  font-weight: 700;
+}
+
+.mob-prey-list li.lock {
+  color: #8d8772;
+}
+
+.mob-secondary-btn {
+  margin-top: 4px;
+  background: none;
+  color: var(--bone, #f2ecdc);
+  border: 1px solid rgba(242, 236, 220, 0.35);
+  padding: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}

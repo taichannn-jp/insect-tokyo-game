@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>昆虫ワールド (Insect World 3D) - 3Dオープンワールド昆虫サバイバル</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./style.css" />
@@ -22,7 +22,7 @@
       }
     }
   </script>
-<link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="icon.svg"></head>
+<link rel="manifest" href="manifest.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="icon.svg"></head>
 <body>
   <!-- メイン3Dキャンバスコンテナ -->
   <div id="game-canvas-container"></div>
@@ -64,30 +64,44 @@
       <header class="selection-header">
         <h1>昆虫ワールド <span class="subtitle">INSECT WORLD 3D</span></h1>
         <p class="lead">
-          5種の肉食昆虫から1匹を選び、周囲の生き物を捕食してGPを獲得！<br />
-          数ミリのミクロな草むらから体長10m超の怪獣サイズまで巨大化し、東京17地区＆広大なミニ日本を探検しよう！
+          アリ5種やエメラルドゴキブリバチを含む全10種の昆虫から1匹を選び、捕食と成長で東京17地区＆ミニ日本を制覇しよう！
         </p>
+        <div id="species-filter-tabs" class="species-filter-tabs" role="tablist" aria-label="昆虫カテゴリ">
+          <button class="filter-tab active" type="button" data-filter="all">すべて (10)</button>
+          <button class="filter-tab" type="button" data-filter="ant">アリ類 (5)</button>
+          <button class="filter-tab" type="button" data-filter="other">ハチ・甲虫・他 (5)</button>
+        </div>
       </header>
 
       <div class="selection-body">
-        <!-- 左：5種の昆虫カード -->
+        <!-- 左：昆虫カード一覧 -->
         <div id="insect-cards" class="insect-cards-grid"></div>
 
-        <!-- 右：3Dモデルプレビュー＆操作説明 -->
+        <!-- 右：3Dモデルプレビュー＆生態・能力・弱点詳細 -->
         <aside class="preview-sidebar">
           <div class="preview-box">
-            <div class="preview-label">3D プロシージャルモデル プレビュー</div>
+            <div class="preview-label">3Dモデル プレビュー</div>
             <div id="insect-3d-preview"></div>
             <div id="preview-species-name" class="preview-title">アリ（クロオオアリ）</div>
-            <div id="preview-species-sub" class="preview-sub">6本脚 / 羽なし</div>
+            <div id="preview-species-sub" class="preview-sub">6本脚 / 翅なし</div>
+            <div id="preview-species-dossier" class="preview-dossier">
+              <div class="dossier-row"><span class="dossier-key">生態</span><span id="preview-species-ecology" class="dossier-val"></span></div>
+              <div class="dossier-row"><span class="dossier-key">能力</span><span id="preview-species-ability" class="dossier-val"></span></div>
+              <div class="dossier-row"><span class="dossier-key">弱点</span><span id="preview-species-weakness" class="dossier-val dossier-weak"></span></div>
+            </div>
           </div>
 
           <div class="controls-box">
-            <h3>基本操作（全昆虫共通）</h3>
-            <ul>
+            <h3>基本操作</h3>
+            <ul class="desktop-only-controls">
               <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>矢印キー</kbd> : 移動</li>
               <li><kbd>Space</kbd> : 昆虫固有能力を発動</li>
               <li><kbd>Q</kbd> / <kbd>E</kbd> または <strong>マウスドラッグ</strong> : カメラ回転</li>
+            </ul>
+            <ul class="mobile-only-controls">
+              <li>左親指スティック：移動・壁登り</li>
+              <li>右親指ドラッグ：視点回転 / 円ボタン：固有能力</li>
+              <li>上部の設定ボタンから操作配置3パターンを切替可能</li>
             </ul>
             <div class="legend-row">
               <span class="dot green"></span>緑リング：捕食可能
@@ -226,6 +240,122 @@
         <div class="field-menu-col">
           <h3>食べられる獲物と、使える動き</h3>
           <ul id="hud-prey-list" class="prey-unlock-list"></ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- スマホ専用最小HUD＆タッチ操作UI（PCキー表記なし・数値パネル常時非表示・単色線画円ボタン） -->
+    <div id="mobile-hud" class="mobile-hud" data-pattern="pattern_a">
+      <!-- 左上：極細バーのみ（背景パネルなし・昆虫と街を塞がない） -->
+      <div class="mob-top-left">
+        <div id="mob-mini-tag" class="mob-mini-tag">8.0 mm · S1</div>
+        <div class="mob-bar-track mob-bar-hp"><div id="mob-hp-bar" class="mob-bar-fill" style="width:100%"></div></div>
+        <div class="mob-bar-track mob-bar-energy"><div id="mob-energy-bar" class="mob-bar-fill" style="width:100%"></div></div>
+        <div class="mob-bar-track mob-bar-gp"><div id="mob-gp-bar" class="mob-bar-fill" style="width:0%"></div></div>
+        <div class="mob-bar-track mob-bar-danger"><div id="mob-danger-line" class="mob-danger-line" style="width:0%"></div></div>
+      </div>
+
+      <!-- 右上：半透明円アイコン2個（レーダー開閉・設定/ステータス） -->
+      <div class="mob-top-right">
+        <button id="mob-radar-btn" class="mob-circle-btn mob-circle-sm" type="button" aria-label="マップ表示切替"></button>
+        <button id="mob-settings-btn" class="mob-circle-btn mob-circle-sm" type="button" aria-label="設定とステータス"></button>
+      </div>
+
+      <!-- トグル式の超小型レーダー枠（初期は閉じて画面を開放） -->
+      <div id="mob-radar-wrap" class="mob-radar-wrap">
+        <div id="mob-radar-slot"></div>
+      </div>
+
+      <!-- 左親指スティック領域 -->
+      <div id="mob-joystick-zone" class="mob-joystick-zone">
+        <div id="mob-joystick-base" class="mob-joystick-base">
+          <div id="mob-joystick-knob" class="mob-joystick-knob"></div>
+        </div>
+      </div>
+
+      <!-- 右親指視点操作領域 -->
+      <div id="mob-camera-zone" class="mob-camera-zone">
+        <div class="mob-camera-pad-hint" aria-hidden="true"></div>
+      </div>
+
+      <!-- 右親指アクション円ボタン群（半透明円＋単色SVG線画アイコン） -->
+      <div id="mob-action-cluster" class="mob-action-cluster">
+        <button id="mob-btn-context" class="mob-circle-btn mob-circle-act mob-act-ctx hidden" type="button" aria-label="補助行動"></button>
+        <button id="mob-btn-pace" class="mob-circle-btn mob-circle-act mob-act-pace" type="button" aria-label="移動ペース切替"></button>
+        <button id="mob-btn-pounce" class="mob-circle-btn mob-circle-act mob-act-pounce hidden" type="button" aria-label="跳躍"></button>
+        <button id="mob-btn-ability" class="mob-circle-btn mob-circle-primary mob-act-ability" type="button" aria-label="固有能力">
+          <svg class="mob-ring-svg" viewBox="0 0 60 60" aria-hidden="true">
+            <circle class="mob-ring-bg" cx="30" cy="30" r="26" />
+            <circle id="mob-ability-ring" class="mob-ring-fg" cx="30" cy="30" r="26" stroke-dasharray="163.36" stroke-dashoffset="0" />
+          </svg>
+          <span id="mob-ability-icon" class="mob-ability-icon"></span>
+        </button>
+      </div>
+
+      <!-- 設定・ステータス・指使いパターン切替モーダル -->
+      <div id="mob-settings-modal" class="mob-settings-modal hidden" role="dialog" aria-label="設定とステータス">
+        <div class="mob-settings-head">
+          <span class="mob-settings-title">設定・ステータス</span>
+          <button id="mob-settings-close" class="mob-settings-close" type="button">閉じる</button>
+        </div>
+        <div class="mob-tabs">
+          <button class="mob-tab-btn active" type="button" data-mob-tab="status">数値・進捗</button>
+          <button class="mob-tab-btn" type="button" data-mob-tab="controls">操作・指使い</button>
+          <button class="mob-tab-btn" type="button" data-mob-tab="ecology">生態・獲物</button>
+        </div>
+
+        <div class="mob-tab-panel active" data-mob-panel="status">
+          <dl class="mob-facts">
+            <div><dt>選択昆虫</dt><dd id="mob-st-species">—</dd></div>
+            <div><dt>体長・段階</dt><dd id="mob-st-length">—</dd></div>
+            <div><dt>成長GP</dt><dd id="mob-st-gp">—</dd></div>
+            <div><dt>体力</dt><dd id="mob-st-hp">—</dd></div>
+            <div><dt>空腹</dt><dd id="mob-st-energy">—</dd></div>
+            <div><dt>警戒度</dt><dd id="mob-st-alert">—</dd></div>
+            <div><dt>通報・社会</dt><dd id="mob-st-wanted">—</dd></div>
+            <div><dt>隠蔽</dt><dd id="mob-st-stealth">—</dd></div>
+            <div><dt>現在地</dt><dd id="mob-st-zone">—</dd></div>
+            <div><dt>移動・足音</dt><dd id="mob-st-surface">—</dd></div>
+            <div><dt>部位状態</dt><dd id="mob-st-injury">—</dd></div>
+          </dl>
+          <button id="mob-reselect-btn" class="mob-secondary-btn" type="button">昆虫選択へ戻る</button>
+        </div>
+
+        <div class="mob-tab-panel" data-mob-panel="controls">
+          <div class="mob-setting-group">
+            <div class="mob-setting-label">親指レイアウト（3パターン）</div>
+            <div class="mob-pattern-list">
+              <button class="pattern-option-btn" type="button" data-pattern-id="pattern_a">A：固定スティック＋右半面視点</button>
+              <button class="pattern-option-btn" type="button" data-pattern-id="pattern_b">B：フローティング＋追従強化</button>
+              <button class="pattern-option-btn" type="button" data-pattern-id="pattern_c">C：右下視点優先＋上寄せボタン</button>
+            </div>
+            <p id="mob-pattern-active-desc" class="mob-setting-desc"></p>
+          </div>
+          <div class="mob-setting-group">
+            <label class="mob-setting-row">
+              <span>視点感度 <strong id="mob-sens-value">1.0x</strong></span>
+              <input id="mob-sens-slider" type="range" min="0.5" max="2.0" step="0.1" value="1.0" />
+            </label>
+            <label class="mob-setting-row">
+              <span>前進時の自動視点追従</span>
+              <input id="mob-autocenter-toggle" type="checkbox" checked />
+            </label>
+            <label class="mob-setting-row">
+              <span>小型マップを表示</span>
+              <input id="mob-radar-toggle" type="checkbox" />
+            </label>
+          </div>
+        </div>
+
+        <div class="mob-tab-panel" data-mob-panel="ecology">
+          <div class="mob-eco-block">
+            <div class="mob-eco-row"><strong>操作感</strong><span id="mob-sp-handling">—</span></div>
+            <div class="mob-eco-row"><strong>生態</strong><span id="mob-sp-ecology">—</span></div>
+            <div class="mob-eco-row"><strong>固有能力</strong><span id="mob-sp-ability">—</span></div>
+            <div class="mob-eco-row"><strong>弱点</strong><span id="mob-sp-weakness">—</span></div>
+          </div>
+          <h4 class="mob-subhead">食べられる獲物</h4>
+          <ul id="mob-st-prey-list" class="mob-prey-list"></ul>
         </div>
       </div>
     </div>
