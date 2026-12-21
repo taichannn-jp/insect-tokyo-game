@@ -55,15 +55,23 @@ export class TextureLibrary {
 
     for (const def of definitions) {
       const tex = this.loader.load(def.url, (loadedTex) => {
+        loadedTex.userData._loaded = true;
         loadedTex.needsUpdate = true;
+        if (this._onTexLoadedCallbacks?.has(def.key)) {
+          for (const cb of this._onTexLoadedCallbacks.get(def.key)) cb(loadedTex.image);
+          this._onTexLoadedCallbacks.delete(def.key);
+        }
         // アスファルトやコンクリートを使う合成Canvasテクスチャがあれば再描画フックを実行
         if (def.key === 'asphalt' && this._onAsphaltLoadedCallbacks) {
           for (const cb of this._onAsphaltLoadedCallbacks) cb(loadedTex.image);
+          this._onAsphaltLoadedCallbacks = [];
         }
         if (def.key === 'concrete' && this._onConcreteLoadedCallbacks) {
           for (const cb of this._onConcreteLoadedCallbacks) cb(loadedTex.image);
+          this._onConcreteLoadedCallbacks = [];
         }
       });
+      tex.userData._texKey = def.key;
 
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.generateMipmaps = true;
@@ -87,6 +95,43 @@ export class TextureLibrary {
     }
   }
 
+  _isTexReady(tex) {
+    const img = tex?.image;
+    return Boolean(img && (tex.userData?._loaded || (img.complete && img.naturalWidth > 0)));
+  }
+
+  _syncTextureImage(src, target) {
+    if (!src) return;
+    if (this._isTexReady(src)) {
+      target.image = src.image;
+      target.needsUpdate = true;
+      return;
+    }
+    const key = src.userData?._texKey;
+    if (key) {
+      this._onTexLoadedCallbacks = this._onTexLoadedCallbacks || new Map();
+      if (!this._onTexLoadedCallbacks.has(key)) {
+        this._onTexLoadedCallbacks.set(key, []);
+      }
+      this._onTexLoadedCallbacks.get(key).push((img) => {
+        target.image = img;
+        target.needsUpdate = true;
+      });
+      return;
+    }
+    let attempts = 0;
+    const checkInterval = setInterval(() => {
+      attempts++;
+      if (this._isTexReady(src)) {
+        target.image = src.image;
+        target.needsUpdate = true;
+        clearInterval(checkInterval);
+      } else if (attempts > 80) {
+        clearInterval(checkInterval);
+      }
+    }, 100);
+  }
+
   /**
    * 指定キーのベース写真テクスチャを取得（リピート指定時はキャッシュ付きクローンを返し画像メモリを共有）
    */
@@ -103,6 +148,10 @@ export class TextureLibrary {
     }
 
     const cloned = src.clone();
+    if (!this._isTexReady(src)) {
+      cloned.version = 0;
+      if (cloned.source) cloned.source.version = 0;
+    }
     cloned.wrapS = THREE.RepeatWrapping;
     cloned.wrapT = THREE.RepeatWrapping;
     cloned.repeat.set(repeatX, repeatY);
@@ -112,22 +161,7 @@ export class TextureLibrary {
     cloned.magFilter = THREE.LinearFilter;
     cloned.anisotropy = this.maxAnisotropy;
 
-    if (src.image) {
-      cloned.image = src.image;
-      cloned.needsUpdate = true;
-    } else {
-      let attempts = 0;
-      const checkInterval = setInterval(() => {
-        attempts++;
-        if (src.image) {
-          cloned.image = src.image;
-          cloned.needsUpdate = true;
-          clearInterval(checkInterval);
-        } else if (attempts > 50) {
-          clearInterval(checkInterval);
-        }
-      }, 100);
-    }
+    this._syncTextureImage(src, cloned);
 
     this.proceduralCache.set(cacheKey, cloned);
     return cloned;
@@ -153,6 +187,10 @@ export class TextureLibrary {
   createWaterTexture(repeatX = 6, repeatY = 6, speedScale = 1.0) {
     const src = this.baseTextures.get('water_surface');
     const tex = src ? src.clone() : new THREE.Texture();
+    if (src && !this._isTexReady(src)) {
+      tex.version = 0;
+      if (tex.source) tex.source.version = 0;
+    }
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeatX, repeatY);
@@ -164,22 +202,7 @@ export class TextureLibrary {
     tex.userData.speedScale = speedScale;
     tex.userData.phase = this.animatedWaterTextures.length * 1.37;
 
-    if (src && src.image) {
-      tex.image = src.image;
-      tex.needsUpdate = true;
-    } else if (src) {
-      let attempts = 0;
-      const checkInterval = setInterval(() => {
-        attempts++;
-        if (src.image) {
-          tex.image = src.image;
-          tex.needsUpdate = true;
-          clearInterval(checkInterval);
-        } else if (attempts > 50) {
-          clearInterval(checkInterval);
-        }
-      }, 100);
-    }
+    this._syncTextureImage(src, tex);
 
     this.animatedWaterTextures.push(tex);
     return tex;
@@ -397,13 +420,14 @@ export class TextureLibrary {
     };
 
     const asphaltTex = this.baseTextures.get('asphalt');
-    renderScramble(asphaltTex && asphaltTex.image ? asphaltTex.image : null);
+    const asphaltReady = this._isTexReady(asphaltTex);
+    renderScramble(asphaltReady ? asphaltTex.image : null);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.maxAnisotropy;
 
-    if (!asphaltTex || !asphaltTex.image) {
+    if (!asphaltReady) {
       this._onAsphaltLoadedCallbacks = this._onAsphaltLoadedCallbacks || [];
       this._onAsphaltLoadedCallbacks.push((img) => {
         renderScramble(img);
@@ -1160,7 +1184,14 @@ export function getInsectPhotoTextures(speciesId) {
 
   let wingTex = null;
 
-  if (speciesId === 'beetle') {
+  const baseSpecies = (
+    speciesId === 'fire_ant' ||
+    speciesId === 'samurai_ant' ||
+    speciesId === 'army_ant' ||
+    speciesId === 'leafcutter_ant'
+  ) ? 'ant' : speciesId === 'emerald_wasp' ? 'dragonfly' : speciesId;
+
+  if (baseSpecies === 'beetle') {
     // 1. カブトムシ（ヤマトカブト）：重厚な漆黒〜赤褐色キチン質甲殻の艶・微細点刻・上翅会合線
     const grad = ctx.createRadialGradient(256, 210, 24, 256, 256, 260);
     grad.addColorStop(0, '#6e3219');
@@ -1202,7 +1233,7 @@ export function getInsectPhotoTextures(speciesId) {
     secCtx.fillRect(0, 0, 256, 256);
 
     drawCompoundEye('#291509', '#6e3b1e', '#050505');
-  } else if (speciesId === 'mantis') {
+  } else if (baseSpecies === 'mantis') {
     // 2. カマキリ（オオカマキリ）：鮮やかな緑の濃淡・葉脈模様・体節と鎌の斑紋・六角形複眼
     const grad = ctx.createLinearGradient(0, 0, size, size);
     grad.addColorStop(0, '#4ca626');
@@ -1255,7 +1286,7 @@ export function getInsectPhotoTextures(speciesId) {
     }
 
     drawCompoundEye('#82d945', '#c8f576', '#0a0f06');
-  } else if (speciesId === 'ant') {
+  } else if (baseSpecies === 'ant') {
     // 3. アリ（クロオオアリ）：黒褐色キチン質のシャグリーン微細質感・腹部の節リングと黄金色の微毛光沢
     ctx.fillStyle = '#1d1614';
     ctx.fillRect(0, 0, size, size);
@@ -1293,7 +1324,7 @@ export function getInsectPhotoTextures(speciesId) {
     secCtx.fillRect(0, 0, 256, 256);
 
     drawCompoundEye('#1c1917', '#44403c', '#000000');
-  } else if (speciesId === 'dragonfly') {
+  } else if (baseSpecies === 'dragonfly') {
     // 4. トンボ（オニヤンマ）：黒と鮮やかな黄色の警戒色体節パターン・エメラルド複眼・精緻な透明翅脈
     for (let y = 0; y < size; y += 64) {
       // 黒地＋鮮やかな黄色バンド
@@ -1325,7 +1356,7 @@ export function getInsectPhotoTextures(speciesId) {
 
     // オニヤンマ特有のエメラルドグリーン複眼
     drawCompoundEye('#059669', '#34d399', '#022c22');
-  } else if (speciesId === 'spider') {
+  } else if (baseSpecies === 'spider') {
     // 5. クモ（ジョロウグモ）：頭胸部の毛並みと、腹部の黄色・青黒・赤の複雑な縞模様＋微細毛質感
     // Primary (頭胸部・脚用: 暗い青黒色＋微細な毛並み)
     ctx.fillStyle = '#1c2026';
@@ -1387,11 +1418,12 @@ export function getInsectPhotoTextures(speciesId) {
 
   // 薄膜ベース（微かな虹色干渉グラデーション）
   const wGrad = wCtx.createLinearGradient(0, 0, 512, 256);
-  if (speciesId === 'beetle') {
+
+  if (baseSpecies === 'beetle') {
     wGrad.addColorStop(0, 'rgba(180, 110, 45, 0.58)');
     wGrad.addColorStop(0.6, 'rgba(140, 82, 32, 0.46)');
     wGrad.addColorStop(1, 'rgba(90, 50, 20, 0.35)');
-  } else if (speciesId === 'mantis') {
+  } else if (baseSpecies === 'mantis') {
     wGrad.addColorStop(0, 'rgba(140, 210, 95, 0.62)');
     wGrad.addColorStop(0.5, 'rgba(175, 235, 130, 0.48)');
     wGrad.addColorStop(1, 'rgba(120, 190, 80, 0.36)');
