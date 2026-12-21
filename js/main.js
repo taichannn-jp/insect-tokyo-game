@@ -23,28 +23,32 @@ import {
   getNearestJapanLandmark,
   formatBodyLength
 } from './constants.js';
-import { createInsectModel, PlayerInsect } from './insects.js';
+import { createInsectModel, preloadInsectModels, setMainInsectEnvMap, PlayerInsect } from './insects.js';
 import { WorldManager } from './world.js';
 import { PreyManager } from './prey.js';
 import { HumanSocietyManager } from './society.js';
 import { SoundManager } from './sound.js';
 import { JuiceManager } from './juice.js';
 import { PrologueMovie, hasSeenPrologue } from './prologueMovie.js';
+import { MobileUIController } from './mobileUi.js';
 
 class InsectWorldGame {
   constructor() {
     this.selectedSpeciesId = 'ant';
+    this.selectedFilter = 'all';
     this.isPlaying = false;
     this.isGameOver = false;
     this.reachedTenMeters = false;
     this.currentZoneId = null;
 
-    // 入力状態
+    // 入力状態（キーボード＋スマホバーチャルスティック統合）
     this.input = {
       forward: false,
       backward: false,
       left: false,
       right: false,
+      stickX: 0,
+      stickY: 0,
       camLeft: false,
       camRight: false,
       abilityHold: false,
@@ -77,6 +81,21 @@ class InsectWorldGame {
     this._initPreviewRenderer();
     this._buildSelectionUI();
     this._bindEvents();
+    this.mobileUi = new MobileUIController(this);
+
+    // Blenderでモデリングした全10種のGLBを非同期プリロードし、完了次第プレビュー・実体を差し替え
+    this.modelsReadyPromise = preloadInsectModels((loadedId) => {
+      if (loadedId === this.selectedSpeciesId && !this.isPlaying) {
+        this._updatePreviewModel(loadedId);
+      }
+      if (this.player && this.player.speciesId === loadedId && !this.player.isBlenderAsset) {
+        this.player._rebuildInsectMesh();
+      }
+    }).then(() => {
+      if (this.preyManager?.rebuildInsectModels) {
+        this.preyManager.rebuildInsectModels();
+      }
+    });
 
     // プロローグムービー: 初回だけ自動再生し、終わったら種選択へ。
     // 2回目以降は種選択画面の「プロローグを見る」から再生する。
@@ -126,8 +145,14 @@ class InsectWorldGame {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
     this.canvasContainer.appendChild(this.renderer.domElement);
+
+    // PMREM環境光は昆虫GLB専用に軽量スタジオドームから生成（初回フレーム描画後に遅延生成して起動時のUI表示を高速化）
+    this.sceneEnvTexture = null;
+    this._scheduleMainEnvMap();
 
     // 3Dワールドを初期生成（背景としても機能）
     this.worldManager = new WorldManager(this.scene);
@@ -145,15 +170,20 @@ class InsectWorldGame {
     this.previewScene = new THREE.Scene();
     this.previewScene.background = new THREE.Color(0x131c26);
 
-    this.previewCamera = new THREE.PerspectiveCamera(42, 300 / 210, 0.1, 50);
+    this.previewCamera = new THREE.PerspectiveCamera(42, 300 / 175, 0.1, 50);
     this.previewCamera.position.set(2.1, 1.55, 2.5);
     this.previewCamera.lookAt(0, 0.45, 0);
 
-    const amb = new THREE.AmbientLight(0xffffff, 0.9);
+    const amb = new THREE.AmbientLight(0xffffff, 0.75);
     this.previewScene.add(amb);
-    const dir = new THREE.DirectionalLight(0xfff4d6, 1.5);
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.85);
+    this.previewScene.add(hemi);
+    const dir = new THREE.DirectionalLight(0xfff4d6, 1.85);
     dir.position.set(4, 6, 4);
     this.previewScene.add(dir);
+    const rim = new THREE.DirectionalLight(0x93c5fd, 1.15);
+    rim.position.set(-4, 3, -3);
+    this.previewScene.add(rim);
 
     const pedGeo = new THREE.CylinderGeometry(1.35, 1.5, 0.16, 28);
     const pedMat = new THREE.MeshStandardMaterial({ color: 0x263545, roughness: 0.4, metalness: 0.3 });
@@ -162,12 +192,72 @@ class InsectWorldGame {
     this.previewScene.add(pedestal);
 
     this.previewRenderer = new THREE.WebGLRenderer({ antialias: true });
-    this.previewRenderer.setSize(300, 210);
+    this.previewRenderer.setSize(300, 175);
     this.previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.previewRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.previewRenderer.toneMappingExposure = 1.12;
+    // プレビューは3点スタジオライトで光沢表現し、重複PMREMコンパイルによる起動遅延を回避
     previewContainer.innerHTML = '';
     previewContainer.appendChild(this.previewRenderer.domElement);
 
     this._updatePreviewModel(this.selectedSpeciesId);
+  }
+
+  _ensureMainEnvMap() {
+    if (this.sceneEnvTexture || !this.renderer) return;
+    this.sceneEnvTexture = this._createFastStudioEnvMap(this.renderer);
+    setMainInsectEnvMap(this.sceneEnvTexture);
+  }
+
+  _scheduleMainEnvMap() {
+    setTimeout(() => {
+      if (!this.sceneEnvTexture && this.renderer) {
+        this._ensureMainEnvMap();
+      }
+    }, 80);
+  }
+
+  /**
+   * 昆虫の金属光沢・クチクラ反射用の軽量スタジオIBL環境マップを生成
+   * （RoomEnvironmentの3D多重描画を避け、高速起動と鮮明なスペキュラ反射を両立）
+   */
+  _createFastStudioEnvMap(renderer) {
+    const w = 64;
+    const h = 32;
+    const data = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      const v = y / (h - 1); // 0=天頂, 1=地面
+      for (let x = 0; x < w; x++) {
+        const u = x / (w - 1);
+        const sky = Math.max(0, 1 - v * 1.45);
+        const horizon = Math.exp(-Math.pow((v - 0.52) * 5.0, 2));
+        const keySpot = Math.exp(-Math.pow((u - 0.28) * 6.0, 2) - Math.pow((v - 0.22) * 5.5, 2));
+        const rimSpot = Math.exp(-Math.pow((u - 0.78) * 6.5, 2) - Math.pow((v - 0.34) * 5.5, 2));
+        const ground = Math.max(0, (v - 0.52) * 2.0);
+        const r = Math.min(255, Math.round(38 + sky * 145 + horizon * 70 + keySpot * 140 + rimSpot * 85 + ground * 26));
+        const g = Math.min(255, Math.round(44 + sky * 165 + horizon * 76 + keySpot * 136 + rimSpot * 105 + ground * 32));
+        const b = Math.min(255, Math.round(48 + sky * 185 + horizon * 82 + keySpot * 124 + rimSpot * 125 + ground * 24));
+        const idx = (y * w + x) * 4;
+        data[idx] = r;
+        data[idx + 1] = g;
+        data[idx + 2] = b;
+        data[idx + 3] = 255;
+      }
+    }
+    const equirect = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+    equirect.mapping = THREE.EquirectangularReflectionMapping;
+    equirect.colorSpace = THREE.SRGBColorSpace;
+    equirect.needsUpdate = true;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromEquirectangular(equirect).texture;
+    equirect.dispose();
+    pmrem.dispose();
+    return envTex;
+  }
+
+  setTouchMoveVector(x, y) {
+    this.input.stickX = Number.isFinite(x) ? THREE.MathUtils.clamp(x, -1, 1) : 0;
+    this.input.stickY = Number.isFinite(y) ? THREE.MathUtils.clamp(y, -1, 1) : 0;
   }
 
   _updatePreviewModel(speciesId) {
@@ -175,16 +265,23 @@ class InsectWorldGame {
     if (this.previewModelMesh) {
       this.previewScene.remove(this.previewModelMesh);
     }
-    const model = createInsectModel(speciesId);
+    const model = createInsectModel(speciesId, { isPreview: true });
     this.previewModelMesh = model.root;
     this.previewScene.add(this.previewModelMesh);
   }
 
-  _buildSelectionUI() {
+  _renderSpeciesCards() {
     const cardsContainer = document.getElementById('insect-cards');
+    if (!cardsContainer) return;
     cardsContainer.innerHTML = '';
 
-    Object.values(INSECT_SPECIES).forEach((spec) => {
+    const filtered = Object.values(INSECT_SPECIES).filter((spec) => {
+      if (this.selectedFilter === 'ant') return spec.categoryGroup === 'ant';
+      if (this.selectedFilter === 'other') return spec.categoryGroup !== 'ant';
+      return true;
+    });
+
+    filtered.forEach((spec) => {
       const card = document.createElement('div');
       card.className = `insect-card ${spec.id === this.selectedSpeciesId ? 'selected' : ''}`;
       card.dataset.species = spec.id;
@@ -197,14 +294,17 @@ class InsectWorldGame {
         </div>
         <div class="insect-fullname">${spec.name}</div>
         <div class="insect-ability-box">
-          <div class="ability-title">★ 固有能力 [Space]: ${spec.ability.name}</div>
+          <div class="ability-title">固有能力: ${spec.ability.name}</div>
           <div class="ability-desc">${spec.ability.description}</div>
+        </div>
+        <div class="insect-dossier-mini">
+          <div><span class="mini-k">生態</span> ${spec.ecology || ''}</div>
+          <div><span class="mini-k weak">弱点</span> ${spec.weakness || ''}</div>
         </div>
         <div class="insect-meta">
           <span>初期体長: <strong>${formatBodyLength(spec.initialBodyLength)}</strong></span>
           <span>初期HP: <strong>${spec.maxHp}</strong></span>
         </div>
-        <div class="insect-spawn-hint">スポーン: ${spec.spawnZoneHint}</div>
       `;
 
       card.addEventListener('click', () => {
@@ -218,7 +318,20 @@ class InsectWorldGame {
 
       cardsContainer.appendChild(card);
     });
+  }
 
+  _buildSelectionUI() {
+    document.querySelectorAll('#species-filter-tabs .filter-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        this.selectedFilter = tab.dataset.filter || 'all';
+        document.querySelectorAll('#species-filter-tabs .filter-tab').forEach((t) => {
+          t.classList.toggle('active', t === tab);
+        });
+        this._renderSpeciesCards();
+      });
+    });
+
+    this._renderSpeciesCards();
     this._updateSelectedDetailPanel(INSECT_SPECIES[this.selectedSpeciesId]);
 
     const startBtn = document.getElementById('start-game-btn');
@@ -240,13 +353,20 @@ class InsectWorldGame {
   _updateSelectedDetailPanel(spec) {
     const titleEl = document.getElementById('preview-species-name');
     const subEl = document.getElementById('preview-species-sub');
+    const ecoEl = document.getElementById('preview-species-ecology');
+    const abEl = document.getElementById('preview-species-ability');
+    const wkEl = document.getElementById('preview-species-weakness');
     if (titleEl) titleEl.textContent = spec.name;
     if (subEl) {
-      subEl.textContent = `${spec.legs}本脚 / ${spec.hasWings ? '羽あり' : '羽なし'} | 固有能力: ${spec.ability.name}`;
+      subEl.textContent = spec.handlingSummary || `${spec.legs}本脚 / ${spec.hasWings ? '翅あり' : '翅なし'}`;
     }
+    if (ecoEl) ecoEl.textContent = spec.ecology || '';
+    if (abEl) abEl.textContent = `${spec.ability.name} — ${spec.ability.description}`;
+    if (wkEl) wkEl.textContent = spec.weakness || '';
   }
 
   startGame(speciesId) {
+    this._ensureMainEnvMap();
     // プロローグ再生中に開始されたら、ムービーを畳んでから始める
     if (this.prologue?.active) this.prologue.finish(true, false);
     document.documentElement.classList.remove('prologue-pending');
@@ -305,9 +425,11 @@ class InsectWorldGame {
     document.getElementById('selection-screen').classList.add('hidden');
     document.getElementById('hud-overlay').classList.remove('hidden');
     document.getElementById('gameover-modal').classList.add('hidden');
+    this.mobileUi?.updateForSpecies(speciesId);
+    this.mobileUi?.syncModeClass();
 
     this.showEventBanner(
-      `🐞 ${this.player.spec.name}（${formatBodyLength(this.player.bodyLength)}）として「${this.player.spec.spawnZoneHint}」にスポーン！周辺は安全圏（開始猶予${Math.round(SAFE_START_CONFIG.graceDurationSec)}秒）—まずは目の前の同種小型昆虫を食べよう！`
+      `${this.player.spec.name}（${formatBodyLength(this.player.bodyLength)}）として出現`
     );
     this._updateHUD();
   }
@@ -626,11 +748,30 @@ class InsectWorldGame {
     this.camera.lookAt(ent.position.x, ent.position.y + unit * 1.0, ent.position.z);
   }
 
+  _sanitizeMobileText(text) {
+    const s = String(text ?? '');
+    if (!this.mobileUi?.isMobileViewport()) return s;
+    return s
+      .replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F]/gu, '')
+      .replace(/\[Space\]\s*/g, '固有能力ボタンで')
+      .replace(/\[Shift\]\s*/g, '跳躍ボタンで')
+      .replace(/\[F\]\s*/g, '飛行ボタンで')
+      .replace(/\[G\]\s*/g, '運搬ボタンで')
+      .replace(/\[C\]\s*/g, '忍び歩きで')
+      .replace(/\[R\]\s*/g, '休息ボタンで')
+      .replace(/\[Wキー\]/g, '前進操作')
+      .replace(/キーで/g, 'で')
+      .replace(/移動キー/g, 'スティック')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+
   showEventBanner(text, isStageUp = false) {
+    const cleanText = this._sanitizeMobileText(text);
     const logEl = document.getElementById('hud-event-log');
-    const isDanger = typeof text === 'string' && (text.includes('⚠️') || text.includes('危険') || text.includes('襲'));
+    const isDanger = typeof cleanText === 'string' && (cleanText.includes('⚠️') || cleanText.includes('危険') || cleanText.includes('襲'));
     if (logEl) {
-      logEl.textContent = String(text).replace(/^[\s\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F]+/u, '');
+      logEl.textContent = String(cleanText).replace(/^[\s\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F]+/u, '');
       logEl.classList.remove('hidden');
       logEl.classList.toggle('stage-up-highlight', !!isStageUp && !isDanger);
       logEl.classList.toggle('danger-highlight', isDanger);
@@ -714,8 +855,8 @@ class InsectWorldGame {
         .map(
           (m) => `
         <div class="evo-item-row" style="background: rgba(245, 158, 11, 0.12);">
-          <div class="evo-item-title">${m.name}</div>
-          <div class="evo-item-desc">${m.desc}</div>
+          <div class="evo-item-title">${this._sanitizeMobileText(m.name)}</div>
+          <div class="evo-item-desc">${this._sanitizeMobileText(m.desc)}</div>
         </div>
       `
         )
@@ -760,28 +901,33 @@ class InsectWorldGame {
     if (this.input.camLeft) this.cameraYaw += keyRotSpeed * dt;
     if (this.input.camRight) this.cameraYaw -= keyRotSpeed * dt;
 
-    // 2. GTA式オートセンター（前進時にプレイヤーの背後へ滑らかに回り込む）
-    if (!isManualRot && this.input.forward) {
+    // 2. GTA式オートセンター（前進時にプレイヤーの背後へ滑らかに回り込む。パターンBでは追従強め）
+    const isMovingFwd = this.input.forward || (this.input.stickY || 0) > 0.25;
+    const allowAutoCenter = this.mobileUi?.isMobileViewport() ? this.mobileUi.autoCenter : true;
+    if (!isManualRot && isMovingFwd && allowAutoCenter) {
       // プレイヤーの前方向は player.yaw なので、背後は player.yaw - Math.PI
       const desiredYaw = this.player.yaw - Math.PI;
       let diff = desiredYaw - this.cameraYaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      // 緩やかなスプリング追従（急激に回らず、運転・歩行に寄り添う）
-      this.cameraYaw += diff * Math.min(1.0, 3.2 * dt);
+      const followRate = this.mobileUi?.isMobileViewport() && this.mobileUi.pattern === 'pattern_b' ? 4.8 : 3.2;
+      this.cameraYaw += diff * Math.min(1.0, followRate * dt);
     }
 
     // 3. ダイナミックFOV（速度感・疾走感の演出）
     const horizSpeed = Math.hypot(this.player.velocity.x, this.player.velocity.z);
     const speedRatio = Math.min(1.0, horizSpeed / (this.player.spec.moveSpeed * 2.2));
-    const targetFov = 60 + speedRatio * 12; // 60度 〜 72度
+    const isPortraitMobile = this.mobileUi?.isMobileViewport() && window.innerHeight > window.innerWidth;
+    const baseFov = isPortraitMobile ? 64 : 60;
+    const targetFov = baseFov + speedRatio * 12;
     this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, 5 * dt));
     this.camera.updateProjectionMatrix();
 
-    // 4. プレイヤーの体長に応じた滑らかなカメラ距離と高さ
+    // 4. プレイヤーの体長に応じた滑らかなカメラ距離と高さ（縦画面スマホでは少し引いて昆虫と街を広く見せる）
     const ws = this.player.worldScale;
-    const dist = 3.2 + ws * 4.4;
-    const height = (1.6 + ws * 2.5) * Math.sin(this.cameraPitch + 0.25);
+    const portraitDistMult = isPortraitMobile ? 1.24 : 1.0;
+    const dist = (3.2 + ws * 4.4) * portraitDistMult;
+    const height = (1.6 + ws * 2.5) * Math.sin(this.cameraPitch + 0.25) * (isPortraitMobile ? 1.08 : 1.0);
 
     const targetCamX = this.player.position.x + Math.sin(this.cameraYaw) * dist * Math.cos(this.cameraPitch);
     const targetCamZ = this.player.position.z + Math.cos(this.cameraYaw) * dist * Math.cos(this.cameraPitch);
@@ -803,10 +949,11 @@ class InsectWorldGame {
       this.camera.position.add(this.juiceManager.shakeOffset);
     }
 
-    // 6. 移動先を見通す先行注視（Lookahead）
+    // 6. 移動先を見通す先行注視（Lookahead：スマホ縦では少し上を向けて昆虫＋東京空の抜けを作る）
+    const lookAtYOffset = isPortraitMobile ? ws * 0.85 : ws * 0.55;
     const lookAtTarget = new THREE.Vector3(
       this.player.position.x + this.player.velocity.x * 0.14,
-      this.player.position.y + ws * 0.55,
+      this.player.position.y + lookAtYOffset,
       this.player.position.z + this.player.velocity.z * 0.14
     );
     this.camera.lookAt(lookAtTarget);
@@ -1264,6 +1411,9 @@ class InsectWorldGame {
       this._lastMinimapDrawTime = mapNow;
       this._renderMinimap();
     }
+
+    // 9. スマホ専用HUD更新
+    this.mobileUi?.updateHud(this.player, this);
   }
 
   _renderMinimap() {
@@ -1952,20 +2102,27 @@ class InsectWorldGame {
       return;
     }
 
-    // タイトル選択画面中は3Dプレビューを回転させ、背景カメラも東京ランドマークを一望できるようゆっくり旋回
+    // タイトル選択画面中は3Dプレビューを回転させ、背景カメラは初回描画後に完了時刻基準で間引いてUI操作・描画の飢餓を防ぐ
     if (!this.isPlaying) {
       if (this.previewModelMesh && this.previewRenderer) {
-        this.previewModelMesh.rotation.y += dt * 0.9;
-        this.previewRenderer.render(this.previewScene, this.previewCamera);
+        if (!this._lastPreviewRenderDone || now - this._lastPreviewRenderDone > 40) {
+          this.previewModelMesh.rotation.y += dt * 0.9;
+          this.previewRenderer.render(this.previewScene, this.previewCamera);
+          this._lastPreviewRenderDone = performance.now();
+        }
       }
-      const t = now * 0.00018;
-      const camX = Math.cos(t) * 95;
-      const camZ = Math.sin(t) * 95 - 15;
-      this.camera.position.set(camX, 36, camZ);
-      this.camera.lookAt(0, 10, -10);
-      this.worldManager.updateLOD(1.1, this.camera.position, null, 2);
-      this.renderer.render(this.scene, this.camera);
-      this._updateStreamingDebugUI(now, dt);
+      if (!this._bgRenderedOnce) {
+        const t = now * 0.00018;
+        const camX = -10 + Math.cos(t) * 28;
+        const camZ = -58 + Math.sin(t) * 28;
+        this.camera.position.set(camX, 24, camZ);
+        this.camera.lookAt(-10, 4, -58);
+        this.worldManager.updateLOD(0.46, this.camera.position, null, 1);
+        this.renderer.render(this.scene, this.camera);
+        this._updateStreamingDebugUI(now, dt);
+        this._bgRenderedOnce = true;
+        this._lastBgRenderDone = performance.now();
+      }
       return;
     }
 
