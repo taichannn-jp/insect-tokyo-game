@@ -6,9 +6,11 @@ import * as THREE from 'three';
 import { createInsectModel } from './insects.js';
 import {
   bodyLengthToWorldScale,
+  computePredationTiming,
   formatBodyLength,
   INSECT_HUNT_STYLES,
   INSECT_SPECIES,
+  NAMED_DISTRICT_BOSSES,
   PREY_HUNT_STATES,
   SAFE_START_CONFIG,
   SURVIVAL_CONFIG
@@ -338,6 +340,8 @@ export class PreyManager {
     this.hasAlertedExterminators = false;
     // 駆除隊員の新規出動をメイン側（カットイン演出）へ知らせるコールバック
     this.onExterminatorDispatch = null;
+    this.onBossEncounter = null;
+    this.onBossDefeated = null;
     this.societyManager = null;
 
     // 開始直後の安全圏・猶予タイマー（スポーン直後の天敵・人間からの不意打ちを防止）
@@ -539,7 +543,27 @@ export class PreyManager {
 
       // クモ 初期スポーン: x:-4, z:-68 の目の前
       { x: -4, z: -65.8, intro: 'spider' }, { x: -4, z: -63.2, intro: 'spider' },
-      { x: -4, z: -60.2, intro: 'spider' }, { x: -4, z: -56.8, intro: 'spider' }
+      { x: -4, z: -60.2, intro: 'spider' }, { x: -4, z: -56.8, intro: 'spider' },
+
+      // ヒアリ 初期スポーン: x:-20, z:-48 の目の前
+      { x: -20, z: -45.8, intro: 'fire_ant' }, { x: -20, z: -43.2, intro: 'fire_ant' },
+      { x: -20, z: -40.2, intro: 'fire_ant' }, { x: -20, z: -36.8, intro: 'fire_ant' },
+
+      // サムライアリ 初期スポーン: x:-16, z:-48 の目の前
+      { x: -16, z: -45.8, intro: 'samurai_ant' }, { x: -16, z: -43.2, intro: 'samurai_ant' },
+      { x: -16, z: -40.2, intro: 'samurai_ant' }, { x: -16, z: -36.8, intro: 'samurai_ant' },
+
+      // グンタイアリ 初期スポーン: x:-14, z:-44 の目の前
+      { x: -14, z: -41.8, intro: 'army_ant' }, { x: -14, z: -39.2, intro: 'army_ant' },
+      { x: -14, z: -36.2, intro: 'army_ant' }, { x: -14, z: -32.8, intro: 'army_ant' },
+
+      // ハキリアリ 初期スポーン: x:-22, z:-44 の目の前
+      { x: -22, z: -41.8, intro: 'leafcutter_ant' }, { x: -22, z: -39.2, intro: 'leafcutter_ant' },
+      { x: -22, z: -36.2, intro: 'leafcutter_ant' }, { x: -22, z: -32.8, intro: 'leafcutter_ant' },
+
+      // エメラルドゴキブリバチ 初期スポーン: x:14, z:-56 の目の前
+      { x: 14, z: -53.8, intro: 'emerald_wasp' }, { x: 14, z: -51.2, intro: 'emerald_wasp' },
+      { x: 14, z: -48.2, intro: 'emerald_wasp' }, { x: 14, z: -44.8, intro: 'emerald_wasp' }
     ];
 
     const sameLocations = [
@@ -609,7 +633,7 @@ export class PreyManager {
     // 2. 他の野生昆虫（Stage 2: 大型昆虫級解放、時間帯生態差あり）: 62匹
     // 昼行性（バッタ・チョウ・トンボ）と夜行性（ガ・甲虫・ゴキブリ）の生活スケジュール
     // ---------------------------------------------------------
-    const allInsectIds = ['ant', 'beetle', 'mantis', 'dragonfly', 'spider'].filter(
+    const allInsectIds = Object.keys(INSECT_SPECIES).filter(
       (id) => id !== this.playerSpeciesId
     );
 
@@ -620,6 +644,11 @@ export class PreyManager {
       { sp: 'dragonfly', name: '不忍池のシオカラトンボ', x: 14, z: -16, sched: 'day', len: 0.052, gp: 68 },
       { sp: 'ant', name: '大樹のクロオオアリ兵隊', x: -48, z: -110, sched: 'all', len: 0.016, gp: 42 },
       { sp: 'spider', name: '藪の中のジョロウグモ', x: -50, z: -54, sched: 'all', len: 0.028, gp: 52 },
+      { sp: 'emerald_wasp', name: '木漏れ日のエメラルドゴキブリバチ', x: -38, z: -118, sched: 'day', len: 0.024, gp: 58 },
+      { sp: 'samurai_ant', name: '林縁のサムライアリ斥候', x: -52, z: -98, sched: 'day', len: 0.018, gp: 48 },
+      { sp: 'fire_ant', name: '豊洲コンテナ脇のヒアリ兵隊', x: 254, z: 160, sched: 'all', len: 0.014, gp: 46 },
+      { sp: 'army_ant', name: '奥羽林床のグンタイアリ遊撃隊', x: -26, z: -140, sched: 'all', len: 0.020, gp: 52 },
+      { sp: 'leafcutter_ant', name: 'ケヤキ並木のハキリアリ兵隊', x: -42, z: -102, sched: 'day', len: 0.022, gp: 54 },
 
       // 秋葉原（自販機・ネオン街の走光性昆虫・蛾・ゴキブリ）
       { sp: 'spider', name: '自販機裏のアシダカグモ', x: 50, z: -34, sched: 'night', len: 0.038, gp: 58 },
@@ -966,7 +995,38 @@ export class PreyManager {
     // ---------------------------------------------------------
     this._spawnAllJapanRegionalFauna();
 
+    // ---------------------------------------------------------
+    // 8. V6: 地区ごとの名前のある強い獲物（ボス）を配置
+    // ---------------------------------------------------------
+    this._spawnDistrictBosses();
+
     console.log(`[PreyManager] Initial population spawned: ${this.entities.length} creatures across 17 Tokyo districts + 9 Japan regions.`);
+  }
+
+  _spawnDistrictBosses() {
+    for (const b of NAMED_DISTRICT_BOSSES) {
+      this.spawnEntity({
+        category: b.category,
+        subType: b.subType,
+        displayName: b.displayName,
+        requiredStage: b.requiredStage,
+        bodyLength: b.bodyLength,
+        gpValue: b.gp,
+        x: b.x,
+        z: b.z,
+        variantColor: b.color,
+        forceUnderground: !!b.ug,
+        ugY: b.ugY,
+        activeSchedule: b.sched || 'all',
+        isAggressivePredator: true,
+        isNamedBoss: true,
+        bossId: b.bossId,
+        districtId: b.districtId,
+        districtName: b.districtName,
+        bossQuote: b.quote,
+        maxPreyHp: b.hp
+      });
+    }
   }
 
   /**
@@ -1060,21 +1120,14 @@ export class PreyManager {
   }
 
   _getInsectShortName(speciesId) {
-    const names = {
-      ant: 'アリ',
-      beetle: 'カブトムシ',
-      mantis: 'カマキリ',
-      dragonfly: 'トンボ',
-      spider: 'クモ'
-    };
-    return names[speciesId] || '昆虫';
+    return INSECT_SPECIES[speciesId]?.shortName || '昆虫';
   }
 
   spawnEntity(cfg) {
-    const isInsect = ['ant', 'beetle', 'mantis', 'dragonfly', 'spider'].includes(cfg.subType);
+    const isInsect = Boolean(INSECT_SPECIES[cfg.subType]);
     let meshRoot;
     if (isInsect) {
-      const m = createInsectModel(cfg.subType);
+      const m = createInsectModel(cfg.subType, { isPrey: true });
       meshRoot = m.root;
     } else {
       meshRoot = createCreaturePrimitiveModel(cfg.subType, cfg.variantColor);
@@ -1095,6 +1148,21 @@ export class PreyManager {
     const statusRing = new THREE.Mesh(ringGeo, ringMat);
     statusRing.position.y = 0.06;
     meshRoot.add(statusRing);
+
+    let bossRing = null;
+    if (cfg.isNamedBoss) {
+      const bossGeo = new THREE.RingGeometry(0.92, 1.08, 20);
+      bossGeo.rotateX(-Math.PI * 0.5);
+      const bossMat = new THREE.MeshBasicMaterial({
+        color: 0xf59e0b,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85
+      });
+      bossRing = new THREE.Mesh(bossGeo, bossMat);
+      bossRing.position.y = 0.07;
+      meshRoot.add(bossRing);
+    }
 
     let initY = 0;
     if (cfg.forceUnderground) {
@@ -1122,8 +1190,8 @@ export class PreyManager {
         ? (Math.random() < 0.5 ? 0 : Math.PI)
         : Math.random() * Math.PI * 2;
 
-    const isBossPrey = ['cat', 'dog', 'human', 'exterminator'].includes(cfg.subType);
-    const baseMaxHp =
+    const isBossPrey = !!cfg.isNamedBoss || ['cat', 'dog', 'human', 'exterminator'].includes(cfg.subType);
+    const baseMaxHp = cfg.maxPreyHp || (
       cfg.category === 'same_species'
         ? 36
         : cfg.category === 'other_insects'
@@ -1138,13 +1206,15 @@ export class PreyManager {
         ? 105
         : cfg.category === 'cars'
         ? 280
-        : 420;
+        : 420
+    );
 
     const entity = {
       ...cfg,
       isUnderground: !!cfg.forceUnderground,
       mesh: meshRoot,
       statusRing,
+      bossRing,
       worldScale,
       position: meshRoot.position,
       homeX: cfg.x,
@@ -1157,10 +1227,15 @@ export class PreyManager {
       respawnTimer: 0,
       stunnedTimer: 0,
       trappedTimer: 0,
+      poisonTimer: 0,
+      poisonDps: 0,
+      parasitizedTimer: 0,
       isSleeping: false,
       wanderTimer: Math.random() * 3,
       // §5-1 獲物の状態機械（無警戒 → 警戒 → 逃走 → 追い詰め → 負傷 → 死）と格闘ステータス
       isBossPrey,
+      isNamedBoss: !!cfg.isNamedBoss,
+      _encounterCutinShown: false,
       maxPreyHp: baseMaxHp,
       preyHp: baseMaxHp,
       huntState: 'unaware',
@@ -1419,9 +1494,24 @@ export class PreyManager {
   }
 
   performMantisSlash(player, onEventText) {
+    return this.performConeSlash(player, onEventText, {
+      reachMult: player.spec.ability.reachMultiplier || 3.4,
+      bonusSizeAllowance: player.spec.ability.bonusSizeAllowance || 1.65,
+      slashDmgBase: 95,
+      restraintType: 'grappled'
+    });
+  }
+
+  /**
+   * 斬撃・大顎つかみ系能力の共通コーン判定（カマキリ・サムライアリ・ハキリアリ・グンタイアリ）
+   */
+  performConeSlash(player, onEventText, opts = {}) {
     const forwardX = Math.sin(player.yaw);
     const forwardZ = Math.cos(player.yaw);
-    const reach = Math.max(3.2, player.worldScale * player.spec.ability.reachMultiplier);
+    const reach = Math.max(3.2, player.worldScale * (opts.reachMult || 3.0));
+    const bonusAllowance = opts.bonusSizeAllowance || player.spec.ability.bonusSizeAllowance || 1.5;
+    const slashDmgBase = opts.slashDmgBase || 95;
+    const restraintType = opts.restraintType || 'grappled';
     let count = 0;
 
     for (const ent of this.entities) {
@@ -1435,23 +1525,22 @@ export class PreyManager {
         continue;
       }
 
-      // 前方130度以内かチェック
       const dot = (dx * forwardX + dz * forwardZ) / Math.max(0.001, dist);
       if (dot > 0.15) {
-        if (this.canPlayerEat(player, ent, player.spec.ability.bonusSizeAllowance, true)) {
-          // §5-1 カマキリの狩りの型：鎌でつかんで拘束し、反撃を抑えながら斬り伏せる
+        if (this.canPlayerEat(player, ent, bonusAllowance, true)) {
           if (!ent.huntStartedAt) ent.huntStartedAt = performance.now();
           if (ent.huntState === 'unaware') ent.wasAmbushStruck = true;
-          ent.restraintType = 'grappled';
+          ent.restraintType = restraintType;
           ent.restraintTimer = 3.6;
           ent.killedWithHuntStyle = true;
-          const slashDmg = ent.isBossPrey ? Math.min(ent.maxPreyHp * 0.44, 115) : 95;
+          const slashDmg = ent.isBossPrey ? Math.min(ent.maxPreyHp * 0.44, slashDmgBase + 20) : slashDmgBase;
           ent.preyHp = Math.max(0, ent.preyHp - slashDmg);
           if (ent.preyHp <= 0) {
             ent.huntState = 'dead';
             ent.inCombatWithPlayer = false;
-            if (player.stageObj.stage >= 7 && ent.bodyLength < player.bodyLength * 0.25) {
-              this._consumeEntity(player, ent, onEventText, null, true);
+            const t = computePredationTiming(player, ent);
+            if (t.instantEat || (player.stageObj.stage >= 7 && ent.bodyLength < player.bodyLength * 0.25)) {
+              this._consumeEntity(player, ent, onEventText, null, true, { isBatchSuction: t.instantEat });
             } else {
               player.startFeeding(ent, onEventText);
             }
@@ -1470,11 +1559,125 @@ export class PreyManager {
   }
 
   /**
+   * ヒアリ：周囲の獲物に神経毒を注入（継続毒ダメージ＋大幅減速）
+   */
+  performVenomSting(player, onEventText) {
+    const ab = player.spec.ability;
+    const reach = Math.max(3.0, player.worldScale * 2.8);
+    let count = 0;
+    for (const ent of this.entities) {
+      if (!ent.alive) continue;
+      if (Boolean(ent.isUnderground) !== Boolean(player.isUnderground)) continue;
+      const dist = Math.hypot(ent.position.x - player.position.x, ent.position.z - player.position.z);
+      if (dist > reach + ent.worldScale * 0.8) continue;
+      ent.poisonTimer = Math.max(ent.poisonTimer || 0, ab.poisonDuration || 5.5);
+      ent.poisonDps = Math.max(ent.poisonDps || 0, ab.poisonDps || 18);
+      ent.trappedTimer = Math.max(ent.trappedTimer, 3.2);
+      ent.killedWithHuntStyle = true;
+      if (!ent.huntStartedAt) ent.huntStartedAt = performance.now();
+      if (this.canPlayerEat(player, ent, ab.bonusSizeAllowance || 1.45, true)) {
+        ent.preyHp = Math.max(1, ent.preyHp - 28);
+        ent.huntState = 'wounded';
+      } else {
+        ent.stunnedTimer = Math.max(ent.stunnedTimer, 2.2);
+      }
+      count++;
+    }
+    if (count > 0 && this.juiceManager) {
+      this.juiceManager.spawnPredationBurst(player.position, player.worldScale, 16, [0xff5522, 0xfacc15]);
+    }
+    return count;
+  }
+
+  /**
+   * エメラルドゴキブリバチ：脳神経へ毒針を撃ち込み麻痺・従属化（寄生ステート）
+   */
+  performParasiteSting(player, onEventText) {
+    const ab = player.spec.ability;
+    const reach = Math.max(3.8, player.worldScale * 3.4);
+    let count = 0;
+    for (const ent of this.entities) {
+      if (!ent.alive) continue;
+      if (Boolean(ent.isUnderground) !== Boolean(player.isUnderground)) continue;
+      const dist = Math.hypot(ent.position.x - player.position.x, ent.position.z - player.position.z);
+      if (dist > reach + ent.worldScale * 0.8) continue;
+      ent.parasitizedTimer = Math.max(ent.parasitizedTimer || 0, 6.0);
+      ent.poisonTimer = Math.max(ent.poisonTimer || 0, ab.poisonDuration || 6.0);
+      ent.poisonDps = Math.max(ent.poisonDps || 0, ab.poisonDps || 14);
+      ent.stunnedTimer = Math.max(ent.stunnedTimer, 4.5);
+      ent.trappedTimer = Math.max(ent.trappedTimer, 5.0);
+      ent.restraintType = 'parasitized';
+      ent.restraintTimer = Math.max(ent.restraintTimer, 4.5);
+      ent.killedWithHuntStyle = true;
+      if (!ent.huntStartedAt) ent.huntStartedAt = performance.now();
+      if (this.canPlayerEat(player, ent, ab.bonusSizeAllowance || 1.75, true)) {
+        ent.preyHp = Math.max(0, ent.preyHp - (ent.isBossPrey ? 75 : 65));
+        if (ent.preyHp <= 0) {
+          ent.huntState = 'dead';
+          ent.inCombatWithPlayer = false;
+          const t = computePredationTiming(player, ent);
+          if (t.instantEat) {
+            this._consumeEntity(player, ent, onEventText, null, true, { isBatchSuction: true });
+          } else {
+            player.startFeeding(ent, onEventText);
+          }
+        } else {
+          ent.huntState = 'wounded';
+        }
+      }
+      count++;
+    }
+    if (count > 0 && this.juiceManager) {
+      this.juiceManager.spawnPredationBurst(player.position, player.worldScale, 18, [0x10b981, 0x38bdf8, 0xef4444]);
+    }
+    return count;
+  }
+
+  /**
+   * ロード完了したGLBモデルで既存昆虫エンティティのメッシュを差し替える
+   */
+  rebuildInsectModels() {
+    for (const ent of this.entities) {
+      if (!INSECT_SPECIES[ent.subType] || !ent.mesh) continue;
+      const oldMesh = ent.mesh;
+      const parent = oldMesh.parent;
+      const newModel = createInsectModel(ent.subType, { isPrey: true });
+      const newRoot = newModel.root;
+      newRoot.scale.copy(oldMesh.scale);
+      newRoot.position.copy(oldMesh.position);
+      newRoot.rotation.copy(oldMesh.rotation);
+      newRoot.visible = oldMesh.visible;
+      if (ent.statusRing) {
+        newRoot.add(ent.statusRing);
+      }
+      if (ent.bossRing) {
+        newRoot.add(ent.bossRing);
+      }
+      if (parent) {
+        parent.remove(oldMesh);
+        parent.add(newRoot);
+      }
+      ent.mesh = newRoot;
+    }
+  }
+
+  /**
    * §5-1 段階制の狩りにおける「襲撃 (Ambush/Strike) → 格闘/拘束 (Grapple/Restrain) → 仕留め (Dead)」進行処理
    * 接触即死を廃止し、5種それぞれの狩りの型・獲物の抵抗と反撃・ボス戦段階を実行する
    */
   _engagePreyCombat(player, ent, dt, onEventText, onPlayerDead, camera = null) {
     const huntStyle = player.huntStyle || INSECT_HUNT_STYLES[player.speciesId] || INSECT_HUNT_STYLES.ant;
+    const timing = computePredationTiming(player, ent);
+
+    // 自分よりずっと小さい獲物（体長32%以下・非ボス）はほぼ一瞬で飲み込む
+    if (timing.instantEat) {
+      ent.huntState = 'dead';
+      ent.inCombatWithPlayer = false;
+      this._consumeEntity(player, ent, onEventText, camera, true, {
+        isBatchSuction: Boolean(player.hasVacuumChomp?.())
+      });
+      return;
+    }
 
     // すでに仕留められた死骸（huntState === 'dead'）の場合は捕食（Feeding）を開始または継続
     if (ent.huntState === 'dead') {
@@ -1523,17 +1726,28 @@ export class PreyManager {
         ent.killedWithHuntStyle = true;
       }
 
+      // やや小さい獲物（体長32〜50%・非ボス）は初撃で仕留めて高速捕食へ
+      if (timing.singleStrikeKill) {
+        ent.preyHp = 0;
+        ent.huntState = 'dead';
+        ent.inCombatWithPlayer = false;
+        player.grapplingTarget = null;
+        ent.mesh.rotation.z = Math.PI * 0.5;
+        player.startFeeding(ent, onEventText);
+        return;
+      }
+
       // 初撃ダメージ計算（部位負傷・空腹・奇襲・能力補正）
       const mandibleMult = player.injuries?.mandibles ? SURVIVAL_CONFIG.injuryTypes.mandibles.attackMult : 1.0;
       const hungerMult = player.isStarving ? 0.65 : player.isHungry ? 0.82 : 1.0;
-      let strikeDmg = 24 * mandibleMult * hungerMult;
+      let strikeDmg = 24 * mandibleMult * hungerMult * timing.grappleDpsMult;
       if (isAmbush) strikeDmg *= 1.65;
       if (isUsingAbility) strikeDmg *= 1.45;
       if (ent.isBossPrey) {
-        // 犬・猫・人間はボス級：一撃では絶対に倒れない（初撃上限35%）
-        strikeDmg = Math.min(strikeDmg, ent.maxPreyHp * 0.35);
+        // ボス級は硬く一撃では倒れない
+        strikeDmg = Math.min(strikeDmg, ent.maxPreyHp * (ent.isNamedBoss ? 0.24 : 0.35));
       } else {
-        // 小型昆虫でも必ず格闘/拘束フェーズを経由するよう初撃上限を80%に制限（接触即死の完全廃止）
+        // 同等サイズ以上の獲物は格闘/拘束フェーズを経由する
         strikeDmg = Math.min(strikeDmg, ent.maxPreyHp * 0.78);
       }
 
@@ -1594,7 +1808,7 @@ export class PreyManager {
     const hungerMult = player.isStarving ? 0.65 : player.isHungry ? 0.82 : 1.0;
     const restrainedBonus = ent.restraintTimer > 0 || ent.stunnedTimer > 0 || ent.trappedTimer > 0 ? 1.32 : 0.85;
     const baseDps = ent.isBossPrey ? 56 : 42;
-    const dps = baseDps * huntStyle.dpsMult * mandibleMult * hungerMult * restrainedBonus;
+    const dps = baseDps * huntStyle.dpsMult * mandibleMult * hungerMult * restrainedBonus * timing.grappleDpsMult;
     ent.preyHp = Math.max(0, ent.preyHp - dps * dt);
 
     // 犬・猫・人間のボス戦3段階エスカレーション（§5-1）
@@ -1695,10 +1909,10 @@ export class PreyManager {
     }
   }
 
-  _consumeEntity(player, ent, onEventText, camera = null, isSpecialAttack = false) {
+  _consumeEntity(player, ent, onEventText, camera = null, isSpecialAttack = false, options = {}) {
     ent.alive = false;
     ent.mesh.visible = false;
-    ent.respawnTimer = 10.0;
+    ent.respawnTimer = ent.isNamedBoss ? 180.0 : 10.0;
     ent.inCombatWithPlayer = false;
     ent.isBeingFedOn = false;
     if (player.grapplingTarget === ent) player.grapplingTarget = null;
@@ -1765,7 +1979,7 @@ export class PreyManager {
       player.addEnergy(energyGain);
     }
 
-    // 1. 捕食ジュース演出発動（ヒットストップ＋シェイク＋3Dエキス光球バースト＋段階評価ポップアップ）
+    // 1. 捕食ジュース演出発動（ヒットストップ＋シェイク＋3Dエキス光球バースト＋段階評価/合算ポップアップ）
     if (this.juiceManager) {
       this.juiceManager.triggerPredationJuice(
         ent.position,
@@ -1773,7 +1987,8 @@ export class PreyManager {
         rating.totalGp,
         ent.displayName,
         camera,
-        rating
+        rating,
+        options
       );
     }
 
@@ -1786,13 +2001,22 @@ export class PreyManager {
       }
     }
 
+    if (ent.isNamedBoss) {
+      player.recordBossDefeat?.(ent, rating.totalGp);
+      this.onBossDefeated?.(ent, rating.totalGp, stageUp);
+    }
+
     const bonusStr = rating.bonuses && rating.bonuses.length > 0 ? ` [${rating.bonuses.join(' ')}]` : '';
     const comboStr = rating.comboCount > 1 ? ` (COMBO x${rating.comboCount}!)` : '';
     const traceStr = eatenSafely ? ' (🌿痕跡なし)' : ' (🩸死骸痕跡発生)';
-    onEventText?.(
-      `🍴【${rating.rankObj.label}】${ent.displayName}（${formatBodyLength(ent.bodyLength)}）捕食完了！ +${rating.totalGp} GP / +${energyGain} Energy${comboStr}${bonusStr}${traceStr}`,
-      stageUp
-    );
+    if (!options.isBatchSuction) {
+      onEventText?.(
+        `🍴【${rating.rankObj.label}】${ent.displayName}（${formatBodyLength(ent.bodyLength)}）捕食完了！ +${rating.totalGp} GP / +${energyGain} Energy${comboStr}${bonusStr}${traceStr}`,
+        stageUp
+      );
+    } else if (stageUp) {
+      onEventText?.(`${ent.displayName} たちをまとめて捕食！`, true);
+    }
   }
 
   update(dt, player, onEventText, onPlayerDead, gameHour = 12.0, camera = null) {
@@ -1926,6 +2150,7 @@ export class PreyManager {
           ent.eatenInSafeCover = false;
           ent.wasDraggedToSafety = false;
           ent.isBeingFedOn = false;
+          ent._encounterCutinShown = false;
           ent.vehicleState = 'pristine';
           ent.vehicleHp = ent.vehicleMaxHp || 0;
           ent.vehicleWreckTimer = 0;
@@ -1962,8 +2187,12 @@ export class PreyManager {
         continue;
       }
 
-      // 距離130以上は非表示＆AI更新スキップ（DrawCallsとCPU負荷の大幅削減）
-      if (distXZ > 130) {
+      // 距離カリング（小型昆虫は体長スケール連動で42〜130m、中〜大型生物は130m）
+      const cullDist =
+        ent.category === 'same_species' || ent.category === 'other_insects'
+          ? Math.min(130, Math.max(42, player.worldScale * 48))
+          : 130;
+      if (distXZ > cullDist) {
         ent.mesh.visible = false;
         continue;
       }
@@ -1972,6 +2201,7 @@ export class PreyManager {
       const isVeryClose = distXZ < 55;
       ent.mesh.visible = true;
       ent.statusRing.visible = isVeryClose;
+      if (ent.bossRing) ent.bossRing.visible = isVeryClose;
       activeRenderedPrey++;
 
       // ---------------------------------------------------------
@@ -1998,6 +2228,15 @@ export class PreyManager {
       }
       if (ent.restraintTimer > 0) {
         ent.restraintTimer = Math.max(0, ent.restraintTimer - dt);
+      }
+      if (ent.poisonTimer > 0) {
+        ent.poisonTimer = Math.max(0, ent.poisonTimer - dt);
+        if (ent.huntState !== 'dead') {
+          ent.preyHp = Math.max(1, ent.preyHp - (ent.poisonDps || 14) * dt);
+        }
+      }
+      if (ent.parasitizedTimer > 0) {
+        ent.parasitizedTimer = Math.max(0, ent.parasitizedTimer - dt);
       }
 
       // クモの巣トラップ判定（§5-1 クモの狩りの型：糸で拘束して時間勝負）
@@ -2175,9 +2414,9 @@ export class PreyManager {
       if (ent.trappedTimer > 0 || ent.restraintTimer > 0) baseSpeed *= 0.12;
       else if (ent.huntState === 'wounded') baseSpeed *= 0.48;
 
-      // Stage 4+: 捕食者威嚇オーラ（接近時に周囲の小動物・人間が恐慌で逃げ足激減）
+      // Stage 4+ または威嚇進化取得時: 捕食者威嚇オーラ（接近時に周囲の小動物・人間が恐慌で逃げ足激減）
       if (player.hasIntimidationAura && player.hasIntimidationAura() && !isThreat) {
-        const auraDist = Math.max(18, player.worldScale * 8.5);
+        const auraDist = player.getIntimidationRadius ? player.getIntimidationRadius() : Math.max(18, player.worldScale * 8.5);
         if (distXZ < auraDist) {
           baseSpeed *= 0.35;
         }
@@ -2375,14 +2614,52 @@ export class PreyManager {
       }
 
       // ---------------------------------------------------------
+      // V6: 名前のある強い獲物（ボス）への接近時遭遇カットイン
+      // ---------------------------------------------------------
+      if (
+        ent.isNamedBoss &&
+        ent.alive &&
+        !ent._encounterCutinShown &&
+        ent.huntState !== 'dead' &&
+        Boolean(player.isUnderground) === Boolean(ent.isUnderground)
+      ) {
+        const encounterRange = Math.max(11.5, ent.worldScale * 9.0, player.worldScale * 7.5);
+        if (distXZ <= encounterRange && Math.abs(dy) <= Math.max(4.5, player.worldScale * 3.0)) {
+          ent._encounterCutinShown = true;
+          this.onBossEncounter?.(ent);
+        }
+      }
+
+      // ---------------------------------------------------------
       // §5-1 段階制の狩り判定（襲撃 → 格闘/拘束 → 仕留め → 時間経過捕食）
+      // V6: 大きくなったら小さい獲物をまとめて吸い込む範囲捕食
       // ---------------------------------------------------------
       const vacuumMultiplier = player.getVacuumMultiplier ? player.getVacuumMultiplier() : 1.0;
       const contactRadius = (player.worldScale + ent.worldScale) * 0.52 * vacuumMultiplier;
       const vertAllowance = Math.max(1.8, (player.worldScale + ent.worldScale) * 0.6 * Math.min(1.8, vacuumMultiplier));
+      const sizeRatio = ent.bodyLength / Math.max(0.001, player.bodyLength);
+      const isSwarmSuctionTarget =
+        Boolean(player.hasVacuumChomp?.()) &&
+        edibleNow &&
+        !ent.isNamedBoss &&
+        !ent.isBossPrey &&
+        sizeRatio <= 0.45 &&
+        !player.isFeeding;
+
+      if (isSwarmSuctionTarget && Math.abs(dy) < vertAllowance * 1.25) {
+        const suctionRadius = Math.max(2.4, (player.worldScale + ent.worldScale) * 0.95 * vacuumMultiplier);
+        if (distXZ < suctionRadius) {
+          ent.position.x = THREE.MathUtils.lerp(ent.position.x, pPos.x, Math.min(1, 14 * dt));
+          ent.position.z = THREE.MathUtils.lerp(ent.position.z, pPos.z, Math.min(1, 14 * dt));
+          if (distXZ < Math.max(contactRadius * 1.25, suctionRadius * 0.55)) {
+            this._consumeEntity(player, ent, onEventText, camera, true, { isBatchSuction: true });
+            continue;
+          }
+        }
+      }
 
       // 捕食吸引バキューム物理（近傍の捕食可能獲物を引き寄せる）
-      if (vacuumMultiplier > 1.0 && edibleNow && distXZ < contactRadius * 1.45 && Math.abs(dy) < vertAllowance) {
+      if (vacuumMultiplier > 1.0 && edibleNow && !ent.isNamedBoss && distXZ < contactRadius * 1.45 && Math.abs(dy) < vertAllowance) {
         ent.position.x = THREE.MathUtils.lerp(ent.position.x, pPos.x, 7 * dt);
         ent.position.z = THREE.MathUtils.lerp(ent.position.z, pPos.z, 7 * dt);
       }

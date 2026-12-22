@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import {
   INSECT_SPECIES,
   GROWTH_STAGES,
+  EVOLUTION_UPGRADES,
+  NAMED_DISTRICT_BOSSES,
   PREY_UNLOCK_LIST,
   ZONES,
   TOKYO_LANDMARKS,
@@ -30,7 +32,7 @@ import { HumanSocietyManager } from './society.js';
 import { SoundManager } from './sound.js';
 import { JuiceManager } from './juice.js';
 import { PrologueMovie, hasSeenPrologue } from './prologueMovie.js';
-import { MobileUIController } from './mobileUi.js';
+import { MobileUIController, getEvolutionSvgIcon } from './mobileUi.js';
 
 class InsectWorldGame {
   constructor() {
@@ -67,6 +69,12 @@ class InsectWorldGame {
     // 駆除隊出動カットイン（短いシネマティックカメラ＋黒帯テロップ）
     this.dispatchCutin = null; // { entity, elapsed, duration, startAngle, prevFov }
     this._lastDispatchCutinAtMs = -Infinity;
+
+    // V6: ボス遭遇カットイン＆進化3択キュー
+    this.bossCutin = null;
+    this.evolutionQueue = [];
+    this._lastOfferedUpgradeSetKey = '';
+    this._currentEvolutionChoices = [];
 
     // ゲーム内時間（0.0〜24.0時、初期は12:00昼）と天候（clear / rain / fog）
     this.gameHour = 12.0;
@@ -460,6 +468,15 @@ class InsectWorldGame {
     this.preyManager.setSocietyManager(this.societyManager);
     this.societyManager.onExterminatorDispatch = (ent) => this._maybeStartDispatchCutin(ent);
     this.preyManager.onExterminatorDispatch = (ent) => this._maybeStartDispatchCutin(ent);
+    this.preyManager.onBossEncounter = (ent) => this._startBossEncounterCutin(ent);
+    this.preyManager.onBossDefeated = (ent, gpEarned) => {
+      this.showEvolutionModal({
+        source: 'boss',
+        bossName: ent.displayName,
+        districtName: ent.districtName || '東京',
+        gpEarned
+      });
+    };
     this.player.onDestructionIncident = (hits, onEventText) => {
       if (!this.societyManager || !hits || hits.length === 0) return;
       const first = hits[0];
@@ -475,9 +492,15 @@ class InsectWorldGame {
     };
     this.worldManager.preyManager = this.preyManager;
 
-    this.cameraYaw = 0;
+    this.cameraYaw = Math.PI;
     this.cameraPitch = 0.36;
     this._lastDispatchCutinAtMs = -Infinity;
+    this.bossCutin = null;
+    this.evolutionQueue = [];
+    this._lastOfferedUpgradeSetKey = '';
+    this._currentEvolutionChoices = [];
+    this._lastHudEvoKey = '';
+    this._lastHudBossKey = '';
     this.isPlaying = true;
     this.isGameOver = false;
     this.reachedTenMeters = false;
@@ -485,9 +508,27 @@ class InsectWorldGame {
     this._lastHudPreyStage = -1;
     this._lastMinimapDrawTime = 0;
 
+    // 開始直後のカメラ位置をプレイヤー背後へ即座に合わせる
+    const ws = this.player.worldScale;
+    const isPortraitMobile = this.mobileUi?.isMobileViewport() && window.innerHeight > window.innerWidth;
+    const dist = (1.15 + ws * 4.5) * (isPortraitMobile ? 1.08 : 1.0);
+    const height = (0.58 + ws * 2.15) * Math.sin(this.cameraPitch + 0.22) * (isPortraitMobile ? 1.05 : 1.0);
+    this.camera.position.set(
+      this.player.position.x + Math.sin(this.cameraYaw) * dist * Math.cos(this.cameraPitch),
+      this.player.position.y + height,
+      this.player.position.z + Math.cos(this.cameraYaw) * dist * Math.cos(this.cameraPitch)
+    );
+    this.camera.lookAt(
+      this.player.position.x,
+      this.player.position.y + (isPortraitMobile ? ws * 0.16 : ws * 0.34),
+      this.player.position.z
+    );
+
     document.getElementById('selection-screen').classList.add('hidden');
     document.getElementById('hud-overlay').classList.remove('hidden');
     document.getElementById('gameover-modal').classList.add('hidden');
+    document.getElementById('evolution-modal')?.classList.add('hidden');
+    document.getElementById('boss-cutin')?.classList.add('hidden');
     this.mobileUi?.updateForSpecies(speciesId);
     this.mobileUi?.syncModeClass();
 
@@ -499,6 +540,9 @@ class InsectWorldGame {
 
   _cleanupActiveSession() {
     this._endDispatchCutin();
+    this._endBossCutin();
+    this.evolutionQueue = [];
+    document.getElementById('evolution-modal')?.classList.add('hidden');
     if (this.player) {
       this.scene.remove(this.player.mesh);
       for (const trap of this.player.webTraps) {
@@ -586,6 +630,19 @@ class InsectWorldGame {
       if (this.dispatchCutin) {
         e.preventDefault();
         this._endDispatchCutin();
+        return;
+      }
+      if (this.bossCutin) {
+        e.preventDefault();
+        this._endBossCutin();
+        return;
+      }
+      if (this.isEvolutionModalOpen()) {
+        if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') {
+          const idx = Number(e.code.replace('Digit', '')) - 1;
+          const choice = this._currentEvolutionChoices?.[idx];
+          if (choice) this._selectEvolutionUpgrade(choice.id);
+        }
         return;
       }
       const code = e.code;
@@ -737,6 +794,18 @@ class InsectWorldGame {
       cutinEl.addEventListener('mousedown', skipCutin);
       cutinEl.addEventListener('touchstart', skipCutin, { passive: false });
     }
+
+    // ボス遭遇カットインのタップ／クリックでスキップ
+    const bossCutinEl = document.getElementById('boss-cutin');
+    if (bossCutinEl) {
+      const skipBossCutin = (e) => {
+        if (!this.bossCutin) return;
+        e.preventDefault();
+        this._endBossCutin();
+      };
+      bossCutinEl.addEventListener('mousedown', skipBossCutin);
+      bossCutinEl.addEventListener('touchstart', skipBossCutin, { passive: false });
+    }
   }
 
   /**
@@ -812,6 +881,93 @@ class InsectWorldGame {
     this.camera.lookAt(ent.position.x, ent.position.y + unit * 1.0, ent.position.z);
   }
 
+  /**
+   * V6: 名前のある強い獲物（ボス）接近時の遭遇カットイン（短く、スキップ可）
+   */
+  _startBossEncounterCutin(ent) {
+    if (!this.isPlaying || this.isGameOver || !ent || this.bossCutin || this.dispatchCutin) return false;
+    if (this.isEvolutionModalOpen()) return false;
+
+    const cutinEl = document.getElementById('boss-cutin');
+    if (!cutinEl) return false;
+
+    const tagEl = document.getElementById('boss-cutin-tag');
+    const nameEl = document.getElementById('boss-cutin-name');
+    const quoteEl = document.getElementById('boss-cutin-quote');
+    const skipEl = cutinEl.querySelector('.boss-cutin-skip');
+    if (tagEl) tagEl.textContent = `強敵出現 — ${ent.districtName || '東京'}`;
+    if (nameEl) nameEl.textContent = ent.displayName;
+    if (quoteEl) quoteEl.textContent = ent.bossQuote || '「縄張りを荒らす者は許さない」';
+    if (skipEl) {
+      skipEl.textContent = this.mobileUi?.isMobileViewport() ? 'タップでスキップ' : 'キー／タップでスキップ';
+    }
+
+    if (ent.mesh) {
+      ent.mesh.position.copy(ent.position);
+      ent.mesh.rotation.y = ent.yaw || 0;
+      ent.mesh.visible = true;
+    }
+
+    this.bossCutin = {
+      entity: ent,
+      elapsed: 0,
+      firstFrameRendered: false,
+      startedAtMs: performance.now(),
+      duration: 2.8,
+      startAngle: Math.atan2(
+        (this.player ? this.player.position.x : ent.position.x + 2) - ent.position.x,
+        (this.player ? this.player.position.z : ent.position.z + 2) - ent.position.z
+      ) + 0.35,
+      prevFov: this.camera.fov
+    };
+
+    for (const k of Object.keys(this.input)) {
+      this.input[k] = typeof this.input[k] === 'number' ? 0 : false;
+    }
+    this.isPointerDragging = false;
+    this.juiceManager?.clearPopups?.();
+    cutinEl.classList.remove('hidden');
+    document.getElementById('hud-overlay')?.classList.add('hidden');
+    this.soundManager?.playRankFanfare?.('S');
+    this._updateBossCutinCamera();
+    return true;
+  }
+
+  _endBossCutin() {
+    if (!this.bossCutin) return;
+    this.camera.fov = this.bossCutin.prevFov;
+    this.camera.updateProjectionMatrix();
+    this.bossCutin = null;
+    document.getElementById('boss-cutin')?.classList.add('hidden');
+    if (this.isPlaying && !this.dispatchCutin) {
+      document.getElementById('hud-overlay')?.classList.remove('hidden');
+    }
+  }
+
+  _updateBossCutinCamera() {
+    const cutin = this.bossCutin;
+    if (!cutin) return;
+    const ent = cutin.entity;
+    if (!ent || !ent.alive) {
+      this._endBossCutin();
+      return;
+    }
+    const t = Math.min(1, cutin.elapsed / cutin.duration);
+    const ease = t * t * (3 - 2 * t);
+    const angle = cutin.startAngle + ease * 0.45;
+    const unit = Math.max(0.65, ent.worldScale || 0.8);
+    const radius = unit * (4.1 - ease * 0.6);
+    const height = unit * (2.5 - ease * 0.3);
+    this.camera.position.set(
+      ent.position.x + Math.sin(angle) * radius,
+      ent.position.y + height,
+      ent.position.z + Math.cos(angle) * radius
+    );
+    this.camera.fov = 48;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(ent.position.x, ent.position.y + unit * 0.45, ent.position.z);
+  }
+
   _sanitizeMobileText(text) {
     const s = String(text ?? '');
     if (!this.mobileUi?.isMobileViewport()) return s;
@@ -858,98 +1014,118 @@ class InsectWorldGame {
     }
   }
 
-  showEvolutionModal(stageObj) {
+  isEvolutionModalOpen() {
+    const modal = document.getElementById('evolution-modal');
+    return Boolean(modal && !modal.classList.contains('hidden'));
+  }
+
+  _pickEvolutionChoices() {
+    const pool = [...EVOLUTION_UPGRADES];
+    for (let attempt = 0; attempt < 8; attempt++) {
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      const picked = pool.slice(0, 3);
+      const setKey = picked.map((u) => u.id).sort().join('|');
+      if (setKey !== this._lastOfferedUpgradeSetKey) {
+        this._lastOfferedUpgradeSetKey = setKey;
+        return picked;
+      }
+    }
+    const fallback = pool.slice(0, 3);
+    this._lastOfferedUpgradeSetKey = fallback.map((u) => u.id).sort().join('|');
+    return fallback;
+  }
+
+  _selectEvolutionUpgrade(upgradeId) {
+    if (!this.player) return;
+    const applied = this.player.applyEvolutionUpgrade(upgradeId);
+    if (!applied) return;
+
+    this.soundManager?.playStageUp?.();
+    this._updateHUD();
+    this.showEventBanner(`${applied.upgrade.shortLabel} が +${applied.upgrade.stepPct * applied.count}% になった`);
+
+    if (this.evolutionQueue.length > 0) {
+      const nextPayload = this.evolutionQueue.shift();
+      this._renderEvolutionModal(nextPayload);
+      return;
+    }
+
+    document.getElementById('evolution-modal')?.classList.add('hidden');
+  }
+
+  showEvolutionModal(payload) {
     const modal = document.getElementById('evolution-modal');
     if (!modal || !this.player) return;
 
+    if (this.isEvolutionModalOpen()) {
+      this.evolutionQueue.push(payload);
+      return;
+    }
+    this._renderEvolutionModal(payload);
+  }
+
+  _renderEvolutionModal(payload) {
+    const modal = document.getElementById('evolution-modal');
+    const listEl = document.getElementById('evo-choice-list');
+    if (!modal || !listEl || !this.player) return;
+
+    // 入力状態をクリアし、選ぶまでゲームを完全に停止する
+    for (const k of Object.keys(this.input)) {
+      this.input[k] = typeof this.input[k] === 'number' ? 0 : false;
+    }
+    this.isPointerDragging = false;
+    this._endBossCutin();
+
+    const sparkleEl = document.getElementById('evo-sparkle-label');
     const titleEl = document.getElementById('evo-stage-title');
     const subEl = document.getElementById('evo-stage-sub');
-    const areasEl = document.getElementById('evo-unlocked-areas');
-    const preyEl = document.getElementById('evo-unlocked-prey');
-    const movesEl = document.getElementById('evo-unlocked-moves');
 
-    if (titleEl) {
-      titleEl.textContent = `Stage ${stageObj.stage}: ${stageObj.name} に進化！`;
-    }
-    if (subEl) {
-      subEl.textContent = `体長が ${formatBodyLength(this.player.bodyLength)} に巨大化！ ${stageObj.agencyHighlight || ''}`;
-    }
-
-    // 1. 新しく行ける場所
-    if (areasEl) {
-      const areas = stageObj.unlockedAreas || [];
-      areasEl.innerHTML = areas
-        .map(
-          (a) => `
-        <div class="evo-item-row">
-          <div class="evo-item-title">${a.name}</div>
-          <div class="evo-item-desc">${a.desc}</div>
-        </div>
-      `
-        )
-        .join('');
+    const isBossReward = payload && payload.source === 'boss';
+    if (isBossReward) {
+      if (sparkleEl) sparkleEl.textContent = '強敵撃破の報酬';
+      if (titleEl) titleEl.textContent = `${payload.bossName} を討伐`;
+      if (subEl) subEl.textContent = `追加報酬として進化を1つ選ぶ（+${payload.gpEarned} ポイント）`;
+    } else {
+      const stageObj = payload && payload.stage ? payload : this.player.stageObj;
+      if (sparkleEl) sparkleEl.textContent = '進化の選択';
+      if (titleEl) titleEl.textContent = `成長段階 ${stageObj.stage}：${stageObj.name}`;
+      if (subEl) {
+        subEl.textContent = `体長 ${formatBodyLength(this.player.bodyLength)} / 解放：${stageObj.unlockedLabel}`;
+      }
     }
 
-    // 2. 新しく食べられる獲物
-    if (preyEl) {
-      const prey = stageObj.unlockedPreyList || [];
-      preyEl.innerHTML =
-        `
-        <div class="evo-item-row" style="border-left: 3px solid #22ff66; padding-left: 8px;">
-          <div class="evo-item-title">解放カテゴリ</div>
-          <div class="evo-item-desc" style="color:#ffffff; font-weight:700;">${stageObj.unlockedLabel}</div>
-        </div>
-      ` +
-        prey
-          .map(
-            (p) => `
-        <div class="evo-item-row">
-          <div class="evo-item-title">${p.name}</div>
-          <div class="evo-item-desc">${p.reward}</div>
-        </div>
-      `
-          )
-          .join('');
-    }
+    const choices = this._pickEvolutionChoices();
+    this._currentEvolutionChoices = choices;
 
-    // 3. 新しく使える動き
-    if (movesEl) {
-      const moves = stageObj.unlockedMovements || [];
-      movesEl.innerHTML = moves
-        .map(
-          (m) => `
-        <div class="evo-item-row" style="background: rgba(245, 158, 11, 0.12);">
-          <div class="evo-item-title">${this._sanitizeMobileText(m.name)}</div>
-          <div class="evo-item-desc">${this._sanitizeMobileText(m.desc)}</div>
-        </div>
-      `
-        )
-        .join('');
-    }
+    listEl.innerHTML = '';
+    choices.forEach((u) => {
+      const curCount = this.player.getEvolutionCount(u.id);
+      const curPct = curCount * u.stepPct;
+      const nextPct = (curCount + 1) * u.stepPct;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'evo-choice-card';
+      btn.dataset.upgradeId = u.id;
+      btn.innerHTML = `
+        <span class="evo-choice-icon" aria-hidden="true">${getEvolutionSvgIcon(u.iconType)}</span>
+        <span class="evo-choice-body">
+          <span class="evo-choice-head">
+            <span class="evo-choice-name">${u.name}</span>
+            <span class="evo-choice-stack">${curCount > 0 ? `${curCount}回 → ${curCount + 1}回` : '新獲得'}</span>
+          </span>
+          <span class="evo-choice-desc">${u.desc}</span>
+          <span class="evo-choice-delta">+${curPct}% → +${nextPct}%</span>
+        </span>
+      `;
+      btn.addEventListener('click', () => this._selectEvolutionUpgrade(u.id));
+      listEl.appendChild(btn);
+    });
 
     modal.classList.remove('hidden');
-
-    const closeEvo = () => {
-      modal.classList.add('hidden');
-      window.removeEventListener('keydown', onAnyKey);
-    };
-
-    const continueBtn = document.getElementById('evo-continue-btn');
-    if (continueBtn) {
-      continueBtn.onclick = closeEvo;
-    }
-
-    const onAnyKey = (e) => {
-      if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'Enter') {
-        closeEvo();
-      }
-    };
-    window.addEventListener('keydown', onAnyKey);
-
-    clearTimeout(this._evoTimer);
-    this._evoTimer = setTimeout(() => {
-      closeEvo();
-    }, 4500);
   }
 
   _updateCamera(dt) {
@@ -982,16 +1158,16 @@ class InsectWorldGame {
     const horizSpeed = Math.hypot(this.player.velocity.x, this.player.velocity.z);
     const speedRatio = Math.min(1.0, horizSpeed / (this.player.spec.moveSpeed * 2.2));
     const isPortraitMobile = this.mobileUi?.isMobileViewport() && window.innerHeight > window.innerWidth;
-    const baseFov = isPortraitMobile ? 64 : 60;
-    const targetFov = baseFov + speedRatio * 12;
+    const baseFov = isPortraitMobile ? 58 : 56;
+    const targetFov = baseFov + speedRatio * 10;
     this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, 5 * dt));
     this.camera.updateProjectionMatrix();
 
-    // 4. プレイヤーの体長に応じた滑らかなカメラ距離と高さ（縦画面スマホでは少し引いて昆虫と街を広く見せる）
+    // 4. V6: カメラ距離を近づけ、昆虫が大きく見えつつ周囲も把握できる距離・位置に調整
     const ws = this.player.worldScale;
-    const portraitDistMult = isPortraitMobile ? 1.24 : 1.0;
-    const dist = (3.2 + ws * 4.4) * portraitDistMult;
-    const height = (1.6 + ws * 2.5) * Math.sin(this.cameraPitch + 0.25) * (isPortraitMobile ? 1.08 : 1.0);
+    const portraitDistMult = isPortraitMobile ? 1.08 : 1.0;
+    const dist = (1.15 + ws * 4.5) * portraitDistMult;
+    const height = (0.58 + ws * 2.15) * Math.sin(this.cameraPitch + 0.22) * (isPortraitMobile ? 1.05 : 1.0);
 
     const targetCamX = this.player.position.x + Math.sin(this.cameraYaw) * dist * Math.cos(this.cameraPitch);
     const targetCamZ = this.player.position.z + Math.cos(this.cameraYaw) * dist * Math.cos(this.cameraPitch);
@@ -1006,19 +1182,19 @@ class InsectWorldGame {
       targetCamY = Math.min(targetCamY, ceilY - 0.35);
     }
 
-    this.camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), Math.min(1, 12 * dt));
+    this.camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), Math.min(1, 16 * dt));
 
     // 5. 捕食インパクト時のカメラシェイク加算
     if (this.juiceManager && this.juiceManager.shakeRemaining > 0) {
       this.camera.position.add(this.juiceManager.shakeOffset);
     }
 
-    // 6. 移動先を見通す先行注視（Lookahead：スマホ縦では少し上を向けて昆虫＋東京空の抜けを作る）
-    const lookAtYOffset = isPortraitMobile ? ws * 0.85 : ws * 0.55;
+    // 6. 移動先を見通す先行注視（スマホ縦では下部ボタン群と重ならない位置に昆虫を収める）
+    const lookAtYOffset = isPortraitMobile ? ws * 0.16 : ws * 0.34;
     const lookAtTarget = new THREE.Vector3(
-      this.player.position.x + this.player.velocity.x * 0.14,
+      this.player.position.x + this.player.velocity.x * 0.12,
       this.player.position.y + lookAtYOffset,
-      this.player.position.z + this.player.velocity.z * 0.14
+      this.player.position.z + this.player.velocity.z * 0.12
     );
     this.camera.lookAt(lookAtTarget);
   }
@@ -1444,6 +1620,41 @@ class InsectWorldGame {
           mLi.innerHTML = `<span class="prey-label">${m.name}</span>`;
           preyListEl.appendChild(mLi);
         });
+      }
+    }
+
+    // 7.2 V6 現在の進化一覧・討伐済み強敵記録（変化時のみ更新）
+    const evoListEl = document.getElementById('hud-evolution-list');
+    const evoKey = JSON.stringify(this.player.evolutionCounts || {});
+    if (evoListEl && this._lastHudEvoKey !== evoKey) {
+      this._lastHudEvoKey = evoKey;
+      const counts = this.player.evolutionCounts || {};
+      const active = EVOLUTION_UPGRADES.filter((u) => (counts[u.id] || 0) > 0);
+      if (active.length === 0) {
+        evoListEl.innerHTML = '<li class="prey-item locked"><span class="prey-label">まだ進化を選んでいません</span></li>';
+      } else {
+        evoListEl.innerHTML = active
+          .map((u) => {
+            const c = counts[u.id];
+            return `<li class="prey-item unlocked"><span class="prey-label">${u.shortLabel} (${c}回)</span> <span class="prey-tag ok">+${u.stepPct * c}%</span></li>`;
+          })
+          .join('');
+      }
+    }
+
+    const bossListEl = document.getElementById('hud-boss-list');
+    const bossCountEl = document.getElementById('hud-boss-count');
+    const bossKey = (this.player.defeatedBosses || []).map((b) => `${b.bossId}:${b.count}`).join('|');
+    if (bossListEl && this._lastHudBossKey !== bossKey) {
+      this._lastHudBossKey = bossKey;
+      const bosses = this.player.defeatedBosses || [];
+      if (bossCountEl) bossCountEl.textContent = `${bosses.length} / ${NAMED_DISTRICT_BOSSES.length} 体`;
+      if (bosses.length === 0) {
+        bossListEl.innerHTML = '<li class="prey-item locked"><span class="prey-label">まだ強敵を倒していません</span></li>';
+      } else {
+        bossListEl.innerHTML = bosses
+          .map((b) => `<li class="prey-item unlocked"><span class="prey-label">${b.name}</span> <span class="prey-tag ok">${b.districtName}</span></li>`)
+          .join('');
       }
     }
 
@@ -2201,6 +2412,29 @@ class InsectWorldGame {
       }
       this.renderer.render(this.scene, this.camera);
       this._updateStreamingDebugUI(now, dt);
+      return;
+    }
+
+    // V6: ボス遭遇カットイン中もゲーム進行を止め、カメラだけ動かす
+    if (this.bossCutin) {
+      if (!this.bossCutin.firstFrameRendered) {
+        this.bossCutin.firstFrameRendered = true;
+      } else {
+        this.bossCutin.elapsed += Math.min(0.12, Math.max(0.016, rawFrameMs * 0.001));
+      }
+      if (this.bossCutin.elapsed >= this.bossCutin.duration) {
+        this._endBossCutin();
+      } else {
+        this._updateBossCutinCamera();
+      }
+      this.renderer.render(this.scene, this.camera);
+      this._updateStreamingDebugUI(now, dt);
+      return;
+    }
+
+    // V6: 進化3択を選んでいる間はゲーム進行を止める
+    if (this.isEvolutionModalOpen()) {
+      this.renderer.render(this.scene, this.camera);
       return;
     }
 

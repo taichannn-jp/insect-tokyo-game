@@ -26,6 +26,8 @@ export class JuiceManager {
 
     // 4. GPポップアップ用UIコンテナ
     this.hudContainer = null;
+    this.batchPopup = null;
+    this.lastBatchSummary = { totalGp: 0, count: 0, updatedAt: 0 };
     this._initHudContainer();
   }
 
@@ -86,9 +88,18 @@ export class JuiceManager {
    * @param {THREE.Camera} camera カメラ（画面投影用）
    * @param {object} ratingResult 段階評価情報 { rank, rankObj, comboCount, bonuses, multiplier, totalGp }
    */
-  triggerPredationJuice(preyPos, preyScale, gpEarned, preyName, camera, ratingResult = null) {
+  triggerPredationJuice(preyPos, preyScale, gpEarned, preyName, camera, ratingResult = null, options = {}) {
     const isHighRank = ratingResult && (ratingResult.rank === 'S' || ratingResult.rank === 'SSS');
     const comboFactor = ratingResult ? Math.min(2.0, 1.0 + (ratingResult.comboCount - 1) * 0.12) : 1.0;
+
+    if (options.isBatchSuction) {
+      // まとめ食い範囲捕食時はヒットストップを最小にして連続処理の爽快感を維持し、合算ポップアップで数字を跳ねさせる
+      this.triggerCameraShake(0.06, 0.1);
+      this.spawnPredationBurst(preyPos, Math.max(0.35, preyScale), 10, [0x4ade80, 0xfacc15, 0x38bdf8]);
+      const finalGp = ratingResult ? ratingResult.totalGp : gpEarned;
+      this.addBatchGpPopup(preyPos, finalGp, 1, camera);
+      return;
+    }
 
     // 1. ヒットストップ（獲物のサイズ＋ランクに比例: 0.04s 〜 0.16s）
     const baseStop = 0.04 + preyScale * 0.02 + (isHighRank ? 0.04 : 0);
@@ -111,6 +122,76 @@ export class JuiceManager {
     } else {
       this.showGpPopup(preyPos, gpEarned, camera);
     }
+  }
+
+  /**
+   * 範囲捕食（まとめ食い）時の合算GPポップアップ：連続捕食で数値が跳ね上がる
+   */
+  addBatchGpPopup(worldPos, gpValue, countDelta = 1, camera = null) {
+    if (!this.hudContainer) return;
+    const vw = window.innerWidth || 390;
+    const vh = window.innerHeight || 844;
+    let x = vw * 0.5;
+    let y = vh * 0.42;
+    if (camera && worldPos) {
+      const tempV = worldPos.clone();
+      tempV.y += 0.45;
+      tempV.project(camera);
+      if (tempV.z <= 1) {
+        x = THREE.MathUtils.clamp((tempV.x * 0.5 + 0.5) * vw, 64, vw - 64);
+        y = THREE.MathUtils.clamp((-(tempV.y * 0.5) + 0.5) * vh, 72, vh - 140);
+      }
+    }
+
+    if (this.batchPopup && this.batchPopup.timer > 0 && this.batchPopup.el?.parentNode) {
+      this.batchPopup.totalGp += gpValue;
+      this.batchPopup.count += countDelta;
+      this.batchPopup.timer = 0.85;
+      this.batchPopup.maxTimer = 0.85;
+      this.batchPopup.x = x;
+      this.batchPopup.y = y;
+    } else {
+      if (this.batchPopup?.el?.parentNode) {
+        this.batchPopup.el.parentNode.removeChild(this.batchPopup.el);
+      }
+      const el = document.createElement('div');
+      el.className = 'juice-batch-popup';
+      this.hudContainer.appendChild(el);
+      this.batchPopup = {
+        el,
+        totalGp: gpValue,
+        count: countDelta,
+        timer: 0.85,
+        maxTimer: 0.85,
+        x,
+        y
+      };
+    }
+
+    const bp = this.batchPopup;
+    const countTag = bp.count >= 2 ? `<div class="batch-count-tag">${bp.count}体 まとめ食い</div>` : '';
+    bp.el.innerHTML = `
+      ${countTag}
+      <div class="batch-gp-value"><span class="gp-plus">+</span>${bp.totalGp} <span class="gp-unit">GP</span></div>
+    `;
+    bp.el.style.left = `${bp.x}px`;
+    bp.el.style.top = `${bp.y}px`;
+    bp.el.classList.remove('pop-bump');
+    void bp.el.offsetWidth;
+    bp.el.classList.add('pop-bump');
+
+    this.lastBatchSummary = {
+      totalGp: bp.totalGp,
+      count: bp.count,
+      updatedAt: performance.now()
+    };
+  }
+
+  clearPopups() {
+    if (this.batchPopup?.el?.parentNode) {
+      this.batchPopup.el.parentNode.removeChild(this.batchPopup.el);
+    }
+    this.batchPopup = null;
   }
 
   triggerHitStop(duration = 0.06, force = false) {
@@ -301,6 +382,23 @@ export class JuiceManager {
       const scaleFactor = p.baseScale * (1 - lifeProgress * 0.6);
       p.mesh.scale.setScalar(Math.max(0.01, scaleFactor));
       p.mesh.material.opacity = 1 - lifeProgress;
+    }
+
+    // 4. 合算GPポップアップの更新・フェードアウト
+    if (this.batchPopup) {
+      this.batchPopup.timer -= rawDt;
+      if (this.batchPopup.timer <= 0) {
+        if (this.batchPopup.el?.parentNode) {
+          this.batchPopup.el.parentNode.removeChild(this.batchPopup.el);
+        }
+        this.batchPopup = null;
+      } else if (this.batchPopup.el) {
+        const elapsed = this.batchPopup.maxTimer - this.batchPopup.timer;
+        const floatY = this.batchPopup.y - elapsed * 28;
+        const fadeRatio = Math.min(1, this.batchPopup.timer / 0.25);
+        this.batchPopup.el.style.top = `${floatY}px`;
+        this.batchPopup.el.style.opacity = String(fadeRatio);
+      }
     }
 
     return effectiveDt;

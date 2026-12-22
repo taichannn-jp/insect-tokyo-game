@@ -2,7 +2,7 @@
 // スマホ専用HUD・バーチャルスティック・単色線画円形アクションボタン・3パターン指使い制御・設定/ステータス画面
 
 import * as THREE from 'three';
-import { INSECT_SPECIES, MOVEMENT_MODES, PREY_UNLOCK_LIST, SURVIVAL_CONFIG, formatBodyLength } from './constants.js';
+import { EVOLUTION_UPGRADES, INSECT_SPECIES, MOVEMENT_MODES, NAMED_DISTRICT_BOSSES, PREY_UNLOCK_LIST, SURVIVAL_CONFIG, formatBodyLength } from './constants.js';
 
 // 単色線画SVGアイコン定義（絵文字・イラスト調禁止、stroke="currentColor" 単色ラインのみ）
 const LINE_ICONS = {
@@ -26,8 +26,22 @@ const LINE_ICONS = {
   context_drag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="11" width="12" height="7" rx="1"/><path d="M12 4v7M9 7l3-3 3 3"/></svg>',
   context_rest: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16c2-5 12-5 14 0"/><path d="M12 6v4"/></svg>',
   settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
-  radar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 12l4-4"/><circle cx="12" cy="12" r="1.5"/></svg>'
+  radar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 12l4-4"/><circle cx="12" cy="12" r="1.5"/></svg>',
+  // V6 進化アップグレード用単色線画SVG
+  evo_range: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/></svg>',
+  evo_bite: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17c2-6 6-10 14-12"/><path d="M19 5c-2 7-6 10-14 12"/></svg>',
+  evo_speed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12"/><path d="M12 7l5 5-5 5"/><path d="M4 7h6"/><path d="M4 17h8"/></svg>',
+  evo_jump: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15l5-6 5 6"/><path d="M7 20l5-6 5 6"/></svg>',
+  evo_aura: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12,3 15,9 21,9 16,13 18,20 12,16 6,20 8,13 3,9 9,9"/></svg>',
+  evo_growth: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M7 10l5-5 5 5"/></svg>',
+  evo_hp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>',
+  evo_ability: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg>',
+  evo_stealth: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.5"/></svg>'
 };
+
+export function getEvolutionSvgIcon(iconType) {
+  return LINE_ICONS[`evo_${iconType}`] || LINE_ICONS.evo_growth;
+}
 
 export const TOUCH_PATTERNS = {
   pattern_a: {
@@ -141,7 +155,9 @@ export class MobileUIController {
     const joyZone = document.getElementById('mob-joystick-zone');
     const joyBase = document.getElementById('mob-joystick-base');
     const joyKnob = document.getElementById('mob-joystick-knob');
-    const maxRadius = 42;
+    const maxKnobRadius = 40;
+    const effectiveInputRadius = 32;
+    const deadzonePx = 3.5;
 
     const resetStick = () => {
       this.joyActive = false;
@@ -165,16 +181,22 @@ export class MobileUIController {
       const dx = clientX - this.joyOriginX;
       const dy = clientY - this.joyOriginY;
       const dist = Math.hypot(dx, dy);
-      const clamped = Math.min(maxRadius, dist);
-      const nx = dist > 2 ? (dx / dist) * (clamped / maxRadius) : 0;
-      const ny = dist > 2 ? (dy / dist) * (clamped / maxRadius) : 0;
+      const knobClamped = Math.min(maxKnobRadius, dist);
+      let nx = 0;
+      let ny = 0;
+      if (dist > deadzonePx) {
+        const rawNorm = Math.min(1, (dist - deadzonePx) / Math.max(1, effectiveInputRadius - deadzonePx));
+        const mag = Math.pow(rawNorm, 0.78);
+        nx = (dx / dist) * mag;
+        ny = (dy / dist) * mag;
+      }
       this.joyVecX = nx;
       this.joyVecY = ny;
       // 前進(+forward)は画面上方向(dy < 0)なので -ny
       this.game.setTouchMoveVector?.(nx, -ny);
       if (joyKnob) {
-        const kx = (dist > 0.1 ? (dx / dist) * clamped : 0);
-        const ky = (dist > 0.1 ? (dy / dist) * clamped : 0);
+        const kx = (dist > 0.1 ? (dx / dist) * knobClamped : 0);
+        const ky = (dist > 0.1 ? (dy / dist) * knobClamped : 0);
         joyKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
       }
     };
@@ -497,7 +519,7 @@ export class MobileUIController {
         pounceBtn.innerHTML = LINE_ICONS.pounce;
         pounceBtn.dataset.iconInit = '1';
       }
-      const canUse = st.stage >= 3;
+      const canUse = st.stage >= 3 || (player.getEvolutionCount?.('jump_power') || 0) > 0;
       pounceBtn.classList.toggle('hidden', !canUse);
       pounceBtn.classList.toggle('is-cooldown', canUse && player.pounceCooldown > 0);
     }
@@ -573,6 +595,36 @@ export class MobileUIController {
 
     const inj = player.getActiveInjuryList?.() || [];
     set('mob-st-injury', inj.length ? inj.map((i) => i.name).join('・') : '正常');
+
+    const evoListEl = document.getElementById('mob-evolution-list');
+    if (evoListEl) {
+      const counts = player.evolutionCounts || {};
+      const entries = EVOLUTION_UPGRADES.filter((u) => (counts[u.id] || 0) > 0);
+      if (entries.length === 0) {
+        evoListEl.innerHTML = '<li class="lock"><span>まだ進化を選んでいません</span><span>—</span></li>';
+      } else {
+        evoListEl.innerHTML = entries
+          .map((u) => {
+            const c = counts[u.id];
+            const totalPct = u.stepPct * c;
+            return `<li class="ok"><span>${u.shortLabel} (${c}回)</span><span>+${totalPct}%</span></li>`;
+          })
+          .join('');
+      }
+    }
+
+    const bossListEl = document.getElementById('mob-boss-list');
+    if (bossListEl) {
+      const bosses = player.defeatedBosses || [];
+      set('mob-boss-count', `${bosses.length} / ${NAMED_DISTRICT_BOSSES.length} 体`);
+      if (bosses.length === 0) {
+        bossListEl.innerHTML = '<li class="lock"><span>まだ強敵を倒していません</span><span>—</span></li>';
+      } else {
+        bossListEl.innerHTML = bosses
+          .map((b) => `<li class="ok"><span>${b.name}</span><span>${b.districtName}</span></li>`)
+          .join('');
+      }
+    }
 
     set('mob-sp-handling', spec.handlingSummary || `${spec.legs}本脚 / ${spec.hasWings ? '翅あり' : '翅なし'}`);
     set('mob-sp-ecology', spec.ecology || '');

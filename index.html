@@ -73,6 +73,18 @@
     </div>
   </div>
 
+  <!-- V6: 名前のある強い獲物（ボス）遭遇カットイン（短く、スキップ可） -->
+  <div id="boss-cutin" class="boss-cutin hidden" aria-hidden="true">
+    <div class="boss-cutin-bar boss-cutin-bar-top">
+      <span id="boss-cutin-tag" class="boss-cutin-tag">強敵遭遇</span>
+      <span class="boss-cutin-skip">タップでスキップ</span>
+    </div>
+    <div class="boss-cutin-bar boss-cutin-bar-bottom">
+      <div id="boss-cutin-name" class="boss-cutin-name">公園の主・黒兜</div>
+      <div id="boss-cutin-quote" class="boss-cutin-quote">「この森の樹液は誰にも渡さん」</div>
+    </div>
+  </div>
+
   <!-- プロローグムービー（黒帯＋標本ラベル＋明朝字幕。Space/Esc/タップでスキップ） -->
   <div id="prologue-movie" class="prologue-movie hidden" aria-label="プロローグムービー">
     <div class="prologue-bar prologue-bar-top">
@@ -275,6 +287,10 @@
         <div class="field-menu-col">
           <h3>食べられる獲物と、使える動き</h3>
           <ul id="hud-prey-list" class="prey-unlock-list"></ul>
+          <h3>現在の進化</h3>
+          <ul id="hud-evolution-list" class="prey-unlock-list"></ul>
+          <h3>倒した強敵 <span id="hud-boss-count">0体</span></h3>
+          <ul id="hud-boss-list" class="prey-unlock-list"></ul>
         </div>
       </div>
     </div>
@@ -353,6 +369,10 @@
             <div><dt>移動・足音</dt><dd id="mob-st-surface">—</dd></div>
             <div><dt>部位状態</dt><dd id="mob-st-injury">—</dd></div>
           </dl>
+          <h4 class="mob-subhead">現在の進化</h4>
+          <ul id="mob-evolution-list" class="mob-prey-list"></ul>
+          <h4 class="mob-subhead">倒した強敵 (<span id="mob-boss-count">0体</span>)</h4>
+          <ul id="mob-boss-list" class="mob-prey-list"></ul>
           <button id="mob-reselect-btn" class="mob-secondary-btn" type="button">昆虫選択へ戻る</button>
         </div>
 
@@ -405,44 +425,17 @@
     <div id="debug-line-radii">Radii: Near 1.6-2.4 / Mid 2.6-3.4 | Lookahead: (3,2)</div>
   </div>
 
-  <!-- 3. 成長の証明・進化モーダル（できることの拡大） -->
-  <div id="evolution-modal" class="screen-overlay hidden">
+  <!-- 3. V6 レベルアップ・進化3択モーダル（縦並び・1画面収まり・タップで選んで再開） -->
+  <div id="evolution-modal" class="screen-overlay hidden" role="dialog" aria-label="進化の選択">
     <div class="evolution-panel">
-      <div class="evolution-sparkle">成長の証明</div>
-      <h2 id="evo-stage-title" class="evo-title">Stage 2: 大型昆虫級 に進化！</h2>
-      <div id="evo-stage-sub" class="evo-subtitle">体長 8.0 mm → 2.4 cm に巨大化！</div>
+      <div id="evo-sparkle-label" class="evolution-sparkle">進化の選択</div>
+      <h2 id="evo-stage-title" class="evo-title">成長段階 2 に到達</h2>
+      <div id="evo-stage-sub" class="evo-subtitle">体長 3.2 cm — 1つ選んで進化する</div>
 
-      <div class="evo-cards-grid">
-        <!-- 1. 新しく行ける場所 -->
-        <div class="evo-column-card">
-          <div class="evo-col-header">
-            
-            <span>新しく行ける場所</span>
-          </div>
-          <div id="evo-unlocked-areas" class="evo-col-content"></div>
-        </div>
-
-        <!-- 2. 新しく食べられる獲物 -->
-        <div class="evo-column-card">
-          <div class="evo-col-header">
-            
-            <span>新しく食べられる獲物</span>
-          </div>
-          <div id="evo-unlocked-prey" class="evo-col-content"></div>
-        </div>
-
-        <!-- 3. 新しく使える動き -->
-        <div class="evo-column-card highlight">
-          <div class="evo-col-header">
-            
-            <span>新しく使える動き</span>
-          </div>
-          <div id="evo-unlocked-moves" class="evo-col-content"></div>
-        </div>
-      </div>
+      <div id="evo-choice-list" class="evo-choice-list"></div>
 
       <div class="evo-footer">
-        <button id="evo-continue-btn" class="primary-start-btn">拡大した世界を探検する ▶</button>
+        <div class="evo-hint">どれか1つをタップして再開</div>
       </div>
     </div>
   </div>

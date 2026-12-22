@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../three/examples/jsm/loaders/GLTFLoader.js';
 import {
   INSECT_SPECIES,
+  EVOLUTION_UPGRADES,
   computeGrowthFromGp,
+  computePredationTiming,
   bodyLengthToWorldScale,
   PREDATION_RATING,
   TERRITORY_SYSTEM,
@@ -667,6 +669,11 @@ export class PlayerInsect {
     this.draggingEntity = null;
     this.huntDurationHistory = []; // 狩り1件あたりの所要時間記録（計測報告用）
 
+    // V6: 進化3択ボーナス累積＆討伐済みボス記録
+    this.evolutionCounts = {};
+    this.evolutionHistory = [];
+    this.defeatedBosses = [];
+
     // 3Dモデル生成
     this._rebuildInsectMesh();
 
@@ -782,7 +789,8 @@ export class PlayerInsect {
   getMovementSpeedTiers() {
     const scaleSpeedFactor = Math.pow(Math.max(1.0, this.worldScale / 0.46), 0.48);
     const surfMult = this.surfaceMaterial ? this.surfaceMaterial.speedMult : 1.0;
-    const base = this.spec.moveSpeed * scaleSpeedFactor * surfMult;
+    const evoMoveMult = this.getEvolutionMultiplier('move_speed');
+    const base = this.spec.moveSpeed * scaleSpeedFactor * surfMult * evoMoveMult;
     return {
       speciesId: this.speciesId,
       surfaceMaterial: this.surfaceMaterial ? this.surfaceMaterial.id : 'grass',
@@ -792,6 +800,77 @@ export class PlayerInsect {
       sprintSpeed: Number((base * MOVEMENT_MODES.sprint.speedMult).toFixed(2)),
       legacyUnstagedSpeed: Number((this.spec.moveSpeed * Math.pow(this.worldScale / 0.46, 0.58)).toFixed(2))
     };
+  }
+
+  /**
+   * V6: 進化アップグレードの取得回数・現在倍率を取得
+   */
+  getEvolutionCount(upgradeId) {
+    return this.evolutionCounts?.[upgradeId] || 0;
+  }
+
+  getEvolutionMultiplier(upgradeId) {
+    const count = this.getEvolutionCount(upgradeId);
+    if (count <= 0) return 1.0;
+    const def = EVOLUTION_UPGRADES.find((u) => u.id === upgradeId);
+    const stepPct = def ? def.stepPct : 20;
+    return 1.0 + (stepPct / 100) * count;
+  }
+
+  /**
+   * V6: 進化3択の選択結果を即座に実数値へ反映（重ねがけ可）
+   */
+  applyEvolutionUpgrade(upgradeId) {
+    const def = EVOLUTION_UPGRADES.find((u) => u.id === upgradeId);
+    if (!def) return null;
+    const nextCount = (this.evolutionCounts[upgradeId] || 0) + 1;
+    this.evolutionCounts[upgradeId] = nextCount;
+    this.evolutionHistory.push({
+      id: def.id,
+      name: def.name,
+      shortLabel: def.shortLabel,
+      count: nextCount,
+      stepPct: def.stepPct
+    });
+
+    if (upgradeId === 'max_hp') {
+      const prevMax = this.maxHp;
+      this.maxHp = Math.round(this.spec.maxHp * this.getEvolutionMultiplier('max_hp'));
+      const gain = Math.max(20, this.maxHp - prevMax + Math.round(this.maxHp * 0.25));
+      this.hp = Math.min(this.maxHp, this.hp + gain);
+    } else if (upgradeId === 'ability_cycle' && this.abilityCooldownTimer > 0) {
+      this.abilityCooldownTimer *= 0.8;
+    } else if (upgradeId === 'jump_power' && this.pounceCooldown > 0) {
+      this.pounceCooldown *= 0.75;
+    }
+
+    return {
+      upgrade: def,
+      count: nextCount,
+      multiplier: this.getEvolutionMultiplier(upgradeId)
+    };
+  }
+
+  /**
+   * V6: 討伐した名前のある強い獲物（ボス）を記録
+   */
+  recordBossDefeat(ent, gpEarned = 0) {
+    if (!ent) return;
+    const bossId = ent.bossId || ent.displayName;
+    const existing = this.defeatedBosses.find((b) => b.bossId === bossId);
+    if (existing) {
+      existing.count += 1;
+      existing.gpEarned = Math.max(existing.gpEarned, gpEarned);
+      return;
+    }
+    this.defeatedBosses.push({
+      bossId,
+      name: ent.displayName,
+      districtName: ent.districtName || '東京',
+      bodyLength: ent.bodyLength,
+      gpEarned,
+      count: 1
+    });
   }
 
   /**
@@ -857,12 +936,11 @@ export class PlayerInsect {
    */
   startFeeding(ent, onEventText = null) {
     if (!ent || !ent.alive) return false;
+    const timing = computePredationTiming(this, ent);
     this.isFeeding = true;
     this.feedingTarget = ent;
     this.feedingProgress = 0;
-    const mandibleMult = this.injuries.mandibles ? (1 / SURVIVAL_CONFIG.injuryTypes.mandibles.feedSpeedMult) : 1.0;
-    const baseDur = ent.isBossPrey ? 2.4 : ent.requiredStage >= 3 ? 1.8 : 1.15;
-    this.feedingDuration = Number((baseDur * mandibleMult).toFixed(2));
+    this.feedingDuration = timing.feedingDuration;
     this.feedingMoveCancelTimer = 0;
     this.velocity.set(0, 0, 0);
     ent.isBeingFedOn = true;
@@ -870,7 +948,7 @@ export class PlayerInsect {
       this.draggingEntity = null;
     }
     onEventText?.(
-      `🍖【捕食中（無防備）】${ent.displayName} を食べています…（完了まで ${this.feedingDuration.toFixed(1)}秒 / 匂いと音で天敵に注意！）`
+      `${ent.displayName} を捕食中（完了まで ${this.feedingDuration.toFixed(1)}秒）`
     );
     return true;
   }
@@ -955,30 +1033,31 @@ export class PlayerInsect {
   // -------------------------------------------------------------
 
   /**
-   * Stage 2+: 捕食吸引バキューム有効か
+   * Stage 2+: 捕食吸引バキューム有効か（進化「捕食範囲+」取得時はStage 1から有効）
    */
   hasVacuumChomp() {
-    return this.stageObj.stage >= 2;
+    return this.stageObj.stage >= 2 || this.getEvolutionCount('predation_range') > 0;
   }
 
   /**
-   * 成長段階に応じた捕食吸引半径倍率
+   * 成長段階および進化「捕食範囲+」に応じた捕食吸引半径倍率
    */
   getVacuumMultiplier() {
     const s = this.stageObj.stage;
-    if (s <= 1) return 1.0;
-    if (s === 2) return 1.45; // Stage 2: 捕食吸引解禁
-    if (s === 3) return 1.65;
-    if (s === 4) return 1.95;
-    if (s === 5) return 2.30;
-    return 3.0; // Stage 6: カイジュウ・ランページ超巨大吸引
+    let base = 1.0;
+    if (s === 2) base = 1.45;
+    else if (s === 3) base = 1.65;
+    else if (s === 4) base = 1.95;
+    else if (s === 5) base = 2.30;
+    else if (s >= 6) base = 3.0;
+    return Number((base * this.getEvolutionMultiplier('predation_range')).toFixed(3));
   }
 
   /**
-   * Stage 3+: パウンス（大跳躍）を発動可能か
+   * Stage 3+: パウンス（大跳躍）を発動可能か（進化「跳躍+」取得時は早期解禁）
    */
   canPounce() {
-    return this.stageObj.stage >= 3 && this.pounceCooldown <= 0 && !this.isPouncing;
+    return (this.stageObj.stage >= 3 || this.getEvolutionCount('jump_power') > 0) && this.pounceCooldown <= 0 && !this.isPouncing;
   }
 
   /**
@@ -987,30 +1066,37 @@ export class PlayerInsect {
   triggerPounce(soundManager, onEventText) {
     if (!this.canPounce()) return false;
 
+    const jumpMult = this.getEvolutionMultiplier('jump_power');
     this.isPouncing = true;
     this.pounceTimer = 0.48; // 跳躍持続時間
-    this.pounceCooldown = this.stageObj.stage >= 7 ? 1.4 : 2.4; // Stage 7 は怪獣跳躍を軽快に
-    this.pounceApexY = Math.max(2.0, this.worldScale * 2.2);
+    const baseCd = this.stageObj.stage >= 7 ? 1.4 : 2.4;
+    this.pounceCooldown = Number((baseCd / jumpMult).toFixed(2));
+    this.pounceApexY = Math.max(2.0, this.worldScale * 2.2) * jumpMult;
     this._attackSeqId++;
     this._hitBuildingsInSeq.clear();
     this._buildingImpactCooldowns.clear();
 
     // 前方へ瞬時に初速加算（大ジャンプ）
     const scaleFactor = Math.pow(this.worldScale, 0.62);
-    const jumpSpeed = this.spec.moveSpeed * 2.65 * scaleFactor;
+    const jumpSpeed = this.spec.moveSpeed * 2.65 * scaleFactor * Math.sqrt(jumpMult);
     this.velocity.x = Math.sin(this.yaw) * jumpSpeed;
     this.velocity.z = Math.cos(this.yaw) * jumpSpeed;
 
     soundManager?.playPounce();
-    onEventText?.('🦘【パウンス猛跳躍】前方へ大ジャンプ！段差や水面を一気に跳躍！');
+    onEventText?.('前方へ大きく跳躍した');
     return true;
   }
 
   /**
-   * Stage 4+: 捕食者威嚇オーラ（周囲の人間・小動物が恐慌・立ちすくむ）
+   * Stage 4+: 捕食者威嚇オーラ（進化「威嚇範囲+」取得時は早期から発動・範囲拡大）
    */
   hasIntimidationAura() {
-    return this.stageObj.stage >= 4;
+    return this.stageObj.stage >= 4 || this.getEvolutionCount('intimidate_range') > 0;
+  }
+
+  getIntimidationRadius() {
+    const base = Math.max(12, this.worldScale * 8.5);
+    return base * this.getEvolutionMultiplier('intimidate_range');
   }
 
   /**
@@ -1037,13 +1123,14 @@ export class PlayerInsect {
   evaluatePredation(ent, isSpecialAttack = false, soundManager = null) {
     const now = performance.now() * 0.001;
 
-    // 1. 連続捕食コンボ（4.2秒以内の連鎖判定）
+    // 1. 連続捕食コンボ（4.2秒以内の連鎖判定、成長効率+で延長）
     if (this.comboTimer > 0) {
       this.comboCount += 1;
     } else {
       this.comboCount = 1;
     }
-    this.comboTimer = PREDATION_RATING.comboWindow;
+    const growthMult = this.getEvolutionMultiplier('growth_efficiency');
+    this.comboTimer = PREDATION_RATING.comboWindow * (1 + (growthMult - 1) * 0.5);
     this.lastEatTime = now;
 
     let score = 20; // 基本スコア
@@ -1118,7 +1205,7 @@ export class PlayerInsect {
     }
 
     const rawGp = ent.gpValue || 20;
-    const totalGp = Math.round(rawGp * multiplier);
+    const totalGp = Math.round(rawGp * multiplier * growthMult);
 
     // サウンド即時フィードバック
     if (soundManager) {
@@ -1279,7 +1366,9 @@ export class PlayerInsect {
 
     const ab = this.spec.ability;
     const abType = ab.type || this.speciesId;
-    const cdScale = this.stageObj.stage >= 7 ? 0.20 : 1.0;
+    const abilityMult = this.getEvolutionMultiplier('ability_cycle');
+    const cdScale = (this.stageObj.stage >= 7 ? 0.20 : 1.0) / abilityMult;
+    const durScale = 1.0 + (abilityMult - 1.0) * 0.9;
     this._attackSeqId++;
     this._hitBuildingsInSeq.clear();
     this._buildingImpactCooldowns.clear();
@@ -1287,7 +1376,7 @@ export class PlayerInsect {
 
     if (abType === 'dash' || this.speciesId === 'ant') {
       this.abilityCooldownTimer = ab.cooldown * cdScale;
-      this.abilityActiveTimer = ab.duration;
+      this.abilityActiveTimer = ab.duration * durScale;
       onEventText?.('【高速ダッシュ＆大顎つかみ】フェロモン加速発動！');
       if (this.stageObj.stage >= 7 && worldManager) {
         const grabRad = Math.min(20, Math.max(6.0, this.worldScale * 0.92));
@@ -1298,7 +1387,7 @@ export class PlayerInsect {
       }
     } else if (abType === 'venom_sting') {
       this.abilityCooldownTimer = ab.cooldown * cdScale;
-      this.abilityActiveTimer = ab.duration;
+      this.abilityActiveTimer = ab.duration * durScale;
       const hitCount = preyManager?.performVenomSting ? preyManager.performVenomSting(this, onEventText) : 0;
       onEventText?.(
         hitCount > 0
@@ -1314,7 +1403,7 @@ export class PlayerInsect {
       }
     } else if (abType === 'mandible_slash' || abType === 'leaf_cleave') {
       this.abilityCooldownTimer = ab.cooldown * cdScale;
-      this.abilityActiveTimer = ab.duration;
+      this.abilityActiveTimer = ab.duration * durScale;
       const hitCount = preyManager?.performConeSlash
         ? preyManager.performConeSlash(this, onEventText, {
             reachMult: ab.reachMultiplier || 3.0,
@@ -1338,7 +1427,7 @@ export class PlayerInsect {
       }
     } else if (abType === 'swarm_rush') {
       this.abilityCooldownTimer = ab.cooldown * cdScale;
-      this.abilityActiveTimer = ab.duration;
+      this.abilityActiveTimer = ab.duration * durScale;
       const hitCount = preyManager?.performConeSlash
         ? preyManager.performConeSlash(this, onEventText, {
             reachMult: 2.6,
@@ -1361,7 +1450,7 @@ export class PlayerInsect {
       }
     } else if (abType === 'parasite_sting') {
       this.abilityCooldownTimer = ab.cooldown * cdScale;
-      this.abilityActiveTimer = ab.duration;
+      this.abilityActiveTimer = ab.duration * durScale;
       const hitCount = preyManager?.performParasiteSting ? preyManager.performParasiteSting(this, onEventText) : 0;
       onEventText?.(
         hitCount > 0
@@ -1377,18 +1466,18 @@ export class PlayerInsect {
       }
     } else if (this.speciesId === 'beetle') {
       // カブトムシ長押し突進：長押し中のみ突進。クールダウンは停止（キー離しor最大時間到達）時に開始
-      this.abilityActiveTimer = ab.duration;
+      this.abilityActiveTimer = ab.duration * durScale;
       this.isChargingHorn = true;
       this.abilityCooldownTimer = 0;
       // 前方へ一気に初速を与える
       const scaleFactor = Math.pow(this.worldScale, 0.65);
-      const speed = this.spec.moveSpeed * ab.chargeSpeedMultiplier * scaleFactor;
+      const speed = this.spec.moveSpeed * ab.chargeSpeedMultiplier * scaleFactor * this.getEvolutionMultiplier('move_speed');
       this.velocity.x = Math.sin(this.yaw) * speed;
       this.velocity.z = Math.cos(this.yaw) * speed;
       onEventText?.('【突進】ホーンチャージ！長押しで突進、離して即停止！');
     } else if (this.speciesId === 'mantis') {
       this.abilityCooldownTimer = ab.cooldown * cdScale;
-      this.abilityActiveTimer = ab.duration;
+      this.abilityActiveTimer = ab.duration * durScale;
       // 前方の獲物を即座にスラッシュ＆捕食判定
       if (preyManager) {
         const hitCount = preyManager.performMantisSlash(this, onEventText);
@@ -1407,7 +1496,7 @@ export class PlayerInsect {
       }
     } else if (this.speciesId === 'dragonfly') {
       this.abilityCooldownTimer = ab.cooldown * cdScale;
-      this.abilityActiveTimer = ab.duration;
+      this.abilityActiveTimer = ab.duration * durScale;
       onEventText?.('【飛行・衝撃波ダイブ】上空へ飛翔！地上の敵を完全回避！');
       if (this.stageObj.stage >= 7 && worldManager) {
         const diveRad = Math.min(20, Math.max(6.5, this.worldScale * 0.95));
@@ -1419,7 +1508,7 @@ export class PlayerInsect {
     } else if (this.speciesId === 'spider') {
       this.abilityCooldownTimer = ab.cooldown * cdScale;
       this.abilityActiveTimer = 0.4;
-      this._deploySpiderWeb(ab.duration, ab.maxTraps);
+      this._deploySpiderWeb(ab.duration * durScale, ab.maxTraps);
       onEventText?.('【巣トラップ＆糸引き倒し】粘着の巣を展開！周囲の獲物と障害物を引き倒す！');
       if (this.stageObj.stage >= 7 && worldManager) {
         const webRad = Math.min(20, Math.max(6.0, this.worldScale * 0.95));
@@ -1782,7 +1871,7 @@ export class PlayerInsect {
     if (inputState?.left) moveRight -= 1;
 
     const inputMag = Math.min(1, Math.hypot(moveForward, moveRight));
-    const hasInput = inputMag > 0.08;
+    const hasInput = inputMag > 0.04;
 
     // §5-1 捕食中（isFeeding）に大きく移動キーを押し続けた場合は捕食を中断して緊急離脱可能
     if (this.feedingCancelCooldown > 0) {
@@ -1842,13 +1931,14 @@ export class PlayerInsect {
       this.hp = Math.max(this.maxHp * 0.25, this.hp - 1.5 * dt);
     }
 
-    // §5-3 スケール・速度段階・地面材質・空腹・部位負傷に応じた移動速度と慣性
-    // 巨大化時の指数を 0.58 → 0.48 に抑えて重みのあるテンポにしつつ、Stage 1 (worldScale ~0.415) では 1.0 を下回らないよう正規化
+    // §5-3 スケール・速度段階・地面材質・空腹・部位負傷・進化ボーナスに応じた移動速度と慣性
     const scaleSpeedFactor = Math.pow(Math.max(1.0, this.worldScale / 0.46), 0.48);
+    const evoMoveMult = this.getEvolutionMultiplier('move_speed');
     let maxSpeed =
       this.spec.moveSpeed *
       scaleSpeedFactor *
       modeCfg.speedMult *
+      evoMoveMult *
       (this.surfaceMaterial ? this.surfaceMaterial.speedMult : 1.0);
 
     // 縄張りボーナス
@@ -1929,13 +2019,13 @@ export class PlayerInsect {
     }
     this.lastEffectiveMaxSpeed = maxSpeed;
 
-    // 慣性・旋回係数（体長が大きいほど重厚、脚負傷時は旋回低下、地面グリップ反映）
+    // 慣性・旋回係数（V6: 初動立ち上がりと旋回追従を改善し、入力遅延感を減らす）
     const massInertiaDamp = 1.0 / (1.0 + Math.max(0, this.worldScale - 0.5) * 0.06);
     const gripMult = this.surfaceMaterial ? this.surfaceMaterial.gripMult : 1.0;
     const legTurnMult = this.injuries.legs ? SURVIVAL_CONFIG.injuryTypes.legs.turnMult : 1.0;
-    const effectiveTurnSpeed = this.spec.turnSpeed * modeCfg.turnMult * legTurnMult * Math.max(0.55, massInertiaDamp);
-    const effectiveAccel = this.spec.acceleration * modeCfg.accelMult * gripMult * Math.max(0.5, massInertiaDamp);
-    const effectiveFriction = this.spec.friction * gripMult * Math.max(0.55, massInertiaDamp);
+    const effectiveTurnSpeed = this.spec.turnSpeed * 1.38 * modeCfg.turnMult * legTurnMult * Math.max(0.6, massInertiaDamp);
+    const effectiveAccel = this.spec.acceleration * 1.48 * evoMoveMult * modeCfg.accelMult * gripMult * Math.max(0.55, massInertiaDamp);
+    const effectiveFriction = this.spec.friction * 1.15 * gripMult * Math.max(0.6, massInertiaDamp);
 
     if (this.isFeeding) {
       this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, 0, 14 * dt);
@@ -1947,21 +2037,20 @@ export class PlayerInsect {
       }
       const targetVx = Math.sin(this.yaw) * maxSpeed;
       const targetVz = Math.cos(this.yaw) * maxSpeed;
-      this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, targetVx, 8 * dt);
-      this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, targetVz, 8 * dt);
+      this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, targetVx, 10 * dt);
+      this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, targetVz, 10 * dt);
     } else if (hasInput) {
       const inputAngle = Math.atan2(moveRight, moveForward);
       // カメラはプレイヤーの後方から見ているため、カメラの前方向は cameraYaw + PI
       const targetYaw = cameraYaw + Math.PI - inputAngle;
 
-      // 昆虫ごとの旋回性能（turnSpeed）で滑らかに回転
-      // R2 移動の手触り改善: 急な方向転換・回避カットバック（>75°）時は旋回・切り返しを機敏にし、逃走時の手触りを向上
+      // 昆虫ごとの旋回性能（turnSpeed）で機敏に追従
       let angleDiff = targetYaw - this.yaw;
       while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
       while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
 
-      const isSharpCutback = Math.abs(angleDiff) > Math.PI * 0.42;
-      const cutbackTurnBoost = isSharpCutback ? (activeModeId === 'sprint' ? 1.75 : 1.45) : 1.0;
+      const isSharpCutback = Math.abs(angleDiff) > Math.PI * 0.25;
+      const cutbackTurnBoost = isSharpCutback ? (activeModeId === 'sprint' ? 1.85 : 1.6) : 1.15;
       const maxTurn = effectiveTurnSpeed * cutbackTurnBoost * dt;
       if (Math.abs(angleDiff) <= maxTurn) {
         this.yaw = targetYaw;
@@ -1969,12 +2058,14 @@ export class PlayerInsect {
         this.yaw += Math.sign(angleDiff) * maxTurn;
       }
 
-      // 昆虫ごとの加速度（脚の本数・羽の有無・地面グリップ・質量慣性差・スティック倒し量比例）
-      const analogThrottle = Math.max(0.32, inputMag);
+      // 初速立ち上がりを引き上げ、入力してから動き出すまでの遅れを減らす
+      const curHorizSpd = Math.hypot(this.velocity.x, this.velocity.z);
+      const startupBoost = curHorizSpd < maxSpeed * 0.45 ? 1.85 : 1.0;
+      const analogThrottle = inputMag >= 0.85 ? 1.0 : Math.max(0.48, Math.pow(inputMag, 0.72));
       const targetVx = Math.sin(this.yaw) * maxSpeed * analogThrottle;
       const targetVz = Math.cos(this.yaw) * maxSpeed * analogThrottle;
-      const cutbackAccelBoost = isSharpCutback ? 1.38 : 1.0;
-      const accelLerp = Math.min(1, effectiveAccel * cutbackAccelBoost * dt);
+      const cutbackAccelBoost = isSharpCutback ? 1.45 : 1.0;
+      const accelLerp = Math.min(1, effectiveAccel * cutbackAccelBoost * startupBoost * dt);
       this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, targetVx, accelLerp);
       this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, targetVz, accelLerp);
     } else {
@@ -1984,25 +2075,26 @@ export class PlayerInsect {
       this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, 0, frictionLerp);
     }
 
-    // §5-3, §5-4 現在の足音ノイズレベル（0〜100）と匂いレベル（0〜100）の算出
+    // §5-3, §5-4 現在の足音ノイズレベル（0〜100）と匂いレベル（0〜100）の算出（気配遮断進化を反映）
+    const stealthEvoMult = this.getEvolutionMultiplier('stealth_cover');
     const horizSpeedNow = Math.hypot(this.velocity.x, this.velocity.z);
     const refBaseSpeed = Math.max(1.0, this.spec.moveSpeed * scaleSpeedFactor);
     const speedRatioNow = horizSpeedNow / refBaseSpeed;
     const surfNoiseMult = this.surfaceMaterial ? this.surfaceMaterial.noiseMult : 1.0;
-    let rawNoise = speedRatioNow * 54 * modeCfg.noiseMult * surfNoiseMult;
-    if (this.isCharging() || this.isPouncing) rawNoise = Math.max(rawNoise, 88);
-    if (this.isFlying()) rawNoise = Math.max(rawNoise, 46);
-    if (this.isFeeding) rawNoise = Math.max(rawNoise, 52);
-    if (this.grapplingTarget) rawNoise = Math.max(rawNoise, 74);
+    let rawNoise = (speedRatioNow * 54 * modeCfg.noiseMult * surfNoiseMult) / stealthEvoMult;
+    if (this.isCharging() || this.isPouncing) rawNoise = Math.max(rawNoise, 88 / stealthEvoMult);
+    if (this.isFlying()) rawNoise = Math.max(rawNoise, 46 / stealthEvoMult);
+    if (this.isFeeding) rawNoise = Math.max(rawNoise, 52 / stealthEvoMult);
+    if (this.grapplingTarget) rawNoise = Math.max(rawNoise, 74 / stealthEvoMult);
     const weatherId = worldManager?.currentWeatherId || 'clear';
     const weatherCfg = SURVIVAL_CONFIG.weatherTypes[weatherId] || SURVIVAL_CONFIG.weatherTypes.clear;
     rawNoise *= weatherCfg.soundMult;
     this.currentNoiseLevel = THREE.MathUtils.clamp(Math.round(rawNoise), 0, 100);
 
-    let rawScent = 10;
-    if (this.isFeeding) rawScent += 75;
-    if (this.draggingEntity) rawScent += 55;
-    if (this.hasAnyInjury() || this.hp < this.maxHp * 0.65) rawScent += 22;
+    let rawScent = 10 / stealthEvoMult;
+    if (this.isFeeding) rawScent += 75 / stealthEvoMult;
+    if (this.draggingEntity) rawScent += 55 / stealthEvoMult;
+    if (this.hasAnyInjury() || this.hp < this.maxHp * 0.65) rawScent += 22 / stealthEvoMult;
     rawScent *= weatherCfg.scentMult;
     this.currentScentLevel = THREE.MathUtils.clamp(Math.round(rawScent), 0, 100);
 
