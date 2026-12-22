@@ -77,46 +77,18 @@ class InsectWorldGame {
     this.soundManager = new SoundManager();
     this.juiceManager = null;
 
-    this._initMainRenderer();
-    this._initPreviewRenderer();
+    // スマホ実機で選択画面だけ先に描画され、出発ボタンが無反応になる問題への対策。
+    // 重い3Dワールド生成より先に選択UIとスマホUIを結び、読み込み中のタップは
+    // 準備完了と同時に開始する予約として受け付ける。
+    this._isReady = false;
+    this._initError = null;
+    this._pendingStartSpeciesId = null;
+    this.modelsReadyPromise = new Promise((resolve) => {
+      this._resolveModelsReady = resolve;
+    });
     this._buildSelectionUI();
-    this._bindEvents();
     this.mobileUi = new MobileUIController(this);
-
-    // Blenderでモデリングした全10種のGLBを非同期プリロードし、完了次第プレビュー・実体を差し替え
-    this.modelsReadyPromise = preloadInsectModels((loadedId) => {
-      if (loadedId === this.selectedSpeciesId && !this.isPlaying) {
-        this._updatePreviewModel(loadedId);
-      }
-      if (this.player && this.player.speciesId === loadedId && !this.player.isBlenderAsset) {
-        this.player._rebuildInsectMesh();
-      }
-    }).then(() => {
-      if (this.preyManager?.rebuildInsectModels) {
-        this.preyManager.rebuildInsectModels();
-      }
-    });
-
-    // プロローグムービー: 初回だけ自動再生し、終わったら種選択へ。
-    // 2回目以降は種選択画面の「プロローグを見る」から再生する。
-    this.prologue = new PrologueMovie({
-      scene: this.scene,
-      camera: this.camera,
-      worldManager: this.worldManager,
-      soundManager: this.soundManager,
-      onFinish: () => {
-        document.documentElement.classList.remove('prologue-pending');
-        if (!this.isPlaying) {
-          document.getElementById('selection-screen')?.classList.remove('hidden');
-        }
-      }
-    });
-    document.getElementById('prologue-replay-btn')?.addEventListener('click', () => {
-      this.prologue.start();
-    });
-    if (!hasSeenPrologue()) {
-      this.prologue.start();
-    }
+    this._setStartButtonState('loading');
 
     this.lastTime = performance.now();
     this.lastRawFrameTime = this.lastTime;
@@ -125,9 +97,90 @@ class InsectWorldGame {
     this.fpsAccumTime = 0;
     this.currentFps = 60;
     this.lastConsoleLogTime = 0;
-
     this._animate = this._animate.bind(this);
-    requestAnimationFrame(this._animate);
+
+    // 一度描画とタップ受付を返してから重い初期化へ入る。
+    requestAnimationFrame(() => {
+      setTimeout(() => this._initHeavySystems(), 0);
+    });
+  }
+
+  _setStartButtonState(state) {
+    const btn = document.getElementById('start-game-btn');
+    if (!btn) return;
+    btn.dataset.ready = state === 'ready' ? '1' : '0';
+    if (state === 'loading') {
+      btn.textContent = '読み込み中…押すと準備でき次第出発する';
+    } else if (state === 'queued') {
+      btn.textContent = '準備でき次第出発する…';
+    } else if (state === 'error') {
+      btn.textContent = '読み込みに失敗した。タップして再読み込み';
+    } else {
+      btn.textContent = 'この昆虫でワールドに出発する ▶';
+    }
+  }
+
+  async _initHeavySystems() {
+    try {
+      this._initMainRenderer();
+      this._bindEvents();
+      // プレビュー用WebGLは本体の後。選択画面の応答を優先する。
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      this._initPreviewRenderer();
+
+      // プロローグムービー: 初回だけ自動再生し、終わったら種選択へ。
+      // 2回目以降は種選択画面の「プロローグを見る」から再生する。
+      this.prologue = new PrologueMovie({
+        scene: this.scene,
+        camera: this.camera,
+        worldManager: this.worldManager,
+        soundManager: this.soundManager,
+        onFinish: () => {
+          document.documentElement.classList.remove('prologue-pending');
+          if (!this.isPlaying) {
+            document.getElementById('selection-screen')?.classList.remove('hidden');
+          }
+        }
+      });
+      document.getElementById('prologue-replay-btn')?.addEventListener('click', () => {
+        this.prologue.start();
+      });
+
+      this._isReady = true;
+      this._setStartButtonState('ready');
+      requestAnimationFrame(this._animate);
+
+      const pendingSpeciesId = this._pendingStartSpeciesId;
+      this._pendingStartSpeciesId = null;
+      if (pendingSpeciesId) {
+        this.startGame(pendingSpeciesId);
+      } else if (!hasSeenPrologue()) {
+        this.prologue.start();
+      }
+
+      // Blenderモデルは開始を止めない。選択中の種を先に、残りは順番に読み込む。
+      preloadInsectModels((loadedId) => {
+        if (loadedId === this.selectedSpeciesId && !this.isPlaying) {
+          this._updatePreviewModel(loadedId);
+        }
+        if (this.player && this.player.speciesId === loadedId && !this.player.isBlenderAsset) {
+          this.player._rebuildInsectMesh();
+        }
+      }, this.selectedSpeciesId).then((result) => {
+        if (this.preyManager?.rebuildInsectModels) {
+          this.preyManager.rebuildInsectModels();
+        }
+        this._resolveModelsReady?.(result);
+      }).catch((err) => {
+        console.warn('[InsectWorldGame] model preload failed', err);
+        this._resolveModelsReady?.([]);
+      });
+    } catch (err) {
+      console.error('[InsectWorldGame] initialization failed', err);
+      this._initError = err;
+      this._setStartButtonState('error');
+      this._resolveModelsReady?.([]);
+    }
   }
 
   _initMainRenderer() {
@@ -143,7 +196,7 @@ class InsectWorldGame {
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, document.body.classList.contains('is-mobile-ui') ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -193,7 +246,7 @@ class InsectWorldGame {
 
     this.previewRenderer = new THREE.WebGLRenderer({ antialias: true });
     this.previewRenderer.setSize(300, 175);
-    this.previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio, document.body.classList.contains('is-mobile-ui') ? 1 : 2));
     this.previewRenderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.previewRenderer.toneMappingExposure = 1.12;
     // プレビューは3点スタジオライトで光沢表現し、重複PMREMコンパイルによる起動遅延を回避
@@ -309,6 +362,7 @@ class InsectWorldGame {
 
       card.addEventListener('click', () => {
         this.selectedSpeciesId = spec.id;
+        if (this._pendingStartSpeciesId) this._pendingStartSpeciesId = spec.id;
         document.querySelectorAll('.insect-card').forEach((el) => {
           el.classList.toggle('selected', el.dataset.species === spec.id);
         });
@@ -336,6 +390,15 @@ class InsectWorldGame {
 
     const startBtn = document.getElementById('start-game-btn');
     startBtn.addEventListener('click', () => {
+      if (this._initError) {
+        window.location.reload();
+        return;
+      }
+      if (!this._isReady) {
+        this._pendingStartSpeciesId = this.selectedSpeciesId;
+        this._setStartButtonState('queued');
+        return;
+      }
       this.startGame(this.selectedSpeciesId);
     });
 
@@ -512,6 +575,7 @@ class InsectWorldGame {
       }
     });
     window.addEventListener('resize', () => {
+      if (!this.camera || !this.renderer) return;
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);

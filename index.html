@@ -24,6 +24,25 @@
   </script>
 <link rel="manifest" href="manifest.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="icon.svg"></head>
 <body>
+  <script>
+    // 重い3D初期化より前にスマホ判定を付ける。PCキー表示を初回描画から出さないため。
+    (function () {
+      var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      var mobile = window.innerWidth <= 940 || window.innerHeight <= 520 || coarse;
+      if (mobile) {
+        document.body.classList.add('is-mobile-ui');
+        document.body.classList.add(window.innerWidth > window.innerHeight ? 'is-mobile-landscape' : 'is-mobile-portrait');
+      }
+      // モジュール読み込み自体が失敗した場合も、出発ボタンが無反応のままにならないようにする。
+      window.setTimeout(function () {
+        if (window.insectGame && window.insectGame._isReady) return;
+        var btn = document.getElementById('start-game-btn');
+        if (!btn || btn.dataset.ready === '1') return;
+        btn.textContent = '読み込みに時間がかかっている。タップして再読み込み';
+        btn.onclick = function () { window.location.reload(); };
+      }, 45000);
+    })();
+  </script>
   <!-- メイン3Dキャンバスコンテナ -->
   <div id="game-canvas-container"></div>
 
@@ -111,7 +130,7 @@
           </div>
 
           <button id="start-game-btn" class="primary-start-btn">
-            この昆虫でワールドに出発する ▶
+            読み込み中…
           </button>
           <button id="prologue-replay-btn" class="prologue-replay-btn" type="button">
             プロローグを見る

@@ -41,38 +41,58 @@ export function hasCustomInsectAsset(speciesId) {
  * Blenderで生成した全10種のGLBモデルをプリロードし、customAssetRegistryへ登録する
  * @param {(speciesId: string, scene: THREE.Object3D) => void} onModelLoaded
  */
-export function preloadInsectModels(onModelLoaded = null) {
+export function preloadInsectModels(onModelLoaded = null, prioritySpeciesId = null) {
   if (_preloadPromise) return _preloadPromise;
   const loader = new GLTFLoader();
-  const entries = Object.values(INSECT_SPECIES);
-  _preloadPromise = Promise.allSettled(
-    entries.map(
-      (spec) =>
-        new Promise((resolve) => {
-          const url = spec.modelUrl || `./assets/models/${spec.id}.glb`;
-          const loadUrl = url.replace('./assets/models/','').replace('.glb','');
-          import(`./models/${loadUrl}.js`).then(m=>{const bin=atob(m.default);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);const blobUrl=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));loader.load(blobUrl,
-            (gltf) => {
-              const sceneObj = gltf.scene;
-              sceneObj.traverse((node) => {
-                if (node.isMesh) {
-                  node.castShadow = true;
-                  node.receiveShadow = true;
-                }
-              });
-              registerCustomInsectAsset(spec.id, sceneObj);
-              onModelLoaded?.(spec.id, sceneObj);
-              resolve({ id: spec.id, ok: true });
-            },
-            undefined,
-            (err) => {
-              console.warn(`[preloadInsectModels] Failed to load ${url}:`, err);
-              resolve({ id: spec.id, ok: false, err });
+  const entries = Object.values(INSECT_SPECIES).sort((a, b) => {
+    if (a.id === prioritySpeciesId) return -1;
+    if (b.id === prioritySpeciesId) return 1;
+    return 0;
+  });
+  const loadOne = (spec) => new Promise((resolve) => {
+    const url = spec.modelUrl || `./assets/models/${spec.id}.glb`;
+    const loadUrl = url.replace('./assets/models/', '').replace('.glb', '');
+    import(`./models/${loadUrl}.js`).then((m) => {
+      const bin = atob(m.default);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'model/gltf-binary' }));
+      loader.load(blobUrl,
+        (gltf) => {
+          URL.revokeObjectURL(blobUrl);
+          const sceneObj = gltf.scene;
+          sceneObj.traverse((node) => {
+            if (node.isMesh) {
+              node.castShadow = true;
+              node.receiveShadow = true;
             }
-          );}).catch(err=>{console.warn(`[preloadInsectModels] Failed to load ${url}:`,err);resolve({id:spec.id,ok:false,err});});
-        })
-    )
-  );
+          });
+          registerCustomInsectAsset(spec.id, sceneObj);
+          onModelLoaded?.(spec.id, sceneObj);
+          resolve({ id: spec.id, ok: true });
+        },
+        undefined,
+        (err) => {
+          URL.revokeObjectURL(blobUrl);
+          console.warn(`[preloadInsectModels] Failed to load ${url}:`, err);
+          resolve({ id: spec.id, ok: false, err });
+        }
+      );
+    }).catch((err) => {
+      console.warn(`[preloadInsectModels] Failed to load ${url}:`, err);
+      resolve({ id: spec.id, ok: false, err });
+    });
+  });
+  // スマホで10種を同時展開するとメモリとメインスレッドを圧迫するため、
+  // 選択中の種を先頭に1種ずつ読み、合間に描画とタップへ処理を返す。
+  _preloadPromise = (async () => {
+    const results = [];
+    for (const spec of entries) {
+      results.push(await loadOne(spec));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    return results;
+  })();
   return _preloadPromise;
 }
 

@@ -38,7 +38,7 @@ export const INSECT_SPECIES = {
     colorPrimary: 0x241c18,
     colorSecondary: 0x3d2b22,
     colorAccent: 0x8b4513,
-    spawnPos: { x: -18, y: 0, z: -46 },
+    spawnPos: { x: -18, y: 0, z: -40 },
     spawnZoneHint: '上野公園の草むら（地中トンネル入口付近）',
     ability: {
       type: 'dash',
@@ -74,7 +74,7 @@ export const INSECT_SPECIES = {
     colorPrimary: 0xb83814,
     colorSecondary: 0x4a1608,
     colorAccent: 0xff6a2a,
-    spawnPos: { x: -20, y: 0, z: -48 },
+    spawnPos: { x: -20, y: 0, z: -40 },
     spawnZoneHint: '上野公園の草むら（南西の日だまり）',
     ability: {
       type: 'venom_sting',
@@ -111,7 +111,7 @@ export const INSECT_SPECIES = {
     colorPrimary: 0x85251a,
     colorSecondary: 0x3b0f0a,
     colorAccent: 0xd94b34,
-    spawnPos: { x: -16, y: 0, z: -48 },
+    spawnPos: { x: -16, y: 0, z: -40 },
     spawnZoneHint: '上野公園の草むら（ケヤキ根元の岩陰）',
     ability: {
       type: 'mandible_slash',
