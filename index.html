@@ -22,6 +22,21 @@
       }
     }
   </script>
+  <!-- 本体モジュールを並行取得する。読み込みの直列待ちを減らすため。 -->
+  <link rel="modulepreload" href="./js/main.js" />
+  <link rel="modulepreload" href="./three/build/three.module.js" />
+  <link rel="modulepreload" href="./three/build/three.core.js" />
+  <link rel="modulepreload" href="./js/constants.js" />
+  <link rel="modulepreload" href="./js/insects.js" />
+  <link rel="modulepreload" href="./js/world.js" />
+  <link rel="modulepreload" href="./js/prey.js" />
+  <link rel="modulepreload" href="./js/society.js" />
+  <link rel="modulepreload" href="./js/textures.js" />
+  <link rel="modulepreload" href="./js/mobileUi.js" />
+  <link rel="modulepreload" href="./js/sound.js" />
+  <link rel="modulepreload" href="./js/juice.js" />
+  <link rel="modulepreload" href="./js/prologueMovie.js" />
+  <link rel="modulepreload" href="./three/examples/jsm/loaders/GLTFLoader.js" />
 <link rel="manifest" href="manifest.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="icon.svg"></head>
 <body>
   <script>
@@ -135,6 +150,7 @@
           <button id="prologue-replay-btn" class="prologue-replay-btn" type="button">
             プロローグを見る
           </button>
+          <div id="boot-status" class="hidden" role="status"></div>
         </aside>
       </div>
     </div>
@@ -443,6 +459,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js"></script>
+  <script type="module" src="./js/boot.js"></script>
 <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script></body>
 </html>

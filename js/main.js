@@ -2287,6 +2287,10 @@ class InsectWorldGame {
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', () => {
+    window.insectGame = new InsectWorldGame();
+  });
+} else {
   window.insectGame = new InsectWorldGame();
-});
+}
