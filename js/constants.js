@@ -1907,11 +1907,11 @@ export const TIME_OF_DAY_PHASES = {
     icon: '🌙',
     startHour: 19.5,
     endHour: 6.0,
-    sunColor: 0x6688cc,
-    sunIntensity: 0.55,
-    skyColor: 0x0c1626,
-    groundHemiColor: 0x161e2b,
-    skyHemiColor: 0x334466,
+    sunColor: 0x9fb8ff,
+    sunIntensity: 0.8,
+    skyColor: 0x1e3058,
+    groundHemiColor: 0x6b7898,
+    skyHemiColor: 0xb4c8f5,
     description: 'ネオンと街灯の輝く夜。ガ・ホタル・ゴキブリ・ドブネズミ・野良猫など夜行性生物が跋扈する'
   }
 };

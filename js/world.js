@@ -824,6 +824,11 @@ export class WorldManager {
     this.undergroundLantern = new THREE.PointLight(0x7efce8, 0.0, 95);
     this.undergroundLantern.position.set(0, -4, -60);
     this.scene.add(this.undergroundLantern);
+
+    // 夜の主人公まわりの補助光。decay 0 で体の大きさによらず明るさが一定になる。
+    this.playerNightLight = new THREE.PointLight(0xdbe6ff, 0.0, 24, 0);
+    this.playerNightLight.position.set(0, 3, 0);
+    this.scene.add(this.playerNightLight);
   }
 
   /**
@@ -852,7 +857,13 @@ export class WorldManager {
     if (this.hemiLight) {
       this.hemiLight.color.setHex(phase.skyHemiColor);
       this.hemiLight.groundColor.setHex(phase.groundHemiColor);
-      this.hemiLight.intensity = phase.id === 'night' ? 0.45 : 0.95;
+      this.hemiLight.intensity = phase.id === 'night' ? 1.25 : 0.95;
+    }
+
+    // 夜は主人公の周囲だけ淡い月明かりで照らす（昼夕は0。灯数は変えない）
+    this.isNight = phase.id === 'night';
+    if (this.playerNightLight) {
+      this.playerNightLight.intensity = this.isNight ? 0.8 : 0;
     }
 
     if (this.skyDome && this.skyDome.material) {
@@ -2069,9 +2080,13 @@ export class WorldManager {
       sysGroup.add(rampMesh);
 
       // スロープ両脇の側壁（スロープ途中で横から外れない視覚ガイド）
+      // 土の巣穴口は地上に出る高さを抑える。出現直後の低いカメラを塞がないため。
+      const isMound = !['grate', 'vent_grate', 'culvert_large', 'tunnel_large'].includes(p.entryType);
+      const wallTop = p.surfaceY + (isMound ? 0.06 : 0.75);
+      const wallH = wallTop - (p.floorY - 0.75);
       for (const sideX of [p.minX + 0.35, p.maxX - 0.35]) {
-        const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.7, dropH + 1.5, pd), wallMat);
-        sideWall.position.set(sideX, (p.surfaceY + p.floorY) * 0.5, pcz);
+        const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.7, wallH, pd), wallMat);
+        sideWall.position.set(sideX, wallTop - wallH * 0.5, pcz);
         sysGroup.add(sideWall);
       }
 
@@ -2080,9 +2095,13 @@ export class WorldManager {
       const beaconColor = isLarge ? 0x00f2ff : isDrainage ? 0x22d3ee : 0x4ade80;
       const ringGeo = new THREE.TorusGeometry(isLarge ? 5.8 : 4.2, 0.45, 8, 20);
       ringGeo.rotateX(Math.PI * 0.5);
-      const ringMat = new THREE.MeshBasicMaterial({ color: beaconColor });
+      const ringMat = new THREE.MeshBasicMaterial({ color: beaconColor, transparent: true, opacity: 0.38, depthWrite: false });
       const surfaceRing = new THREE.Mesh(ringGeo, ringMat);
       surfaceRing.position.set(p.surfaceX, 0.22, p.surfaceZ);
+      if (isMound) {
+        surfaceRing.scale.y = 0.2;
+        surfaceRing.position.y = 0.08;
+      }
       sysGroup.add(surfaceRing);
 
       // 入口種別に応じた地上構造物（グレーチング蓋・蟻塚マウンド・大型トンネルアーチ）
@@ -2107,7 +2126,8 @@ export class WorldManager {
         const moundGeo = new THREE.TorusGeometry(isLarge ? 5.6 : 4.6, 1.15, 8, 16);
         moundGeo.rotateX(Math.PI * 0.5);
         const mound = new THREE.Mesh(moundGeo, wallMat);
-        mound.position.set(p.surfaceX, 0.32, p.surfaceZ);
+        mound.scale.y = 0.14;
+        mound.position.set(p.surfaceX, 0.02, p.surfaceZ);
         sysGroup.add(mound);
       }
 
@@ -6747,6 +6767,12 @@ export class WorldManager {
     this.streamingStats.processedThisFrame = processed;
     this.streamingStats.queueLength = this.streamingQueue.length;
 
+    if (this.playerNightLight) {
+      const s = Math.max(1, playerWorldScale);
+      this.playerNightLight.position.set(playerPos.x, playerPos.y + 2.5 * s, playerPos.z);
+      this.playerNightLight.distance = 24 + 14 * s;
+    }
+
     // 5. フォグ距離の動的スケーリング（巨大化・飛行するほど富士山や他地域のランドマークまで見渡せる）
     if (this.scene.fog) {
       const wCfg = SURVIVAL_CONFIG.weatherTypes[this.currentWeatherId || 'clear'] || SURVIVAL_CONFIG.weatherTypes.clear;
@@ -8675,11 +8701,11 @@ export class WorldManager {
     }
     if (this.scene.fog) {
       if (weatherId === 'rain') {
-        this.scene.fog.color.setHex(gameHour >= 19.5 || gameHour < 6.0 ? 0x0b1524 : 0x5d748a);
+        this.scene.fog.color.setHex(gameHour >= 19.5 || gameHour < 6.0 ? 0x18263f : 0x5d748a);
       } else if (weatherId === 'fog') {
-        this.scene.fog.color.setHex(gameHour >= 19.5 || gameHour < 6.0 ? 0x1e293b : 0x94a3b8);
+        this.scene.fog.color.setHex(gameHour >= 19.5 || gameHour < 6.0 ? 0x33425e : 0x94a3b8);
       } else {
-        this.scene.fog.color.setHex(gameHour >= 19.5 || gameHour < 6.0 ? 0x0c1626 : 0x9bc5e8);
+        this.scene.fog.color.setHex(gameHour >= 19.5 || gameHour < 6.0 ? 0x22365a : 0x9bc5e8);
       }
     }
   }

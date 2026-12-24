@@ -114,6 +114,8 @@ export class PrologueMovie {
       video.src = url;
       video.playsInline = true;
       video.preload = 'auto';
+      // 本体の描画ループがまだ無くても字幕と進捗が進むようにする
+      video.addEventListener('timeupdate', () => this.update());
       video.addEventListener('ended', () => this.finish(false));
       video.addEventListener('error', () => this.finish(false));
       this.el?.prepend(video);

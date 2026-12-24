@@ -31,8 +31,11 @@ import { PreyManager } from './prey.js';
 import { HumanSocietyManager } from './society.js';
 import { SoundManager } from './sound.js';
 import { JuiceManager } from './juice.js';
-import { PrologueMovie, hasSeenPrologue } from './prologueMovie.js';
+import { hasSeenPrologue } from './prologueMovie.js';
+import { selection, initSelectionUI, getPrologue, setStartButtonState } from './selectionUI.js';
 import { MobileUIController, getEvolutionSvgIcon } from './mobileUi.js';
+
+const SHADER_DEBUG = new URLSearchParams(window.location.search).has('debug');
 
 class InsectWorldGame {
   constructor() {
@@ -96,7 +99,12 @@ class InsectWorldGame {
     });
     this._buildSelectionUI();
     this.mobileUi = new MobileUIController(this);
-    this._setStartButtonState('loading');
+    if (selection.startRequested) {
+      this._pendingStartSpeciesId = this.selectedSpeciesId;
+      this._setStartButtonState('queued');
+    } else {
+      this._setStartButtonState('loading');
+    }
 
     this.lastTime = performance.now();
     this.lastRawFrameTime = this.lastTime;
@@ -114,18 +122,7 @@ class InsectWorldGame {
   }
 
   _setStartButtonState(state) {
-    const btn = document.getElementById('start-game-btn');
-    if (!btn) return;
-    btn.dataset.ready = state === 'ready' ? '1' : '0';
-    if (state === 'loading') {
-      btn.textContent = '読み込み中…押すと準備でき次第出発する';
-    } else if (state === 'queued') {
-      btn.textContent = '準備でき次第出発する…';
-    } else if (state === 'error') {
-      btn.textContent = '読み込みに失敗した。タップして再読み込み';
-    } else {
-      btn.textContent = 'この昆虫でワールドに出発する ▶';
-    }
+    setStartButtonState(state);
   }
 
   async _initHeavySystems() {
@@ -138,21 +135,10 @@ class InsectWorldGame {
 
       // プロローグムービー: 初回だけ自動再生し、終わったら種選択へ。
       // 2回目以降は種選択画面の「プロローグを見る」から再生する。
-      this.prologue = new PrologueMovie({
-        scene: this.scene,
-        camera: this.camera,
-        worldManager: this.worldManager,
-        soundManager: this.soundManager,
-        onFinish: () => {
-          document.documentElement.classList.remove('prologue-pending');
-          if (!this.isPlaying) {
-            document.getElementById('selection-screen')?.classList.remove('hidden');
-          }
-        }
-      });
-      document.getElementById('prologue-replay-btn')?.addEventListener('click', () => {
-        this.prologue.start();
-      });
+      this.prologue = getPrologue();
+
+      // 初回描画の前にシェーダーを非同期で用意し、待ち時間中もタップに応答する
+      await this.renderer.compileAsync(this.scene, this.camera);
 
       this._isReady = true;
       this._setStartButtonState('ready');
@@ -209,6 +195,8 @@ class InsectWorldGame {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
+    // シェーダーのエラー確認は同期待ちで画面を数秒固めるため、?debug の時だけ行う
+    this.renderer.debug.checkShaderErrors = SHADER_DEBUG;
     this.canvasContainer.appendChild(this.renderer.domElement);
 
     // PMREM環境光は昆虫GLB専用に軽量スタジオドームから生成（初回フレーム描画後に遅延生成して起動時のUI表示を高速化）
@@ -257,6 +245,7 @@ class InsectWorldGame {
     this.previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio, document.body.classList.contains('is-mobile-ui') ? 1 : 2));
     this.previewRenderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.previewRenderer.toneMappingExposure = 1.12;
+    this.previewRenderer.debug.checkShaderErrors = SHADER_DEBUG;
     // プレビューは3点スタジオライトで光沢表現し、重複PMREMコンパイルによる起動遅延を回避
     previewContainer.innerHTML = '';
     previewContainer.appendChild(this.previewRenderer.domElement);
@@ -331,73 +320,16 @@ class InsectWorldGame {
     this.previewScene.add(this.previewModelMesh);
   }
 
-  _renderSpeciesCards() {
-    const cardsContainer = document.getElementById('insect-cards');
-    if (!cardsContainer) return;
-    cardsContainer.innerHTML = '';
-
-    const filtered = Object.values(INSECT_SPECIES).filter((spec) => {
-      if (this.selectedFilter === 'ant') return spec.categoryGroup === 'ant';
-      if (this.selectedFilter === 'other') return spec.categoryGroup !== 'ant';
-      return true;
-    });
-
-    filtered.forEach((spec) => {
-      const card = document.createElement('div');
-      card.className = `insect-card ${spec.id === this.selectedSpeciesId ? 'selected' : ''}`;
-      card.dataset.species = spec.id;
-
-      const wingLabel = spec.hasWings ? '翅あり' : '翅なし';
-      card.innerHTML = `
-        <div class="card-header">
-          <span class="insect-title">${spec.shortName}</span>
-          <span class="insect-badge">${spec.legs}本脚・${wingLabel}</span>
-        </div>
-        <div class="insect-fullname">${spec.name}</div>
-        <div class="insect-ability-box">
-          <div class="ability-title">固有能力: ${spec.ability.name}</div>
-          <div class="ability-desc">${spec.ability.description}</div>
-        </div>
-        <div class="insect-dossier-mini">
-          <div><span class="mini-k">生態</span> ${spec.ecology || ''}</div>
-          <div><span class="mini-k weak">弱点</span> ${spec.weakness || ''}</div>
-        </div>
-        <div class="insect-meta">
-          <span>初期体長: <strong>${formatBodyLength(spec.initialBodyLength)}</strong></span>
-          <span>初期HP: <strong>${spec.maxHp}</strong></span>
-        </div>
-      `;
-
-      card.addEventListener('click', () => {
-        this.selectedSpeciesId = spec.id;
-        if (this._pendingStartSpeciesId) this._pendingStartSpeciesId = spec.id;
-        document.querySelectorAll('.insect-card').forEach((el) => {
-          el.classList.toggle('selected', el.dataset.species === spec.id);
-        });
-        this._updatePreviewModel(spec.id);
-        this._updateSelectedDetailPanel(spec);
-      });
-
-      cardsContainer.appendChild(card);
-    });
-  }
-
+  // カード・タブ・出発ボタンは selectionUI.js が本体より先に結んでいる。ここでは本体側の処理を引き継ぐ。
   _buildSelectionUI() {
-    document.querySelectorAll('#species-filter-tabs .filter-tab').forEach((tab) => {
-      tab.addEventListener('click', () => {
-        this.selectedFilter = tab.dataset.filter || 'all';
-        document.querySelectorAll('#species-filter-tabs .filter-tab').forEach((t) => {
-          t.classList.toggle('active', t === tab);
-        });
-        this._renderSpeciesCards();
-      });
-    });
-
-    this._renderSpeciesCards();
-    this._updateSelectedDetailPanel(INSECT_SPECIES[this.selectedSpeciesId]);
-
-    const startBtn = document.getElementById('start-game-btn');
-    startBtn.addEventListener('click', () => {
+    initSelectionUI();
+    this.selectedSpeciesId = selection.speciesId;
+    selection.onSelect = (spec) => {
+      this.selectedSpeciesId = spec.id;
+      if (this._pendingStartSpeciesId) this._pendingStartSpeciesId = spec.id;
+      this._updatePreviewModel(spec.id);
+    };
+    selection.onStart = () => {
       if (this._initError) {
         window.location.reload();
         return;
@@ -408,7 +340,7 @@ class InsectWorldGame {
         return;
       }
       this.startGame(this.selectedSpeciesId);
-    });
+    };
 
     const respawnBtn = document.getElementById('respawn-btn');
     respawnBtn.addEventListener('click', () => {
@@ -417,23 +349,52 @@ class InsectWorldGame {
 
     const reselectBtn = document.getElementById('reselect-btn');
     reselectBtn.addEventListener('click', () => {
+      this.askReturnToTitle();
+    });
+
+    document.getElementById('reselect-cancel-btn')?.addEventListener('click', () => {
+      this.closeReturnConfirm();
+    });
+    document.getElementById('reselect-ok-btn')?.addEventListener('click', () => {
+      this.closeReturnConfirm();
+      this.mobileUi?.openSettingsModal(false);
       this.returnToTitle();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') this.closeReturnConfirm();
     });
   }
 
-  _updateSelectedDetailPanel(spec) {
-    const titleEl = document.getElementById('preview-species-name');
-    const subEl = document.getElementById('preview-species-sub');
-    const ecoEl = document.getElementById('preview-species-ecology');
-    const abEl = document.getElementById('preview-species-ability');
-    const wkEl = document.getElementById('preview-species-weakness');
-    if (titleEl) titleEl.textContent = spec.name;
-    if (subEl) {
-      subEl.textContent = spec.handlingSummary || `${spec.legs}本脚 / ${spec.hasWings ? '翅あり' : '翅なし'}`;
+  // 押しっぱなし扱いの移動入力を解除する
+  _resetMovementInput() {
+    if (!this.input) return;
+    for (const key of Object.keys(this.input)) {
+      if (typeof this.input[key] === 'boolean') this.input[key] = false;
+      else if (typeof this.input[key] === 'number') this.input[key] = 0;
     }
-    if (ecoEl) ecoEl.textContent = spec.ecology || '';
-    if (abEl) abEl.textContent = `${spec.ability.name} — ${spec.ability.description}`;
-    if (wkEl) wkEl.textContent = spec.weakness || '';
+  }
+
+  isReturnConfirmOpen() {
+    const el = document.getElementById('reselect-confirm');
+    return !!el && !el.classList.contains('hidden');
+  }
+
+  // 戻る操作は必ず確認を挟む。取り消すと元の画面（設定／ゲームオーバー）がそのまま残る。
+  askReturnToTitle() {
+    const el = document.getElementById('reselect-confirm');
+    const ok = document.getElementById('reselect-ok-btn');
+    if (!el || !ok) return;
+    this._resetMovementInput();
+    el.classList.remove('hidden');
+    // 連打の2打目がそのまま確定にならないように、少しの間は押せなくする
+    ok.disabled = true;
+    clearTimeout(this._returnConfirmTimer);
+    this._returnConfirmTimer = setTimeout(() => { ok.disabled = false; }, 600);
+  }
+
+  closeReturnConfirm() {
+    clearTimeout(this._returnConfirmTimer);
+    document.getElementById('reselect-confirm')?.classList.add('hidden');
   }
 
   startGame(speciesId) {
@@ -445,6 +406,7 @@ class InsectWorldGame {
     this._cleanupActiveSession();
 
     this.selectedSpeciesId = speciesId;
+    selection.speciesId = speciesId;
     this.player = new PlayerInsect(this.scene, speciesId);
     this.worldManager.primeChunksAt(
       this.player.position.x,
@@ -2415,6 +2377,12 @@ class InsectWorldGame {
       return;
     }
 
+    // 戻る確認を出している間はゲーム進行を止める（迷っている間に捕食されない）
+    if (this.isReturnConfirmOpen()) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
     // V6: ボス遭遇カットイン中もゲーム進行を止め、カメラだけ動かす
     if (this.bossCutin) {
       if (!this.bossCutin.firstFrameRendered) {
@@ -2506,6 +2474,14 @@ class InsectWorldGame {
     if (this.worldManager) {
       this.worldManager.setTimeOfDay(this.gameHour);
     }
+    this._applyNightExposure();
+  }
+
+  // 夜は露出を上げて、獲物と地形の輪郭を残す。
+  _applyNightExposure() {
+    if (this.renderer) {
+      this.renderer.toneMappingExposure = this.worldManager?.isNight ? 1.15 : 1.05;
+    }
   }
 
   /**
@@ -2517,6 +2493,7 @@ class InsectWorldGame {
     this.weatherTimer = weatherId === 'clear' ? 55.0 : 35.0;
     if (this.worldManager?.applyWeatherAtmosphere) {
       this.worldManager.applyWeatherAtmosphere(weatherId, this.gameHour);
+      this._applyNightExposure();
     }
   }
 }

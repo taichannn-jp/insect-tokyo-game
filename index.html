@@ -26,6 +26,7 @@
   <link rel="modulepreload" href="./js/main.js" />
   <link rel="modulepreload" href="./three/build/three.module.js" />
   <link rel="modulepreload" href="./three/build/three.core.js" />
+  <link rel="modulepreload" href="./js/selectionUI.js" />
   <link rel="modulepreload" href="./js/constants.js" />
   <link rel="modulepreload" href="./js/insects.js" />
   <link rel="modulepreload" href="./js/world.js" />
@@ -449,6 +450,16 @@
         <button id="respawn-btn" class="primary-start-btn">現在の成長段階で復活する</button>
         <button id="reselect-btn" class="secondary-btn">昆虫選択画面へ戻る</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 選択画面へ戻る前の最終確認（誤タップ防止） -->
+  <div id="reselect-confirm" class="reselect-confirm hidden" role="alertdialog" aria-modal="true" aria-labelledby="reselect-confirm-title">
+    <div class="reselect-confirm-box">
+      <h2 id="reselect-confirm-title">昆虫選択へ戻りますか</h2>
+      <p>今の成長段階・ポイント・進化は消えます。</p>
+      <button id="reselect-cancel-btn" class="reselect-keep" type="button">このまま続ける</button>
+      <button id="reselect-ok-btn" class="reselect-leave" type="button">消して選択へ戻る</button>
     </div>
   </div>
 

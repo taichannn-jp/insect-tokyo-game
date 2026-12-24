@@ -425,8 +425,7 @@ export class MobileUIController {
     }
 
     document.getElementById('mob-reselect-btn')?.addEventListener('click', () => {
-      this.openSettingsModal(false);
-      this.game.returnToTitle();
+      this.game.askReturnToTitle();
     });
   }
 

@@ -1,4 +1,7 @@
 // 小さい起動口。重い本体の読み込み失敗を画面に出し、無反応のままにしない。
+import { initSelectionUI, getPrologue, setStartButtonState } from './selectionUI.js';
+import { hasSeenPrologue } from './prologueMovie.js';
+
 window.__insectBootStage = 'loading';
 
 function showBootError(err) {
@@ -24,7 +27,15 @@ window.addEventListener('unhandledrejection', (event) => {
   if (!window.insectGame) showBootError(event.reason);
 });
 
-import('./main.js')
+// 本体より先に選択画面を使えるようにする
+initSelectionUI();
+setStartButtonState('loading');
+
+const mainModule = import('./main.js');
+// 初回は本体を待たずにプロローグを始める（黒画面を出さない。スキップ先の選択画面は操作できる）
+if (!hasSeenPrologue()) getPrologue().start();
+
+mainModule
   .then(() => {
     window.__insectBootStage = 'loaded';
   })
