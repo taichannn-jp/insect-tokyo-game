@@ -705,6 +705,7 @@ export class TextureLibrary {
     tex.generateMipmaps = true;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.anisotropy = this.maxAnisotropy;
+    tex.userData.facade = true; // V7: 日陰の壁が真っ黒にならないよう world 側で持ち上げる目印
     this.proceduralCache.set(cacheKey, tex);
     return tex;
   }

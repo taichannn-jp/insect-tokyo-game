@@ -22,6 +22,8 @@ import { TextureLibrary } from './textures.js';
 
 export { WORLD_BOUNDS };
 
+import { installV7World } from './v7world.js';
+
 export const CHUNK_GRID = {
   cols: 48,
   rows: 44,
@@ -179,6 +181,7 @@ export class WorldManager {
     this._registerFullDestructibleStreetProps();
     this._registerDenseMicroDetailsForAllChunks();
     this._loadPlateauAndOsmOpenData();
+    this.v7 = installV7World(this);
 
     // 初期スポーン周辺（上野公園付近 x:-10, z:-60）を初回フレーム向けにシード更新
     this.primeChunksAt(-10, -60, 0.46, 1);
@@ -217,7 +220,11 @@ export class WorldManager {
         color: 0xd9f99d,
         alphaTest: 0.28,
         side: THREE.DoubleSide,
-        roughness: 0.68
+        roughness: 0.68,
+        // V7: 裏面や日陰で真っ黒な影絵にならないよう、葉の色を少しだけ自己発光させる
+        emissive: 0x4a6b2a,
+        emissiveMap: grassCardTex,
+        emissiveIntensity: 0.7
       }),
       bladeGeo: new THREE.ConeGeometry(0.16, 2.7, 5),
       bladeMat1: new THREE.MeshStandardMaterial({ color: 0x4eb82f, roughness: 0.6 }),
@@ -6485,6 +6492,21 @@ export class WorldManager {
     return this.currentRadii;
   }
 
+  /** V7: 外壁テクスチャを少し自己発光させ、日陰の面でも窓割りと色が読めるようにする */
+  _liftFacades(group) {
+    group.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of [].concat(o.material)) {
+        if (m.userData.facadeLifted || !m.isMeshStandardMaterial || !m.map?.userData?.facade || m.emissive.getHex() !== 0) continue;
+        m.userData.facadeLifted = true;
+        m.emissiveMap = m.map;
+        m.emissive.setHex(0x8a93a3);
+        m.emissiveIntensity = 0.6;
+        m.needsUpdate = true;
+      }
+    });
+  }
+
   /**
    * 単一チャンクのターゲット状態 ('FAR' | 'MID' | 'NEAR') を適用（遅延生成レシピの実行＋表示切替）
    */
@@ -6505,6 +6527,11 @@ export class WorldManager {
       chunk.meshCountMicro = this._countGroupMeshes(chunk.microGroup);
       chunk.meshCountDenseMicro = this._countGroupMeshes(chunk.denseMicroGroup);
       this.streamingStats.builtNearChunks++;
+    }
+    if (newState !== 'FAR') {
+      // 遅延生成した直後（初回描画の前）に一度だけ
+      this._liftFacades(chunk.midLodGroup);
+      this._liftFacades(chunk.nearGroup);
     }
 
     chunk.state = newState;
@@ -7007,6 +7034,8 @@ export class WorldManager {
   isForestOrNatureZone(x, z, pad = 2.0) {
     // 1. 奥羽・北関東広大森林 (z <= -330)
     if (z <= -330 + pad) return true;
+    // V7 北の大森林
+    if (x >= -300 - pad && x <= 260 + pad && z <= -176 + pad) return true;
     // 2. 井の頭公園・武蔵野森林 (x: -360..-175, z: -75..95)
     if (x >= -360 - pad && x <= -175 + pad && z >= -75 - pad && z <= 95 + pad) return true;
     // 3. 上野恩賜公園の樹林・草むらエリア (x: -45..24, z: -158..-18 ※西側幹線道路 x=-52 と秋葉原車道 x>=28 は除外)

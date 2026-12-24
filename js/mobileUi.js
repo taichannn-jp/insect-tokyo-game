@@ -612,6 +612,11 @@ export class MobileUIController {
       }
     }
 
+    const v7 = this.game.worldManager?.v7;
+    if (evoListEl && v7) {
+      evoListEl.insertAdjacentHTML('beforeend', `<li class="ok"><span>発見 ${v7.foundCount()} / ${v7.total}</span><span>屋上 ${v7.state.roofs.size}</span></li>`);
+    }
+
     const bossListEl = document.getElementById('mob-boss-list');
     if (bossListEl) {
       const bosses = player.defeatedBosses || [];

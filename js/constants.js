@@ -1817,6 +1817,58 @@ export const TERRITORY_SYSTEM = {
   }
 };
 
+const STAGE7_GP_PER_E = 60000;
+const STAGE7_MAX_LENGTH = 220;
+
+// V7 指数成長: 1回の食事で体長が exp(MEAL_GROWTH_STEP × 質) 倍になる。30分で約8mm→数十mを狙う。
+export const MEAL_GROWTH_STEP = 0.055;
+
+/** computeGrowthFromGp の逆関数（体長 → そこに達するのに必要なGP） */
+export function gpForBodyLength(length, initialLength = 0.008) {
+  const last = GROWTH_STAGES[GROWTH_STAGES.length - 1];
+  if (length >= last.minLength) {
+    return last.minGp + Math.log(Math.min(length, STAGE7_MAX_LENGTH) / last.minLength) * STAGE7_GP_PER_E;
+  }
+  for (const st of GROWTH_STAGES) {
+    const minL = st.stage === 1 ? initialLength : st.minLength;
+    if (length <= st.maxLength) {
+      const ratio = Math.max(0, (length - minL) / Math.max(1e-6, st.maxLength - minL));
+      return st.minGp + ratio * (st.nextGp - st.minGp);
+    }
+  }
+  return last.minGp;
+}
+
+/** 体長の伸び率（対数）をGPに換算する */
+export function gpForGrowth(currentGp, currentLength, logStep, initialLength) {
+  const target = gpForBodyLength(currentLength * Math.exp(logStep), initialLength);
+  return Math.max(1, Math.round(target - currentGp));
+}
+
+/** 食事の質: 自分の半分以上の相手で1.0前後。小さすぎる相手は腹の足しにならない */
+export function mealQuality(playerLength, preyLength) {
+  const r = preyLength / Math.max(0.001, playerLength);
+  return Math.min(1.45, Math.max(0.015, Math.pow(r / 0.5, 0.9)));
+}
+
+// 消化の頭打ち: 直近1分ほどで伸びすぎると、次の食事の伸びが鈍る（まとめ食いで暴走しない）
+const SATIETY_CAP = 0.4; // 1分あたりに伸びられる上限（体長の対数）
+export const SATIETY_DECAY_SEC = 60;
+// 8mを超えた巨体は消化が追いつかず、上限がゆるやかに下がる（終盤は食べ物が無限にあり、上限に張り付いて220mへ暴走するため）
+const SATIETY_TAPER_FROM_M = 8;
+export function digestStep(player, step) {
+  const full = player.satiety || 0;
+  const cap = SATIETY_CAP * Math.min(1, Math.pow(SATIETY_TAPER_FROM_M / Math.max(0.001, player.bodyLength || 0.008), 0.35));
+  const eff = step * Math.max(0, 1 - full / cap);
+  player.satiety = full + eff;
+  return eff;
+}
+
+/** レベル: 体長が1.6倍になるごとに1上がる */
+export function levelForLength(length, initialLength = 0.008) {
+  return 1 + Math.max(0, Math.floor(Math.log(length / initialLength) / Math.log(1.6) + 1e-9));
+}
+
 /**
  * プレイヤーのGPから現在の成長段階オブジェクトと体長（メートル）を算出する
  */
@@ -1836,9 +1888,9 @@ export function computeGrowthFromGp(gp, initialLength = 0.008) {
     const minL = currentStage.stage === 1 ? initialLength : currentStage.minLength;
     bodyLength = minL + (currentStage.maxLength - minL) * ratio;
   } else {
-    // ステージ7（20000GP〜）：成長上限完全撤廃！どこまでも巨大化（§5-1）
+    // V7: 最終段階も指数関数で伸び続ける（GPが一定量増えるごとに体長がe倍）
     const extraGp = Math.max(0, gp - currentStage.minGp);
-    bodyLength = currentStage.minLength + Math.pow(extraGp, 0.52) * 0.42;
+    bodyLength = Math.min(STAGE7_MAX_LENGTH, currentStage.minLength * Math.exp(extraGp / STAGE7_GP_PER_E));
   }
 
   return {

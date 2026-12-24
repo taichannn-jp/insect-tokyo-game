@@ -8,6 +8,11 @@ import {
   INSECT_SPECIES,
   EVOLUTION_UPGRADES,
   computeGrowthFromGp,
+  levelForLength,
+  SATIETY_DECAY_SEC,
+  MEAL_GROWTH_STEP,
+  digestStep,
+  gpForGrowth,
   computePredationTiming,
   bodyLengthToWorldScale,
   PREDATION_RATING,
@@ -748,13 +753,51 @@ export class PlayerInsect {
     this.effectGroup.add(this.dashEffectMesh);
   }
 
+  /** V7: 建物の壁面に張り付き、左右入力で壁沿いを歩く */
+  _stickToWall(b, lateral, cameraYaw, step) {
+    const pos = this.position;
+    const hw = b.width * 0.5;
+    const hd = b.depth * 0.5;
+    const offset = Math.min(1.2, this.worldScale * 0.3);
+    const dx = pos.x - b.x;
+    const dz = pos.z - b.z;
+    const onXFace = Math.abs(dx) - hw > Math.abs(dz) - hd;
+    const nx = onXFace ? Math.sign(dx) || 1 : 0;
+    const nz = onXFace ? 0 : Math.sign(dz) || 1;
+    // 画面の右方向に近い壁の接線を選ぶ
+    let tx = -nz;
+    let tz = nx;
+    if (Math.cos(cameraYaw) * tx - Math.sin(cameraYaw) * tz < 0) {
+      tx = -tx;
+      tz = -tz;
+    }
+    if (Math.abs(lateral) > 0.2) {
+      pos.x += tx * lateral * step;
+      pos.z += tz * lateral * step;
+    }
+    if (onXFace) {
+      pos.x = b.x + nx * (hw + offset);
+      pos.z = Math.min(b.z + hd, Math.max(b.z - hd, pos.z));
+    } else {
+      pos.z = b.z + nz * (hd + offset);
+      pos.x = Math.min(b.x + hw, Math.max(b.x - hw, pos.x));
+    }
+    this.yaw = Math.atan2(-nx, -nz);
+  }
+
   addGp(amount) {
     const prevStage = this.stageObj.stage;
     this.gp += amount;
+    const prevLevel = this.level || 1;
     const growth = computeGrowthFromGp(this.gp, this.spec.initialBodyLength);
     this.stageObj = growth.stageObj;
     this.bodyLength = growth.bodyLength;
     this.worldScale = bodyLengthToWorldScale(this.bodyLength);
+    this.level = Math.max(prevLevel, levelForLength(this.bodyLength, this.spec.initialBodyLength));
+    // 段階が上がった回は段階の進化選択が出るので、レベル分は重ねない
+    if (this.level > prevLevel && this.stageObj.stage === prevStage) {
+      this.pendingLevelUps = (this.pendingLevelUps || 0) + 1;
+    }
 
     // 捕食で少しHP回復＋エネルギー（満腹度）回復
     this.hp = Math.min(this.maxHp, this.hp + Math.min(18, Math.max(3, amount * 0.15)));
@@ -1324,10 +1367,12 @@ export class PlayerInsect {
       for (const hit of hits) {
         this._buildingImpactCooldowns.set(hit.building.id, cooldownSec);
         if (oncePerSeq) this._hitBuildingsInSeq.add(hit.building.id);
-        this.addGp(hit.gpReward);
+        // V7: 破壊の得点も食事と同じ伸び率換算にする（固定GPだと終盤に体長が暴走する）
+        const gain = gpForGrowth(this.gp, this.bodyLength, digestStep(this, MEAL_GROWTH_STEP * (hit.destroyed ? 0.8 : 0.15)), this.spec.initialBodyLength);
+        this.addGp(gain);
         const icon = iconByCat[hit.category || hit.building?.category || 'building'] || '💥';
         if (hit.destroyed) {
-          collapsedMsg = `${icon}💥【完全破壊】${hit.building.name} を粉砕！ (+${hit.gpReward} GP)`;
+          collapsedMsg = `${icon}💥【完全破壊】${hit.building.name} を粉砕！ (+${gain} GP)`;
         } else if (!hitMsg) {
           hitMsg = `${icon} ${hit.building.name} に損傷！ (残り耐久 ${hit.remainingHp} / ${hit.maxHp})`;
         }
@@ -1863,12 +1908,18 @@ export class PlayerInsect {
     }
 
     // カメラの向きを基準にした移動ベクトル計算（キーボード＋モバイルアナログスティック統合）
+    this.satiety = (this.satiety || 0) * Math.exp(-dt / SATIETY_DECAY_SEC);
     let moveForward = inputState?.stickY || 0;
     let moveRight = inputState?.stickX || 0;
     if (inputState?.forward) moveForward += 1;
     if (inputState?.backward) moveForward -= 1;
     if (inputState?.right) moveRight += 1;
     if (inputState?.left) moveRight -= 1;
+    // V7: 壁を下り切ったら、スティックを一度戻すまで前進しない（押しっぱなしで即登り返さない）
+    if (this.holdAfterDescend) {
+      if (moveForward > 0.15) moveForward = 0;
+      else this.holdAfterDescend = false;
+    }
 
     const inputMag = Math.min(1, Math.hypot(moveForward, moveRight));
     const hasInput = inputMag > 0.04;
@@ -2179,8 +2230,32 @@ export class PlayerInsect {
       }
     }
 
+    // V7: 屋上の端を前進で越えたら、落ちずに壁へ回り込んで下りる（跳躍・飛行中は飛び降りる）
+    let wrapRoof = null;
+    if (!this.isClimbingWall && !this.isUnderground && !this.isPouncing && !this.isFlying() && moveForward > 0.3 && worldManager?.getClimbableAt) {
+      const on = worldManager.getClimbableAt(prevX, prevZ, this.position.y, this.worldScale, false);
+      const b = on?.type === 'building' ? on.building : null;
+      if (
+        b &&
+        b.roofY > Math.max(2, this.worldScale * 1.2) &&
+        Math.abs(this.position.y - b.roofY) < 0.3 &&
+        Math.abs(prevX - b.x) <= b.width * 0.5 &&
+        Math.abs(prevZ - b.z) <= b.depth * 0.5 &&
+        (Math.abs(nextX - b.x) > b.width * 0.5 || Math.abs(nextZ - b.z) > b.depth * 0.5)
+      ) {
+        wrapRoof = b;
+      }
+    }
+
     this.position.x = nextX;
     this.position.z = nextZ;
+    if (wrapRoof) {
+      this.position.y = wrapRoof.roofY - 0.3;
+      this.isClimbingWall = true;
+      this.wallDescend = true;
+    }
+    // スティックを一度戻すまでは「前＝下り」。戻せば通常の「前＝上り」
+    if (!this.isClimbingWall || moveForward < 0.15) this.wallDescend = false;
 
     // 建物・樹木の壁面登攀判定 (§2-2 / UPDATE_1122 §3: 地下階層にいる間は地上ビル・木の登攀判定を完全に無効化)
     // Stage 7 の突進・跳躍・固有能力・疾走体当たり中は壁面へ吸着せず建物・樹木を粉砕突破する
@@ -2204,32 +2279,60 @@ export class PlayerInsect {
     if (
       climbable &&
       this.position.y < 0.45 &&
-      (this.isPouncing || (hasInput && !inputState?.forward))
+      (this.isPouncing || (hasInput && moveForward < 0.35))
     ) {
+      climbable = null;
+    }
+
+    // 壁から離れる向き（屋上の縁から降りる等）では吸い付かない。壁の下端で後ろに引くと離れる
+    if (climbable && !this.isClimbingWall && !this.isClimbingTree) {
+      const c = climbable.type === 'building' ? climbable.building : climbable.tree;
+      if (Math.sin(this.yaw) * (c.x - this.position.x) + Math.cos(this.yaw) * (c.z - this.position.z) <= 0) climbable = null;
+    } else if (climbable && this.position.y < 0.5 && moveForward < -0.3) {
       climbable = null;
     }
 
     if (climbable && !this.isFlying() && !this.isUnderground) {
       const topY = climbable.type === 'building' ? climbable.roofY : climbable.tree.canopyY;
-      const climbSpeed = this.spec.moveSpeed * 1.35 * Math.pow(this.worldScale, 0.45);
+      // V7: 壁を登る手応えが出る速さ（配管を伝うと2.4倍）
+      const climbSpeed = this.spec.moveSpeed * 0.7 * Math.pow(this.worldScale, 0.45);
 
       if (this.position.y < topY - 0.2) {
         // 壁面・樹幹登攀中
         this.isClimbingWall = climbable.type === 'building';
         this.isClimbingTree = climbable.type === 'tree';
 
-        if (inputState?.forward) {
-          this.position.y += climbSpeed * dt;
-        } else if (inputState?.backward) {
-          this.position.y -= climbSpeed * dt;
+        const vert = Math.max(-1, Math.min(1, moveForward)) * (this.wallDescend ? -1 : 1);
+        const lateral = Math.max(-1, Math.min(1, moveRight));
+        const pipeBoost = climbable.type === 'building' && worldManager.isOnPipe?.(climbable.building, this.position.x, this.position.z) ? 2.4 : 1;
+        if (Math.abs(vert) > 0.15) this.position.y += vert * climbSpeed * pipeBoost * dt;
+        this.onPipe = pipeBoost > 1;
+        this.climbWall = climbable.type === 'building' ? climbable.building : null;
+        if (climbable.type === 'building') {
+          this._stickToWall(climbable.building, lateral, cameraYaw, climbSpeed * 0.8 * dt);
         }
         // 壁面登攀中は壁面に吸着し、水平方向の抜け・滑り落ちを防止
         this.velocity.x *= 0.1;
         this.velocity.z *= 0.1;
-        // 壁面を這い登る姿勢（頭を上へ垂直傾斜）
-        this.climbPitch = THREE.MathUtils.lerp(this.climbPitch, -Math.PI * 0.45, 12 * dt);
+        // 壁面を這う姿勢（上りは頭が上、下りは頭が下で背中は外向き）
+        if (this.wallDescend) this.yaw += Math.PI;
+        this.climbPitch = THREE.MathUtils.lerp(this.climbPitch, (this.wallDescend ? 1 : -1) * Math.PI * 0.45, 12 * dt);
+        if (this.wallDescend && this.position.y < 0.7) {
+          this.isClimbingWall = false;
+          this.wallDescend = false;
+          this.holdAfterDescend = true;
+          this.climbPitch = 0;
+        }
       } else {
         // 屋上／樹冠の上に登頂到達！通常歩行へ移行
+        // 登ってきた直後だけ屋上の内側へ乗せる（屋上を歩いている間は縛らない）
+        if (climbable.type === 'building' && this.isClimbingWall) {
+          const b = climbable.building;
+          this.position.x = Math.min(b.x + b.width * 0.5 - 0.6, Math.max(b.x - b.width * 0.5 + 0.6, this.position.x));
+          this.position.z = Math.min(b.z + b.depth * 0.5 - 0.6, Math.max(b.z - b.depth * 0.5 + 0.6, this.position.z));
+          this.position.y = b.roofY;
+          this.pendingRoof = b;
+        }
         this.isClimbingWall = false;
         this.isClimbingTree = false;
         this.climbPitch = THREE.MathUtils.lerp(this.climbPitch, 0, 10 * dt);
@@ -2291,7 +2394,9 @@ export class PlayerInsect {
       const yFollowSpeed = targetY > this.position.y ? 20 : 14;
       this.position.y = THREE.MathUtils.lerp(this.position.y, targetY, yFollowSpeed * dt);
     } else {
-      this.position.y = Math.max(groundY, this.position.y);
+      // 壁にいる間は屋上の上面判定で引き上げない（端から下りられるようにする）
+      const roofSnap = this.isClimbingWall && this.climbWall && groundY === this.climbWall.roofY;
+      if (!roofSnap) this.position.y = Math.max(groundY, this.position.y);
     }
 
     // §5-1 引きずり運搬中（draggingEntity）の獲物をプレイヤーの大顎・背後に追従させ、地下階層も同期

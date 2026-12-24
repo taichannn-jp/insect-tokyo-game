@@ -427,6 +427,7 @@ class InsectWorldGame {
       this.juiceManager,
       this.soundManager
     );
+    this.worldManager.v7.reset();
     this.preyManager.setSocietyManager(this.societyManager);
     this.societyManager.onExterminatorDispatch = (ent) => this._maybeStartDispatchCutin(ent);
     this.preyManager.onExterminatorDispatch = (ent) => this._maybeStartDispatchCutin(ent);
@@ -1050,6 +1051,10 @@ class InsectWorldGame {
       if (sparkleEl) sparkleEl.textContent = '強敵撃破の報酬';
       if (titleEl) titleEl.textContent = `${payload.bossName} を討伐`;
       if (subEl) subEl.textContent = `追加報酬として進化を1つ選ぶ（+${payload.gpEarned} ポイント）`;
+    } else if (payload && payload.source === 'level') {
+      if (sparkleEl) sparkleEl.textContent = 'レベルアップ';
+      if (titleEl) titleEl.textContent = `Lv.${this.player.level}`;
+      if (subEl) subEl.textContent = `体長 ${formatBodyLength(this.player.bodyLength)} まで育った。進化を1つ選ぶ`;
     } else {
       const stageObj = payload && payload.stage ? payload : this.player.stageObj;
       if (sparkleEl) sparkleEl.textContent = '進化の選択';
@@ -1128,8 +1133,24 @@ class InsectWorldGame {
     // 4. V6: カメラ距離を近づけ、昆虫が大きく見えつつ周囲も把握できる距離・位置に調整
     const ws = this.player.worldScale;
     const portraitDistMult = isPortraitMobile ? 1.08 : 1.0;
-    const dist = (1.15 + ws * 4.5) * portraitDistMult;
-    const height = (0.58 + ws * 2.15) * Math.sin(this.cameraPitch + 0.22) * (isPortraitMobile ? 1.05 : 1.0);
+    // V7: 屋上に着いた直後は数秒引いて街を見渡す
+    const roofT = this.player.roofViewTimer || 0;
+    this.player.roofViewTimer = Math.max(0, roofT - dt);
+    const roofZoom = 1 + Math.min(1, roofT) * 2.4;
+    let dist = (1.15 + ws * 4.5) * portraitDistMult * roofZoom;
+    let height = (0.58 + ws * 2.15) * Math.sin(this.cameraPitch + 0.22) * (isPortraitMobile ? 1.05 : 1.0) * roofZoom;
+    // V7: 壁にいる間は壁の外側から正対して見る（カメラが壁にめり込まず、足場と配管が見える）
+    const wall = this.player.isClimbingWall ? this.player.climbWall : null;
+    if (wall) {
+      const dx = this.player.position.x - wall.x;
+      const dz = this.player.position.z - wall.z;
+      const onX = Math.abs(dx) - wall.width * 0.5 > Math.abs(dz) - wall.depth * 0.5;
+      let diff = Math.atan2(onX ? Math.sign(dx) : 0, onX ? 0 : Math.sign(dz)) - this.cameraYaw;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      this.cameraYaw += diff * Math.min(1, 5 * dt);
+      dist = Math.max(4.6, dist * 1.5);
+      height = 0.2;
+    }
 
     const targetCamX = this.player.position.x + Math.sin(this.cameraYaw) * dist * Math.cos(this.cameraPitch);
     const targetCamZ = this.player.position.z + Math.cos(this.cameraYaw) * dist * Math.cos(this.cameraPitch);
@@ -1144,7 +1165,10 @@ class InsectWorldGame {
       targetCamY = Math.min(targetCamY, ceilY - 0.35);
     }
 
-    this.camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), Math.min(1, 16 * dt));
+    const camGoal = new THREE.Vector3(targetCamX, targetCamY, targetCamZ);
+    // V7: 建物に入り込む位置なら、手前まで寄せる
+    if (!this.player.isUnderground) this.worldManager.v7.clipCamera(this.player.position, camGoal);
+    this.camera.position.lerp(camGoal, Math.min(1, 16 * dt));
 
     // 5. 捕食インパクト時のカメラシェイク加算
     if (this.juiceManager && this.juiceManager.shakeRemaining > 0) {
@@ -1179,7 +1203,7 @@ class InsectWorldGame {
     // 2. 成長段階名
     const stageEl = document.getElementById('hud-stage-name');
     if (stageEl) {
-      stageEl.textContent = `Stage ${this.player.stageObj.stage}: ${this.player.stageObj.name}`;
+      stageEl.textContent = `Lv.${this.player.level || 1}　${this.player.stageObj.name}`;
     }
 
     // 3. GPと次段階までのバー
@@ -1587,7 +1611,7 @@ class InsectWorldGame {
 
     // 7.2 V6 現在の進化一覧・討伐済み強敵記録（変化時のみ更新）
     const evoListEl = document.getElementById('hud-evolution-list');
-    const evoKey = JSON.stringify(this.player.evolutionCounts || {});
+    const evoKey = JSON.stringify(this.player.evolutionCounts || {}) + this.worldManager.v7.foundCount() + '/' + this.worldManager.v7.state.roofs.size;
     if (evoListEl && this._lastHudEvoKey !== evoKey) {
       this._lastHudEvoKey = evoKey;
       const counts = this.player.evolutionCounts || {};
@@ -1602,6 +1626,12 @@ class InsectWorldGame {
           })
           .join('');
       }
+      const v7 = this.worldManager.v7;
+      evoListEl.insertAdjacentHTML(
+        'beforeend',
+        `<li class="prey-item unlocked"><span class="prey-label">発見 ${v7.foundCount()} / ${v7.total}</span> <span class="prey-tag ok">屋上 ${v7.state.roofs.size}</span></li>` +
+          v7.foundList().map((d) => `<li class="prey-item unlocked"><span class="prey-label">${d.name}</span></li>`).join('')
+      );
     }
 
     const bossListEl = document.getElementById('hud-boss-list');
@@ -2089,6 +2119,10 @@ class InsectWorldGame {
       ctx.stroke();
     }
 
+    // V7: 見つけた発見だけを小さな点で載せる
+    ctx.fillStyle = '#ffe9a3';
+    for (const d of this.worldManager.v7.foundList()) ctx.fillRect(mapX(d.x) - 1, mapZ(d.z) - 1, 2, 2);
+
     // ラベル候補の優先順：最寄りランドマーク → 全9地域ラベル（必ず全土の地理が読める）→ 代表ランドマーク
     const sortedByDist = [...allJapanPins].sort((a, b) => a.dist - b.dist);
     const nearest = sortedByDist[0];
@@ -2437,6 +2471,13 @@ class InsectWorldGame {
         this.gameHour,
         this.camera
       );
+      this.worldManager.v7.update(effectiveDt, this.player, (msg, stageUp) => this.showEventBanner(msg, stageUp), this.gameHour);
+      // V7: レベル（体長1.6倍ごと）の進化3択
+      const menuOpen = document.getElementById('mob-settings-modal')?.classList.contains('hidden') === false; // 設定を見ている間は割り込まない
+      if (this.player.pendingLevelUps > 0 && !menuOpen && !this.isEvolutionModalOpen()) {
+        this.player.pendingLevelUps = 0;
+        this.showEvolutionModal({ source: 'level' });
+      }
       if (this.societyManager) {
         this.societyManager.update(
           effectiveDt,

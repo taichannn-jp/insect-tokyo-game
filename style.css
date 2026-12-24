@@ -2856,3 +2856,6 @@ body.is-mobile-landscape .mob-action-cluster {
 .reselect-keep{background:var(--moss);color:#14160f;border:none;font-weight:800}
 .reselect-leave{margin-top:14px;background:none;color:var(--bone);border:1px solid var(--rule)}
 .reselect-leave:disabled{opacity:.35;cursor:default}
+
+/* V7: エリア名の大きな表示が出ている間は、通知を下にずらして重ねない */
+body.is-mobile-ui:has(#zone-toast:not(.hidden)) #hud-event-log { translate: 0 128px; }

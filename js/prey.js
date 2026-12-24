@@ -13,8 +13,11 @@ import {
   NAMED_DISTRICT_BOSSES,
   PREY_HUNT_STATES,
   SAFE_START_CONFIG,
-  SURVIVAL_CONFIG
+  SURVIVAL_CONFIG,
+  mealQuality, gpForGrowth, MEAL_GROWTH_STEP,
+  digestStep
 } from './constants.js';
+import { isInDangerZone } from './v7zones.js';
 
 // 将来BlenderのGLTFアセットに差し替えるためのレジストリ
 const customPreyAssetRegistry = new Map();
@@ -999,6 +1002,7 @@ export class PreyManager {
     // 8. V6: 地区ごとの名前のある強い獲物（ボス）を配置
     // ---------------------------------------------------------
     this._spawnDistrictBosses();
+    this.worldManager?.v7?.spawnRareCreatures(this);
 
     console.log(`[PreyManager] Initial population spawned: ${this.entities.length} creatures across 17 Tokyo districts + 9 Japan regions.`);
   }
@@ -1121,6 +1125,13 @@ export class PreyManager {
 
   _getInsectShortName(speciesId) {
     return INSECT_SPECIES[speciesId]?.shortName || '昆虫';
+  }
+
+  isHostile(ent) {
+    if (ent.subType === 'exterminator' || ent.isNamedBoss) return true;
+    if (!ent.isAggressivePredator) return false;
+    if (ent.isUnderground) return true;
+    return isInDangerZone(ent.homeX, ent.homeZ);
   }
 
   spawnEntity(cfg) {
@@ -1972,6 +1983,11 @@ export class PreyManager {
           totalGp: ent.gpValue
         };
 
+    // V7: 得点は「体長が何%伸びるか」から逆算する（相手の大きさ比が質、コンボ等は平方根で加味）
+    const quality = mealQuality(player.bodyLength, ent.bodyLength) * (ent.isNamedBoss ? 3 : ent.rare ? 2 : 1);
+    const bonus = Math.min(1.5, Math.sqrt(rating.multiplier || 1)) * (player.getEvolutionMultiplier?.('growth_efficiency') || 1);
+    const danger = !ent.isUnderground && isInDangerZone(ent.position.x, ent.position.z) ? 1.4 : 1;
+    rating.totalGp = gpForGrowth(player.gp, player.bodyLength, digestStep(player, MEAL_GROWTH_STEP * quality * bonus * danger), player.spec.initialBodyLength);
     const stageUp = player.addGp(rating.totalGp);
     // エネルギー（満腹度）を獲物サイズに応じて大幅回復（§5-2）
     const energyGain = ent.isBossPrey ? 85 : ent.requiredStage >= 3 ? 55 : 32;
@@ -2255,10 +2271,12 @@ export class PreyManager {
       }
 
       const edibleNow = this.canPlayerEat(player, ent);
-      const isThreat = !edibleNow && ent.bodyLength > player.bodyLength * 0.95;
+      // V7: 襲ってくるのは危険地帯の捕食者・駆除隊・名前付きの主だけ。それ以外は大きくても素通りできる
+      const isHostile = this.isHostile(ent);
+      const isThreat = isHostile && !edibleNow && ent.bodyLength > player.bodyLength * 0.95;
       const isEnemyEntity =
         isThreat ||
-        ent.isAggressivePredator ||
+        (isHostile && ent.isAggressivePredator) ||
         ent.subType === 'human' ||
         ent.subType === 'exterminator';
       // 駆除隊員は、捕食可能サイズでも格闘中でも、安全圏・猶予中は視認・攻撃を止める
@@ -2366,7 +2384,7 @@ export class PreyManager {
       const isAttractedToMeal =
         !protectFromThisEnemy &&
         player.isFeeding &&
-        (isThreat || ent.isAggressivePredator) &&
+        (isThreat || (isHostile && ent.isAggressivePredator)) &&
         !ent.isUnderground === !player.isUnderground &&
         (det.detectedByScent || det.detectedBySound || distXZ < 26);
 
@@ -2696,7 +2714,10 @@ export class PreyManager {
         if (edibleNow) {
           // §5-1 接触即死を廃止し、段階制の格闘・拘束・捕食を実行！
           this._engagePreyCombat(player, ent, dt, onEventText, onPlayerDead, camera);
-        } else if (isThreat && !protectFromThisEnemy && player.invincibleTimer <= 0 && !player.isFlying()) {
+        } else if (
+          isThreat && !protectFromThisEnemy && player.invincibleTimer <= 0 && !player.isFlying() &&
+          !player.isClimbingWall && !(player.position.y > 3 && ent.position.y < 1.5)
+        ) {
           // プレイヤーが格上からダメージを受ける（即死廃止・ノックバック・無敵・部位負傷連携）
           const baseDmg = 20 + Math.min(26, ent.bodyLength * 8.5);
           const kLen = Math.hypot(dx, dz) || 1;
