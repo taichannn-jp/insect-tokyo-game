@@ -1,6 +1,9 @@
 // js/main.js
 // ゲームメインループ・昆虫選択画面3Dプレビュー・カメラ制御・HUD更新・入力管理
 
+import { Zukan } from './v8zukan.js';
+import { COASTLINES, RAILWAYS } from './japanGeo.js';
+import { FirstEatCinema } from './v8firsteat.js';
 import * as THREE from 'three';
 import {
   INSECT_SPECIES,
@@ -428,11 +431,21 @@ class InsectWorldGame {
       this.soundManager
     );
     this.worldManager.v7.reset();
+    this.worldManager.town.reset();
     this.preyManager.setSocietyManager(this.societyManager);
     this.societyManager.onExterminatorDispatch = (ent) => this._maybeStartDispatchCutin(ent);
     this.preyManager.onExterminatorDispatch = (ent) => this._maybeStartDispatchCutin(ent);
-    this.preyManager.onBossEncounter = (ent) => this._startBossEncounterCutin(ent);
+    this.zukan ||= new Zukan(this);
+    this.zukan.setup();
+    this.firstEat ||= new FirstEatCinema(this);
+    this.firstEat.reset();
+    this.preyManager.onPreyEaten = (ent) => this.firstEat.onEaten(ent);
+    this.preyManager.onBossEncounter = (ent) => {
+      this.zukan.onEncounter(ent);
+      this._startBossEncounterCutin(ent);
+    };
     this.preyManager.onBossDefeated = (ent, gpEarned) => {
+      this.zukan.onDefeat(ent);
       this.showEvolutionModal({
         source: 'boss',
         bossName: ent.displayName,
@@ -503,6 +516,9 @@ class InsectWorldGame {
 
   _cleanupActiveSession() {
     this._endDispatchCutin();
+    this.zukan?.close();
+    this.zukan?.stopPv();
+    this.firstEat?.reset();
     this._endBossCutin();
     this.evolutionQueue = [];
     document.getElementById('evolution-modal')?.classList.add('hidden');
@@ -858,7 +874,7 @@ class InsectWorldGame {
     const nameEl = document.getElementById('boss-cutin-name');
     const quoteEl = document.getElementById('boss-cutin-quote');
     const skipEl = cutinEl.querySelector('.boss-cutin-skip');
-    if (tagEl) tagEl.textContent = `強敵出現 — ${ent.districtName || '東京'}`;
+    if (tagEl) tagEl.textContent = `特殊個体 — ${ent.districtName || '東京'}`;
     if (nameEl) nameEl.textContent = ent.displayName;
     if (quoteEl) quoteEl.textContent = ent.bossQuote || '「縄張りを荒らす者は許さない」';
     if (skipEl) {
@@ -1167,7 +1183,13 @@ class InsectWorldGame {
 
     const camGoal = new THREE.Vector3(targetCamX, targetCamY, targetCamZ);
     // V7: 建物に入り込む位置なら、手前まで寄せる
-    if (!this.player.isUnderground) this.worldManager.v7.clipCamera(this.player.position, camGoal);
+    if (!this.player.isUnderground) {
+      this.worldManager.v7.clipCamera(this.player.position, camGoal);
+      // V8: 丘の斜面にカメラが埋まらないようにする
+      const v8 = this.worldManager.v8;
+      const mid = v8.heightAt((camGoal.x + this.player.position.x) / 2, (camGoal.z + this.player.position.z) / 2);
+      camGoal.y = Math.max(camGoal.y, v8.heightAt(camGoal.x, camGoal.z) + 0.6, mid * 2 - this.player.position.y + 0.4);
+    }
     this.camera.position.lerp(camGoal, Math.min(1, 16 * dt));
 
     // 5. 捕食インパクト時のカメラシェイク加算
@@ -1538,7 +1560,7 @@ class InsectWorldGame {
         clearTimeout(this._zoneToastTimer);
         this._zoneToastTimer = setTimeout(() => {
           zoneToast.classList.add('hidden');
-        }, 4200);
+        }, 2200);
       }
     }
 
@@ -1650,25 +1672,18 @@ class InsectWorldGame {
       }
     }
 
-    // 7.5 コンボ＆段階評価パネル更新
+    // 7.5 コンボは節目(5・10・25…)に届いた瞬間だけ、画面端に約1秒
     const comboPanel = document.getElementById('hud-combo-container');
-    const comboNumEl = document.getElementById('hud-combo-number');
-    const comboBarEl = document.getElementById('hud-combo-timer-bar');
-    const comboTagEl = document.getElementById('hud-combo-rating');
-    if (comboPanel && comboNumEl && comboBarEl && comboTagEl) {
-      if (this.player.comboCount > 1 && this.player.comboTimer > 0) {
+    const combo = this.player.comboCount;
+    if (combo !== this._lastComboCount) {
+      const last = this._lastComboCount || 0;
+      this._lastComboCount = combo;
+      const reached = [5, 10, 25, 50, 100, 200, 500, 1000].some((n) => last < n && combo >= n);
+      if (reached && comboPanel) {
+        document.getElementById('hud-combo-number').textContent = `${combo}連`;
         comboPanel.classList.remove('hidden');
-        comboNumEl.textContent = `x${this.player.comboCount}`;
-        const ratio = Math.max(0, Math.min(100, (this.player.comboTimer / 4.2) * 100));
-        comboBarEl.style.width = `${ratio}%`;
-
-        let tag = 'COMBO STREAK!';
-        if (this.player.comboCount >= 8) tag = 'APEX PREDATOR!!';
-        else if (this.player.comboCount >= 5) tag = 'FRENZY CHAIN!';
-        else if (this.player.comboCount >= 3) tag = 'GREAT CHAIN!';
-        comboTagEl.textContent = tag;
-      } else {
-        comboPanel.classList.add('hidden');
+        clearTimeout(this._comboTimer);
+        this._comboTimer = setTimeout(() => comboPanel.classList.add('hidden'), 1100);
       }
     }
 
@@ -1923,21 +1938,21 @@ class InsectWorldGame {
     ctx.arc(mapX(-2800), mapZ(2090), Math.max(14, (390 / WORLD_BOUNDS.width) * innerW), 0, Math.PI * 2);
     ctx.fill();
 
-    // 2. 日本列島・全9地域ポリゴン（北海道〜沖縄の実在相対位置シルエット）
-    for (const reg of JAPAN_REGIONS) {
-      if (!reg.polygon || reg.polygon.length < 3) continue;
+    // 2. 実際の海岸線と鉄道(japanGeo.js)
+    ctx.lineWidth = 1;
+    ctx.fillStyle = 'rgba(72, 148, 96, 0.55)';
+    ctx.strokeStyle = 'rgba(226, 232, 190, 0.8)';
+    for (const ring of COASTLINES) {
       ctx.beginPath();
-      reg.polygon.forEach(([rx, rz], idx) => {
-        const mx = mapX(rx);
-        const mz = mapZ(rz);
-        if (idx === 0) ctx.moveTo(mx, mz);
-        else ctx.lineTo(mx, mz);
-      });
+      for (const [rx, rz] of ring) ctx.lineTo(mapX(rx), mapZ(rz));
       ctx.closePath();
-      ctx.fillStyle = reg.mapFill || 'rgba(34, 139, 94, 0.36)';
       ctx.fill();
-      ctx.strokeStyle = reg.mapStroke || 'rgba(148, 163, 184, 0.65)';
-      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(241, 245, 249, 0.55)';
+    for (const [, , stops] of RAILWAYS) {
+      ctx.beginPath();
+      for (const [rx, rz] of stops) ctx.lineTo(mapX(rx), mapZ(rz));
       ctx.stroke();
     }
 
@@ -2364,7 +2379,7 @@ class InsectWorldGame {
       }
     }
 
-    const dt = Math.min(0.05, (now - this.lastTime) * 0.001);
+    const dt = Math.max(0, Math.min(0.05, (now - this.lastTime) * 0.001));
     this.lastTime = now;
 
     // プロローグムービー中は映像が画面を覆うため、3D描画を止めて字幕だけ同期する
@@ -2394,6 +2409,18 @@ class InsectWorldGame {
         this._bgRenderedOnce = true;
         this._lastBgRenderDone = performance.now();
       }
+      return;
+    }
+
+    // 図鑑とPVを見ている間はゲームを止める
+    if (this.zukan?.blocking) {
+      this.zukan.frame(now);
+      return;
+    }
+
+    // 初回捕食カット中もゲームを止める(進化の選択はカットの後)
+    if (this.firstEat?.blocking) {
+      this.firstEat.frame(now);
       return;
     }
 
@@ -2456,6 +2483,8 @@ class InsectWorldGame {
         this.juiceManager,
         (msg, stageUp) => this.showEventBanner(msg, stageUp)
       );
+      // V8: 通りの壁・乗車で主人公の位置を直してから、周囲を更新する
+      this.worldManager.town.update(effectiveDt, this);
       this.worldManager.updateLOD(
         this.player.worldScale,
         this.player.position,
@@ -2487,6 +2516,7 @@ class InsectWorldGame {
         );
       }
       this._updateCamera(dt);
+      this.worldManager.town.camera(this);
       this._updateHUD();
     }
 

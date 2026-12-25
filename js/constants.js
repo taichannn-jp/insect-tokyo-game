@@ -2944,123 +2944,16 @@ export function computePredationTiming(player, ent) {
 }
 
 // ============================================================================
-// V6 地区ごとの名前のある強い獲物（ボス：各地区最低3体）
+// V8 特殊個体は7体だけ(物語と図鑑は v8zukan.js)
 // ============================================================================
 export const NAMED_DISTRICT_BOSSES = [
-  // 1. 上野公園・不忍池 (park_grass)
   { bossId: 'boss_ueno_kabuto', districtId: 'park_grass', districtName: '上野公園', subType: 'beetle', category: 'other_insects', displayName: '公園の主・黒兜', quote: '「この森の樹液は誰にも渡さん」', requiredStage: 2, bodyLength: 0.082, hp: 230, gp: 360, x: 4, z: -115, sched: 'all' },
-  { bossId: 'boss_ueno_gama', districtId: 'park_grass', districtName: '不忍池', subType: 'frog', category: 'small_animals', displayName: '不忍の古ガマ', quote: '「池の底からずっと見ていたぞ」', requiredStage: 3, bodyLength: 0.24, hp: 380, gp: 560, x: 18, z: -20, sched: 'all', color: 0x2f6b3b },
-  { bossId: 'boss_ueno_cat', districtId: 'park_grass', districtName: '上野公園', subType: 'cat', category: 'small_animals', displayName: '谷中の片耳黒猫', quote: '「虫けらが縄張りを荒らすな」', requiredStage: 3, bodyLength: 0.42, hp: 460, gp: 720, x: 34, z: -122, sched: 'all', color: 0x18181b },
-
-  // 2. 秋葉原 (akihabara)
-  { bossId: 'boss_akiba_spider', districtId: 'akihabara', districtName: '秋葉原', subType: 'spider', category: 'other_insects', displayName: '電気街の大蜘蛛', quote: '「ネオンの網からは逃げられん」', requiredStage: 2, bodyLength: 0.072, hp: 220, gp: 340, x: 46, z: -38, sched: 'all' },
-  { bossId: 'boss_akiba_mantis', districtId: 'akihabara', districtName: '秋葉原', subType: 'mantis', category: 'other_insects', displayName: '路地裏の翡翠鎌', quote: '「高架下の影に気をつけろ」', requiredStage: 2, bodyLength: 0.095, hp: 250, gp: 390, x: 34, z: -52, sched: 'all' },
   { bossId: 'boss_akiba_crow', districtId: 'akihabara', districtName: '秋葉原', subType: 'bird', category: 'small_animals', displayName: '万世橋の隻眼カラス', quote: '「光り物は全部オレのものだ」', requiredStage: 3, bodyLength: 0.36, hp: 440, gp: 680, x: 52, z: -26, sched: 'all' },
-
-  // 3. 東京駅・丸の内 (marunouchi)
-  { bossId: 'boss_maru_dragonfly', districtId: 'marunouchi', districtName: '丸の内', subType: 'dragonfly', category: 'other_insects', displayName: '丸の内の銀翼王', quote: '「高層ビルの風を制するのは私だ」', requiredStage: 2, bodyLength: 0.098, hp: 250, gp: 400, x: -6, z: -6, sched: 'all' },
-  { bossId: 'boss_maru_rat', districtId: 'marunouchi', districtName: '丸の内', subType: 'mouse', category: 'small_animals', displayName: '換気口の鉄鼠', quote: '「地下からの抜け道は通さん」', requiredStage: 3, bodyLength: 0.22, hp: 360, gp: 540, x: 16, z: -8, sched: 'all', color: 0x475569 },
-  { bossId: 'boss_maru_dog', districtId: 'marunouchi', districtName: '東京駅前', subType: 'dog', category: 'small_animals', displayName: '行幸通りの番犬', quote: '「ここで騒ぎは起こさせん」', requiredStage: 3, bodyLength: 0.56, hp: 520, gp: 820, x: 24, z: 12, sched: 'all', color: 0x7c2d12 },
-
-  // 4. 商店街・コンビニ・墨田住宅街 (residential / convenience_store)
-  { bossId: 'boss_shop_dog', districtId: 'residential', districtName: '商店街', subType: 'dog', category: 'small_animals', displayName: '商店街の番犬', quote: '「店先を荒らす奴は噛み砕く！」', requiredStage: 3, bodyLength: 0.52, hp: 500, gp: 780, x: 96, z: -26, sched: 'all', color: 0x9a3412 },
-  { bossId: 'boss_shop_cat', districtId: 'residential', districtName: '商店街', subType: 'cat', category: 'small_animals', displayName: '横丁の虎猫親分', quote: '「この路地の魚はおれの分だ」', requiredStage: 3, bodyLength: 0.40, hp: 440, gp: 660, x: 126, z: -12, sched: 'all', color: 0xd97706 },
-  { bossId: 'boss_sumida_beetle', districtId: 'residential', districtName: '墨田街区', subType: 'beetle', category: 'other_insects', displayName: '押上の剛角兜', quote: '「鉄塔の下で鍛えた角を受けろ」', requiredStage: 2, bodyLength: 0.084, hp: 240, gp: 370, x: 142, z: -76, sched: 'all' },
-
-  // 5. 浅草・両国 (asakusa)
-  { bossId: 'boss_asakusa_spider', districtId: 'asakusa', districtName: '浅草', subType: 'spider', category: 'other_insects', displayName: '雷門の鬼蜘蛛', quote: '「軒下の闇に足を踏み入れたな」', requiredStage: 2, bodyLength: 0.076, hp: 230, gp: 350, x: 78, z: -88, sched: 'all' },
-  { bossId: 'boss_asakusa_dog', districtId: 'asakusa', districtName: '浅草', subType: 'dog', category: 'small_animals', displayName: '仲見世の老犬ゴン', quote: '「参道は静かに通ってもらおう」', requiredStage: 3, bodyLength: 0.50, hp: 480, gp: 740, x: 94, z: -82, sched: 'all', color: 0xb45309 },
-  { bossId: 'boss_asakusa_bird', districtId: 'asakusa', districtName: '浅草', subType: 'bird', category: 'small_animals', displayName: '五重塔の黒烏', quote: '「塔の頂からすべて見ているぞ」', requiredStage: 3, bodyLength: 0.35, hp: 420, gp: 640, x: 86, z: -104, sched: 'all' },
-
-  // 6. 芝公園・東京タワー・お台場 (parking_lot)
-  { bossId: 'boss_shiba_crow', districtId: 'parking_lot', districtName: '芝公園', subType: 'bird', category: 'small_animals', displayName: '鉄塔の黒翼王', quote: '「赤い塔は俺たちの見張り台だ」', requiredStage: 3, bodyLength: 0.38, hp: 450, gp: 700, x: 14, z: 48, sched: 'all' },
-  { bossId: 'boss_odaiba_crab', districtId: 'parking_lot', districtName: 'お台場', subType: 'crab', category: 'small_animals', displayName: '湾岸の赤鎧蟹', quote: '「硬い殻とハサミで挟み潰す」', requiredStage: 3, bodyLength: 0.24, hp: 390, gp: 590, x: 132, z: 146, sched: 'all', color: 0xb91c1c },
-  { bossId: 'boss_shiba_cat', districtId: 'parking_lot', districtName: '芝公園', subType: 'cat', category: 'small_animals', displayName: '駐車場の白虎猫', quote: '「車の下はおれの隠れ家だ」', requiredStage: 3, bodyLength: 0.38, hp: 430, gp: 650, x: -24, z: 34, sched: 'all', color: 0xe2e8f0 },
-
-  // 7. 六本木 (roppongi)
-  { bossId: 'boss_roppongi_cat', districtId: 'roppongi', districtName: '六本木', subType: 'cat', category: 'small_animals', displayName: '夜街の黒豹猫', quote: '「夜の六本木は甘い場所じゃない」', requiredStage: 3, bodyLength: 0.44, hp: 480, gp: 750, x: -46, z: 62, sched: 'all', color: 0x09090b },
-  { bossId: 'boss_roppongi_rat', districtId: 'roppongi', districtName: '六本木', subType: 'mouse', category: 'small_animals', displayName: '裏通りの巨鼠王', quote: '「街の底を仕切るのは俺たちだ」', requiredStage: 3, bodyLength: 0.26, hp: 400, gp: 610, x: -34, z: 68, sched: 'all', color: 0x334155 },
-  { bossId: 'boss_roppongi_spider', districtId: 'roppongi', districtName: '六本木', subType: 'spider', category: 'other_insects', displayName: '黄金糸の女帝蜘蛛', quote: '「きらめく罠にようこそ」', requiredStage: 2, bodyLength: 0.078, hp: 235, gp: 365, x: -56, z: 54, sched: 'all' },
-
-  // 8. 駅前（新宿・渋谷）(station_plaza)
-  { bossId: 'boss_station_crow', districtId: 'station_plaza', districtName: '駅前', subType: 'bird', category: 'small_animals', displayName: '駅前のカラス王', quote: '「駅前広場の王者を知らぬのか！」', requiredStage: 3, bodyLength: 0.42, hp: 500, gp: 800, x: -108, z: 80, sched: 'all', color: 0x111827 },
-  { bossId: 'boss_shibuya_dog', districtId: 'station_plaza', districtName: '渋谷駅前', subType: 'dog', category: 'small_animals', displayName: '忠犬の猛番犬', quote: '「ここは一歩も通さない」', requiredStage: 3, bodyLength: 0.56, hp: 540, gp: 850, x: -116, z: 68, sched: 'all', color: 0x92400e },
-  { bossId: 'boss_shinjuku_mantis', districtId: 'station_plaza', districtName: '新宿', subType: 'mantis', category: 'other_insects', displayName: '都庁下の鬼カマキリ', quote: '「ビル風に紛れて斬り捨てる」', requiredStage: 2, bodyLength: 0.098, hp: 260, gp: 410, x: -120, z: -76, sched: 'all' },
-
-  // 9. 豊洲市場 (toyosu)
-  { bossId: 'boss_toyosu_crab', districtId: 'toyosu', districtName: '豊洲市場', subType: 'crab', category: 'small_animals', displayName: '豊洲の大蟹王', quote: '「市場の獲物は一匹残らず挟む！」', requiredStage: 3, bodyLength: 0.28, hp: 430, gp: 680, x: 254, z: 162, sched: 'all', color: 0xdc2626 },
-  { bossId: 'boss_toyosu_gull', districtId: 'toyosu', districtName: '豊洲市場', subType: 'bird', category: 'small_animals', displayName: '埠頭の白翼ウミネコ', quote: '「海の上の獲物はすべて俺のだ」', requiredStage: 3, bodyLength: 0.38, hp: 450, gp: 700, x: 264, z: 150, sched: 'all', color: 0xf1f5f9 },
-  { bossId: 'boss_toyosu_rat', districtId: 'toyosu', districtName: '豊洲市場', subType: 'mouse', category: 'small_animals', displayName: 'セリ場の重装鼠', quote: '「倉庫の主を怒らせたな」', requiredStage: 3, bodyLength: 0.25, hp: 390, gp: 590, x: 244, z: 154, sched: 'all', color: 0x64748b },
-
-  // 10. 品川 (shinagawa)
-  { bossId: 'boss_shinagawa_beetle', districtId: 'shinagawa', districtName: '品川', subType: 'beetle', category: 'other_insects', displayName: '車両基地の鉄甲虫', quote: '「鋼のレールで鍛えた装甲だ」', requiredStage: 2, bodyLength: 0.088, hp: 250, gp: 390, x: 10, z: 156, sched: 'all' },
-  { bossId: 'boss_shinagawa_crow', districtId: 'shinagawa', districtName: '品川', subType: 'bird', category: 'small_animals', displayName: '高架下の古カラス', quote: '「線路の上を飛べると思うな」', requiredStage: 3, bodyLength: 0.36, hp: 430, gp: 660, x: -4, z: 150, sched: 'all' },
-  { bossId: 'boss_shinagawa_dog', districtId: 'shinagawa', districtName: '品川', subType: 'dog', category: 'small_animals', displayName: '港南の荒番犬', quote: '「運河の向こうへ追い返してやる」', requiredStage: 3, bodyLength: 0.54, hp: 510, gp: 790, x: 18, z: 168, sched: 'all', color: 0x451a03 },
-
-  // 11. 池袋 (ikebukuro)
-  { bossId: 'boss_ikebukuro_cat', districtId: 'ikebukuro', districtName: '池袋', subType: 'cat', category: 'small_animals', displayName: '池袋の路地ボス猫', quote: '「裏通りのルールは俺が決める」', requiredStage: 3, bodyLength: 0.44, hp: 480, gp: 740, x: -126, z: -206, sched: 'all', color: 0x27272a },
-  { bossId: 'boss_ikebukuro_crow', districtId: 'ikebukuro', districtName: '池袋', subType: 'bird', category: 'small_animals', displayName: 'サンシャインの大烏', quote: '「ビルの谷間はおれの狩場だ」', requiredStage: 3, bodyLength: 0.38, hp: 450, gp: 690, x: -116, z: -196, sched: 'all' },
-  { bossId: 'boss_ikebukuro_rat', districtId: 'ikebukuro', districtName: '池袋', subType: 'mouse', category: 'small_animals', displayName: '繁華街の巨鼠王', quote: '「闇の王座に挑む気か」', requiredStage: 3, bodyLength: 0.27, hp: 410, gp: 620, x: -134, z: -202, sched: 'all', color: 0x52525b },
-
-  // 12. 井の頭公園 (inokashira)
   { bossId: 'boss_ino_toad', districtId: 'inokashira', districtName: '井の頭公園', subType: 'frog', category: 'small_animals', displayName: '井の頭の主・大ガマ', quote: '「湧水池の静寂を乱す者は誰だ」', requiredStage: 3, bodyLength: 0.25, hp: 400, gp: 610, x: -272, z: 10, sched: 'all', color: 0x15803d },
-  { bossId: 'boss_ino_dragonfly', districtId: 'inokashira', districtName: '井の頭公園', subType: 'dragonfly', category: 'other_insects', displayName: '湧水池の蒼蜻蛉王', quote: '「水面を掠める速度に追いつけるか」', requiredStage: 2, bodyLength: 0.098, hp: 255, gp: 400, x: -268, z: 4, sched: 'all' },
-  { bossId: 'boss_ino_beetle', districtId: 'inokashira', districtName: '井の頭公園', subType: 'beetle', category: 'other_insects', displayName: '武蔵野の大顎兜', quote: '「雑木林の力を思い知れ」', requiredStage: 2, bodyLength: 0.088, hp: 245, gp: 380, x: -282, z: 16, sched: 'all' },
-
-  // 13. 多摩川河川敷 (tamagawa)
-  { bossId: 'boss_tama_dragonfly', districtId: 'tamagawa', districtName: '多摩川河川敷', subType: 'dragonfly', category: 'other_insects', displayName: '河川敷の風王ヤンマ', quote: '「大空の縄張りを賭けて勝負だ」', requiredStage: 2, bodyLength: 0.11, hp: 270, gp: 430, x: -94, z: 292, sched: 'all' },
-  { bossId: 'boss_tama_heron', districtId: 'tamagawa', districtName: '多摩川河川敷', subType: 'bird', category: 'small_animals', displayName: '中州の大青鷺', quote: '「浅瀬に近づく虫は一飲みだ」', requiredStage: 3, bodyLength: 0.46, hp: 500, gp: 780, x: -104, z: 284, sched: 'all', color: 0x94a3b8 },
-  { bossId: 'boss_tama_mantis', districtId: 'tamagawa', districtName: '多摩川河川敷', subType: 'mantis', category: 'other_insects', displayName: 'ススキ原の鎌将軍', quote: '「穂波に潜む双鎌からは逃れられぬ」', requiredStage: 2, bodyLength: 0.096, hp: 250, gp: 390, x: -86, z: 298, sched: 'all' },
-
-  // 14. 地下ネットワーク (drainage_network_zone / subway_tunnel_zone / underground_tunnel 各3体)
-  { bossId: 'boss_ug_frog', districtId: 'drainage_network_zone', districtName: '地下排水路', subType: 'frog', category: 'small_animals', displayName: '排水路の主・白ガマ', quote: '「暗渠の闇で生きてきた主だ」', requiredStage: 3, bodyLength: 0.24, hp: 390, gp: 600, x: 22, z: 48, ug: true, ugY: -8.5, sched: 'all', color: 0xcbd5e1 },
-  { bossId: 'boss_ug_drain_crab', districtId: 'drainage_network_zone', districtName: '地下排水路', subType: 'crab', category: 'small_animals', displayName: '暗渠の蒼甲蟹', quote: '「水路の番人に挑む気か」', requiredStage: 3, bodyLength: 0.22, hp: 360, gp: 550, x: 48, z: -30, ug: true, ugY: -8.5, sched: 'all', color: 0x0ea5e9 },
-  { bossId: 'boss_ug_drain_spider', districtId: 'drainage_network_zone', districtName: '地下排水路', subType: 'spider', category: 'other_insects', displayName: '貯水槽の水蜘蛛王', quote: '「湿った闇から逃がさない」', requiredStage: 2, bodyLength: 0.084, hp: 245, gp: 380, x: 22, z: -14, ug: true, ugY: -8.5, sched: 'all' },
-
   { bossId: 'boss_ug_spider', districtId: 'subway_tunnel_zone', districtName: '地下トンネル', subType: 'spider', category: 'other_insects', displayName: 'メトロの白銀蜘蛛', quote: '「線路の奥で獲物を待っていた」', requiredStage: 2, bodyLength: 0.082, hp: 240, gp: 375, x: -108, z: -58, ug: true, ugY: -10.5, sched: 'all' },
-  { bossId: 'boss_ug_metro_rat', districtId: 'subway_tunnel_zone', districtName: '地下トンネル', subType: 'mouse', category: 'small_animals', displayName: '丸の内地下の鉄鼠王', quote: '「地下道の覇権は譲らぬ」', requiredStage: 3, bodyLength: 0.26, hp: 410, gp: 630, x: 10, z: -4, ug: true, ugY: -10.5, sched: 'all', color: 0x475569 },
-  { bossId: 'boss_ug_metro_beetle', districtId: 'subway_tunnel_zone', districtName: '地下トンネル', subType: 'beetle', category: 'other_insects', displayName: '渋谷地下の黒鋼甲虫', quote: '「鋼鉄のトンネルで鍛えた甲殻だ」', requiredStage: 2, bodyLength: 0.090, hp: 255, gp: 395, x: -108, z: 74, ug: true, ugY: -10.5, sched: 'all' },
-
-  { bossId: 'boss_ug_rat', districtId: 'underground_tunnel', districtName: '地底巣穴', subType: 'mouse', category: 'small_animals', displayName: '土中の古モグラ王', quote: '「この地底は俺の城だ」', requiredStage: 3, bodyLength: 0.24, hp: 395, gp: 610, x: -88, z: -96, ug: true, ugY: -8.0, sched: 'all', color: 0x3f2e21 },
-  { bossId: 'boss_ug_burrow_mantis', districtId: 'underground_tunnel', districtName: '地底巣穴', subType: 'mantis', category: 'other_insects', displayName: '古木根洞の影カマドウマ', quote: '「闇の中で光る刃を受け止めよ」', requiredStage: 2, bodyLength: 0.092, hp: 250, gp: 390, x: -24, z: -84, ug: true, ugY: -8.0, sched: 'all' },
-  { bossId: 'boss_ug_burrow_beetle', districtId: 'underground_tunnel', districtName: '地底巣穴', subType: 'beetle', category: 'other_insects', displayName: '北森地底の漆黒オサムシ', quote: '「根の迷宮は通さない」', requiredStage: 2, bodyLength: 0.088, hp: 245, gp: 380, x: -18, z: -184, ug: true, ugY: -8.0, sched: 'all' },
-
-  // 15. 地方・広域エリア代表ボス（横浜・北海道・東北・中部・関西・中国・四国・九州・沖縄）
-  { bossId: 'boss_yokohama_gull', districtId: 'yokohama_minatomirai', districtName: '横浜みなとみらい', subType: 'bird', category: 'small_animals', displayName: '横浜港の海鳥王', quote: '「赤レンガの空はおれのものだ」', requiredStage: 3, bodyLength: 0.42, hp: 470, gp: 720, x: 64, z: 504, sched: 'all', color: 0xf8fafc },
-  { bossId: 'boss_yokohama_crab', districtId: 'yokohama_minatomirai', districtName: '横浜みなとみらい', subType: 'crab', category: 'small_animals', displayName: '埠頭の大タラバ蟹', quote: '「港の鉄脚を味わってみろ」', requiredStage: 3, bodyLength: 0.28, hp: 420, gp: 640, x: 40, z: 518, sched: 'all', color: 0xea580c },
-  { bossId: 'boss_yokohama_cat', districtId: 'yokohama_minatomirai', districtName: '横浜みなとみらい', subType: 'cat', category: 'small_animals', displayName: '波止場の隻眼猫', quote: '「潮風の中で生き抜いてきた」', requiredStage: 3, bodyLength: 0.42, hp: 460, gp: 700, x: 86, z: 486, sched: 'all', color: 0x64748b },
-
+  { bossId: 'boss_asakusa_dog', districtId: 'asakusa', districtName: '浅草', subType: 'dog', category: 'small_animals', displayName: '仲見世の老犬ゴン', quote: '「参道は静かに通ってもらおう」', requiredStage: 3, bodyLength: 0.50, hp: 480, gp: 740, x: 94, z: -82, sched: 'all', color: 0xb45309 },
   { bossId: 'boss_hokkaido_fox', districtId: 'region_hokkaido', districtName: '北海道', subType: 'dog', category: 'small_animals', displayName: '雪原の銀狐王', quote: '「白銀の大地は越えさせない」', requiredStage: 3, bodyLength: 0.62, hp: 560, gp: 880, x: 760, z: -1550, sched: 'all', color: 0xe2e8f0 },
-  { bossId: 'boss_hokkaido_beetle', districtId: 'region_hokkaido', districtName: '北海道', subType: 'beetle', category: 'other_insects', displayName: '大雪山の凍甲虫', quote: '「北の寒さに鍛えられた外殻だ」', requiredStage: 2, bodyLength: 0.095, hp: 260, gp: 420, x: 560, z: -1315, sched: 'all' },
-  { bossId: 'boss_hokkaido_crow', districtId: 'region_hokkaido', districtName: '北海道', subType: 'bird', category: 'small_animals', displayName: '五稜郭の雪鴉', quote: '「星の砦は俺が見張っている」', requiredStage: 3, bodyLength: 0.40, hp: 460, gp: 720, x: 1120, z: -1600, sched: 'all' },
-
-  { bossId: 'boss_tohoku_beetle', districtId: 'region_tohoku', districtName: '東北', subType: 'beetle', category: 'other_insects', displayName: '蔵王の鬼クワガタ', quote: '「山の主の名を懸けて挑め」', requiredStage: 2, bodyLength: 0.096, hp: 260, gp: 420, x: 370, z: -810, sched: 'all' },
-  { bossId: 'boss_tohoku_dragonfly', districtId: 'region_tohoku', districtName: '東北', subType: 'dragonfly', category: 'other_insects', displayName: '杜の都の翠ヤンマ', quote: '「ケヤキ並木を疾風のごとく飛ぶ」', requiredStage: 2, bodyLength: 0.105, hp: 270, gp: 430, x: 625, z: -800, sched: 'all' },
-  { bossId: 'boss_tohoku_gull', districtId: 'region_tohoku', districtName: '東北', subType: 'bird', category: 'small_animals', displayName: '松島湾の覇者カモメ', quote: '「多島海の空は譲らない」', requiredStage: 3, bodyLength: 0.42, hp: 470, gp: 730, x: 830, z: -855, sched: 'all', color: 0xe2e8f0 },
-
-  { bossId: 'boss_chubu_beetle', districtId: 'region_chubu', districtName: '中部', subType: 'beetle', category: 'other_insects', displayName: '富士麓の嶺兜', quote: '「日本一の山麓を守る角だ」', requiredStage: 2, bodyLength: 0.10, hp: 275, gp: 440, x: -450, z: 275, sched: 'all' },
-  { bossId: 'boss_chubu_crow', districtId: 'region_chubu', districtName: '中部', subType: 'bird', category: 'small_animals', displayName: '金鯱城の黒鳥', quote: '「天守を見下ろすのは俺だけだ」', requiredStage: 3, bodyLength: 0.42, hp: 480, gp: 750, x: -975, z: 270, sched: 'all' },
-  { bossId: 'boss_chubu_rat', districtId: 'region_chubu', districtName: '中部', subType: 'mouse', category: 'small_animals', displayName: '立山の白雪鼠', quote: '「高い峰の厳しさを教えてやる」', requiredStage: 3, bodyLength: 0.25, hp: 400, gp: 610, x: -810, z: -270, sched: 'all', color: 0xf1f5f9 },
-
-  { bossId: 'boss_kansai_frog', districtId: 'region_kansai', districtName: '関西', subType: 'frog', category: 'small_animals', displayName: '琵琶湖の大主ガマ', quote: '「一番大きな湖の主をなめるな」', requiredStage: 3, bodyLength: 0.28, hp: 430, gp: 670, x: -1260, z: 155, sched: 'all', color: 0x22c55e },
-  { bossId: 'boss_kansai_cat', districtId: 'region_kansai', districtName: '関西', subType: 'cat', category: 'small_animals', displayName: '大阪城の虎猫将軍', quote: '「天守の石垣はおれのものや」', requiredStage: 3, bodyLength: 0.46, hp: 490, gp: 760, x: -1525, z: 375, sched: 'all', color: 0xf59e0b },
-  { bossId: 'boss_kansai_spider', districtId: 'region_kansai', districtName: '関西', subType: 'spider', category: 'other_insects', displayName: '京都五重塔の大蜘蛛', quote: '「古都の闇に糸を張り巡らす」', requiredStage: 2, bodyLength: 0.088, hp: 250, gp: 390, x: -1408, z: 230, sched: 'all' },
-
-  { bossId: 'boss_chugoku_crab', districtId: 'region_chugoku', districtName: '中国', subType: 'crab', category: 'small_animals', displayName: '宮島の朱鎧蟹', quote: '「大鳥居の潮は俺が守る」', requiredStage: 3, bodyLength: 0.26, hp: 420, gp: 650, x: -2280, z: 565, sched: 'all', color: 0xdc2626 },
-  { bossId: 'boss_chugoku_dragonfly', districtId: 'region_chugoku', districtName: '中国', subType: 'dragonfly', category: 'other_insects', displayName: '瀬戸内の蒼空ヤンマ', quote: '「島々を渡る風は止められん」', requiredStage: 2, bodyLength: 0.098, hp: 255, gp: 400, x: -1975, z: 652, sched: 'all' },
-  { bossId: 'boss_chugoku_bird', districtId: 'region_chugoku', districtName: '中国', subType: 'bird', category: 'small_animals', displayName: '広島城下の白鷺王', quote: '「水辺の静けさを乱すな」', requiredStage: 3, bodyLength: 0.42, hp: 470, gp: 730, x: -2170, z: 460, sched: 'all', color: 0xf8fafc },
-
-  { bossId: 'boss_shikoku_mantis', districtId: 'region_shikoku', districtName: '四国', subType: 'mantis', category: 'other_insects', displayName: '四国山地の山鎌', quote: '「険しい峰の鎌をかわしてみろ」', requiredStage: 2, bodyLength: 0.10, hp: 265, gp: 415, x: -1820, z: 930, sched: 'all' },
-  { bossId: 'boss_shikoku_dog', districtId: 'region_shikoku', districtName: '四国', subType: 'dog', category: 'small_animals', displayName: '松山城の石垣犬', quote: '「城門の前で食い止める！」', requiredStage: 3, bodyLength: 0.54, hp: 510, gp: 790, x: -2015, z: 865, sched: 'all', color: 0x9a3412 },
-  { bossId: 'boss_shikoku_crab', districtId: 'region_shikoku', districtName: '四国', subType: 'crab', category: 'small_animals', displayName: '鳴門渦潮の剛蟹', quote: '「激しい潮流にも流されぬ殻だ」', requiredStage: 3, bodyLength: 0.27, hp: 430, gp: 660, x: -1585, z: 745, sched: 'all', color: 0xef4444 },
-
-  { bossId: 'boss_kyushu_dog', districtId: 'region_kyushu', districtName: '九州', subType: 'dog', category: 'small_animals', displayName: '熊本城の黒狼犬', quote: '「黒き城壁のごとく立ちはだかる」', requiredStage: 3, bodyLength: 0.58, hp: 540, gp: 840, x: -2835, z: 1035, sched: 'all', color: 0x1e293b },
-  { bossId: 'boss_kyushu_beetle', districtId: 'region_kyushu', districtName: '九州', subType: 'beetle', category: 'other_insects', displayName: '桜島の溶岩兜', quote: '「噴煙を浴びて鍛えた角を見よ」', requiredStage: 2, bodyLength: 0.105, hp: 280, gp: 450, x: -2755, z: 1435, sched: 'all' },
-  { bossId: 'boss_kyushu_crow', districtId: 'region_kyushu', districtName: '九州', subType: 'bird', category: 'small_animals', displayName: '阿蘇草原の大鷹風烏', quote: '「広大なカルデラはおれの空だ」', requiredStage: 3, bodyLength: 0.44, hp: 490, gp: 770, x: -2625, z: 1015, sched: 'all' },
-
-  { bossId: 'boss_okinawa_crab', districtId: 'region_okinawa', districtName: '沖縄', subType: 'crab', category: 'small_animals', displayName: '珊瑚礁のヤシガニ王', quote: '「南国の剛腕で殻ごと砕くぞ」', requiredStage: 3, bodyLength: 0.30, hp: 450, gp: 700, x: -2910, z: 2135, sched: 'all', color: 0x14b8a6 },
-  { bossId: 'boss_okinawa_dragonfly', districtId: 'region_okinawa', districtName: '沖縄', subType: 'dragonfly', category: 'other_insects', displayName: '首里城の紅ヤンマ', quote: '「南の風に乗る翼に敵うかな」', requiredStage: 2, bodyLength: 0.10, hp: 265, gp: 420, x: -2755, z: 2065, sched: 'all' },
-  { bossId: 'boss_okinawa_cat', districtId: 'region_okinawa', districtName: '沖縄', subType: 'cat', category: 'small_animals', displayName: '琉球岬の守猫', quote: '「南の島を好きにはさせない」', requiredStage: 3, bodyLength: 0.42, hp: 470, gp: 720, x: -2605, z: 2155, sched: 'all', color: 0xf59e0b }
+  { bossId: 'boss_okinawa_crab', districtId: 'region_okinawa', districtName: '沖縄', subType: 'crab', category: 'small_animals', displayName: '珊瑚礁のヤシガニ王', quote: '「南国の剛腕で殻ごと砕くぞ」', requiredStage: 3, bodyLength: 0.30, hp: 450, gp: 700, x: -2910, z: 2135, sched: 'all', color: 0x14b8a6 }
 ];
 
 

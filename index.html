@@ -75,6 +75,15 @@
   </div>
 
   <!-- V6: 名前のある強い獲物（ボス）遭遇カットイン（短く、スキップ可） -->
+  <div id="zukan" class="zukan hidden" role="dialog" aria-label="特殊個体図鑑">
+    <div class="zukan-head"><span class="zukan-title">特殊個体図鑑 <span id="zukan-count">0 / 7</span></span><button id="zukan-close" type="button">閉じる</button></div>
+    <div id="zukan-list" class="zukan-list"></div>
+  </div>
+  <div id="zukan-pv" class="zukan-pv hidden">
+    <div class="zukan-pv-bar"><button id="zukan-pv-close" type="button">閉じる</button></div>
+    <div class="zukan-pv-bar zukan-pv-bottom"><div id="zukan-pv-line" class="zukan-pv-line"></div></div>
+  </div>
+
   <div id="boss-cutin" class="boss-cutin hidden" aria-hidden="true">
     <div class="boss-cutin-bar boss-cutin-bar-top">
       <span id="boss-cutin-tag" class="boss-cutin-tag">強敵遭遇</span>
@@ -251,9 +260,7 @@
     <div id="hud-event-log" class="event-log-box hidden"></div>
 
     <div id="hud-combo-container" class="hud-combo-panel hidden">
-      <div id="hud-combo-number" class="combo-number">x3</div>
-      <div class="combo-timer-track"><div id="hud-combo-timer-bar" class="combo-timer-fill" style="width:100%"></div></div>
-      <div id="hud-combo-rating" class="combo-rating-tag"></div>
+      <div id="hud-combo-number" class="combo-number">5連</div>
     </div>
 
     <!-- 記録メニュー：獲物・動き・状況の詳細はここに集約 -->
@@ -290,8 +297,9 @@
           <ul id="hud-prey-list" class="prey-unlock-list"></ul>
           <h3>現在の進化</h3>
           <ul id="hud-evolution-list" class="prey-unlock-list"></ul>
-          <h3>倒した強敵 <span id="hud-boss-count">0体</span></h3>
+          <h3>捕食した特殊個体 <span id="hud-boss-count">0体</span></h3>
           <ul id="hud-boss-list" class="prey-unlock-list"></ul>
+          <button type="button" class="zukan-open-btn" data-open-zukan>特殊個体図鑑を開く</button>
         </div>
       </div>
     </div>
@@ -372,7 +380,8 @@
           </dl>
           <h4 class="mob-subhead">現在の進化</h4>
           <ul id="mob-evolution-list" class="mob-prey-list"></ul>
-          <h4 class="mob-subhead">倒した強敵 (<span id="mob-boss-count">0体</span>)</h4>
+          <button type="button" class="zukan-open-btn" data-open-zukan>特殊個体図鑑を開く</button>
+          <h4 class="mob-subhead">捕食した特殊個体 (<span id="mob-boss-count">0体</span>)</h4>
           <ul id="mob-boss-list" class="mob-prey-list"></ul>
           <button id="mob-reselect-btn" class="mob-secondary-btn" type="button">昆虫選択へ戻る</button>
         </div>

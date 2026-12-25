@@ -2859,3 +2859,77 @@ body.is-mobile-landscape .mob-action-cluster {
 
 /* V7: エリア名の大きな表示が出ている間は、通知を下にずらして重ねない */
 body.is-mobile-ui:has(#zone-toast:not(.hidden)) #hud-event-log { translate: 0 128px; }
+
+/* V8: ポップは小さく画面の端に短く */
+.hud-combo-panel, body.is-mobile-ui .hud-combo-panel { position: fixed; left: auto; right: 10px; top: 30%; bottom: auto; transform: none;
+  background: none; border: 0; padding: 0; box-shadow: none; pointer-events: none; }
+.hud-combo-panel .combo-number, body.is-mobile-ui .hud-combo-panel .combo-number { font-size: 18px; font-weight: 700; opacity: .85; }
+.juice-rating-popup, body.is-mobile-ui .juice-rating-popup { position: fixed; left: auto !important; top: 38% !important; right: 10px; transform: none;
+  animation: none; min-width: 0; padding: 0; background: none; border: 0; box-shadow: none; font-size: 15px; font-weight: 800;
+  text-shadow: 0 1px 4px rgba(0,0,0,.9); pointer-events: none; }
+.juice-gp-popup, .juice-batch-popup, body.is-mobile-ui .juice-batch-popup { font-size: 13px !important; opacity: .85; }
+.juice-batch-popup * { font-size: 13px !important; }
+body.is-mobile-ui .zone-toast { left: 8px; top: 40px; transform: none; text-align: left; max-width: 46vw; }
+body.is-mobile-ui .zone-toast-name { font-size: 13px; border-bottom: 0; }
+body.is-mobile-ui .zone-toast-sub { display: none; }
+body.is-mobile-ui:has(#zone-toast:not(.hidden)) #hud-event-log { translate: 0 48px; } /* 左上のエリア名(最大2行)の下へ */
+
+/* V8: 特殊個体図鑑とPV */
+.zukan { position: fixed; inset: 0; z-index: 400; background: #0c0f0b; color: var(--bone, #f2ecdc); display: flex; flex-direction: column; }
+.zukan.hidden, .zukan-pv.hidden { display: none; }
+.zukan-head { display: flex; justify-content: space-between; align-items: center; padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left)); border-bottom: 1px solid rgba(242,236,220,.2); }
+.zukan-title { font-family: var(--serif, serif); font-size: 18px; font-weight: 700; letter-spacing: .08em; }
+.zukan button, .zukan-pv button, .zukan-open-btn { background: transparent; color: var(--bone, #f2ecdc); border: 1px solid rgba(242,236,220,.45); border-radius: 18px; padding: 7px 16px; font-size: 13px; cursor: pointer; }
+.zukan-open-btn { margin: 8px 0; }
+.zukan-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding: 12px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-content: start; }
+.zukan-card { border: 1px solid rgba(242,236,220,.18); border-radius: 10px; padding: 12px; background: #151a12; }
+.zukan-img { width: 100%; height: auto; border-radius: 6px; background: radial-gradient(circle at 50% 55%, #8d9a7c, #3c4534); }
+.zukan-card h3 { font-family: var(--serif, serif); margin: 8px 0 2px; font-size: 17px; }
+.zukan-card h4 { margin: 10px 0 2px; font-size: 11px; letter-spacing: .14em; color: var(--amber, #e8b34c); }
+.zukan-card p { margin: 0; font-size: 13px; line-height: 1.65; }
+.zukan-place, .zukan-hint { opacity: .7; }
+.zukan-pv-btn { margin-top: 12px; }
+.zukan-pv { position: fixed; inset: 0; z-index: 410; pointer-events: none; }
+.zukan-pv-bar { position: absolute; left: 0; right: 0; top: 0; height: 10%; min-height: 44px; background: #000; display: flex; align-items: center; justify-content: flex-end; padding: env(safe-area-inset-top) 14px 0; }
+.zukan-pv-bar button { pointer-events: auto; }
+.zukan-pv-bottom { top: auto; bottom: 0; height: 17%; min-height: 66px; justify-content: center; padding: 0 16px env(safe-area-inset-bottom); }
+.zukan-pv-line { font-family: var(--serif, serif); color: #f2ecdc; font-size: 17px; letter-spacing: .1em; text-align: center; animation: zukan-line 3.4s ease both; }
+.zukan-pv-line.title { font-size: 26px; font-weight: 700; }
+@keyframes zukan-line { 0% { opacity: 0; } 12%, 88% { opacity: 1; } 100% { opacity: .9; } }
+body.zukan-pv-playing #news-ticker, body.zukan-pv-playing .juice-popup-container, body.zukan-pv-playing #juice-popup-container { display: none !important; }
+
+/* V8 初回捕食カット */
+.first-eat { position: fixed; inset: 0; z-index: 520; touch-action: none; color: #fff; }
+.first-eat.hidden { display: none; }
+.fe-bar { position: absolute; left: 0; right: 0; height: 9vh; background: #000; }
+.fe-top { top: 0; }
+.fe-bottom { bottom: 0; }
+.fe-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.fe-card { position: absolute; left: max(18px, env(safe-area-inset-left)); top: calc(9vh + 12px); opacity: 0; transform: translateX(-14px); transition: opacity .25s, transform .25s; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+.fe-card.show { opacity: 1; transform: none; }
+.fe-kicker { font-size: 13px; letter-spacing: .18em; }
+.fe-name { font-size: 30px; font-weight: 800; border-bottom: 2px solid #fff; padding-bottom: 4px; }
+.first-eat.special .fe-kicker { color: #ffd166; }
+.first-eat.special .fe-name { border-color: #ffd166; }
+.fe-line { position: absolute; left: 6%; right: 6%; bottom: calc(9vh + 14px); text-align: center; font-size: 16px; line-height: 1.6; text-shadow: 0 2px 8px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.9); animation: fe-in .45s ease both; }
+.fe-skip { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: 2.6vh; font-size: 11px; opacity: .6; }
+@keyframes fe-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+body.first-eat-playing > *:not(#first-eat):not(canvas):not(#game-canvas-container):not(script) { visibility: hidden !important; }
+
+/* V8: 夕凪通りのひとこと(下寄り・小さく)と乗車ボタン(半透明の円＋線画) */
+.town-line { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 172px); transform: translateX(-50%); width: max-content; max-width: min(78vw, 420px); padding: 7px 12px; border-radius: 10px; background: rgba(10, 16, 24, 0.55); color: #f1f5f9; font-size: 13px; line-height: 1.5; white-space: pre-line; text-align: center; pointer-events: none; z-index: 60; }
+.town-line.hidden, .ride-panel.hidden, .ride-panel button.hidden { display: none; }
+.ride-panel { position: fixed; right: calc(env(safe-area-inset-right, 0px) + 92px); bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); display: flex; gap: 8px; z-index: 70; }
+.ride-panel button { width: 46px; height: 46px; padding: 10px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.45); background: rgba(15, 23, 32, 0.42); color: #f8fafc; touch-action: none; }
+.ride-panel button svg { width: 100%; height: 100%; display: block; }
+.ride-panel button.is-active { background: rgba(120, 220, 150, 0.35); border-color: #bbf7d0; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .town-line { bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); max-width: 46vw; }
+  body:has(.ride-panel:not(.hidden)) .town-line { left: 40%; max-width: 36vw; }
+  .ride-panel { right: calc(env(safe-area-inset-right, 0px) + 100px); bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); }
+}
+@media (orientation: portrait) {
+  .town-line { bottom: calc(env(safe-area-inset-bottom, 0px) + 200px); }
+  .ride-panel { bottom: calc(env(safe-area-inset-bottom, 0px) + 140px); }
+}
+body.first-eat-playing .town-line, body.first-eat-playing .ride-panel { display: none; }

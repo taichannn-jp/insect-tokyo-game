@@ -23,6 +23,8 @@ import { TextureLibrary } from './textures.js';
 export { WORLD_BOUNDS };
 
 import { installV7World } from './v7world.js';
+import { installV8Terrain } from './v8terrain.js';
+import { installV8Town } from './v8town.js';
 
 export const CHUNK_GRID = {
   cols: 48,
@@ -182,6 +184,8 @@ export class WorldManager {
     this._registerDenseMicroDetailsForAllChunks();
     this._loadPlateauAndOsmOpenData();
     this.v7 = installV7World(this);
+    this.v8 = installV8Terrain(this);
+    this.town = installV8Town(this);
 
     // 初期スポーン周辺（上野公園付近 x:-10, z:-60）を初回フレーム向けにシード更新
     this.primeChunksAt(-10, -60, 0.46, 1);
@@ -888,14 +892,19 @@ export class WorldManager {
     // =========================================================================
     // 0. §6 ミニ日本全土を取り囲む広域海洋ベース（4800×4400＋余白）
     // =========================================================================
-    const oceanWaterTex = this.textures.createWaterTexture(42, 38, 0.55);
-    const oceanGeo = new THREE.PlaneGeometry(6200, 5800);
+    const oceanWaterTex = this.textures.createWaterTexture(95, 92, 0.55);
+    const oceanGeo = new THREE.PlaneGeometry(14000, 14000);
     oceanGeo.rotateX(-Math.PI * 0.5);
     const oceanMat = new THREE.MeshStandardMaterial({
       map: oceanWaterTex,
-      color: 0x0c4a6e,
+      color: 0x58c4e6,
+      emissive: 0x0b3a55,
       roughness: 0.22,
-      metalness: 0.45
+      metalness: 0.45,
+      // 陸(y≈0)との差が0.22しかなく、遠景は深度精度が足りず海が陸を突き抜ける。深度だけ奥へ逃がす
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 8
     });
     const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
     oceanMesh.position.set(-800, -0.22, 200);
@@ -942,32 +951,7 @@ export class WorldManager {
     };
     this.shared.regionBiomeMats = regionBiomeMatMap;
 
-    for (const reg of JAPAN_REGIONS) {
-      if (!reg.polygon || reg.polygon.length < 3) continue;
-      const shape = new THREE.Shape();
-      // Shape は XY 平面。(px, -pz) を rotateX(-Math.PI/2) すると (px, 0, +pz) かつ法線が +Y（上向き）になる
-      reg.polygon.forEach(([px, pz], idx) => {
-        if (idx === 0) shape.moveTo(px, -pz);
-        else shape.lineTo(px, -pz);
-      });
-      shape.closePath();
-
-      const landGeo = new THREE.ShapeGeometry(shape, 1);
-      landGeo.rotateX(-Math.PI * 0.5);
-      // UVをワールド座標ベースでタイリング正規化（テクスチャ伸縮防止）
-      const posAttr = landGeo.attributes.position;
-      const uvAttr = landGeo.attributes.uv;
-      for (let i = 0; i < posAttr.count; i++) {
-        uvAttr.setXY(i, posAttr.getX(i) / 140, posAttr.getZ(i) / 140);
-      }
-      uvAttr.needsUpdate = true;
-
-      const landMat = regionBiomeMatMap[reg.biome] || regionBiomeMatMap.laurel;
-      const landMesh = new THREE.Mesh(landGeo, landMat);
-      landMesh.position.y = reg.id === 'kanto' ? -0.14 : -0.02;
-      landMesh.receiveShadow = true;
-      this.baseTerrainGroup.add(landMesh);
-    }
+    // 列島の地面は v8terrain.js が実際の海岸線の形で作る
 
     // 沖縄：珊瑚礁の浅瀬（エメラルド〜ターコイズの水色で外洋と明確に差別化 §6-2）
     const coralWaterTex = this.textures.getRegionalTexture('coral_water', 4, 4);
@@ -4971,12 +4955,14 @@ export class WorldManager {
     });
     const volcanicMat = new THREE.MeshStandardMaterial({
       map: this.textures.getRegionalTexture('volcanic_rock', 4, 4),
-      color: 0x57534e,
+      color: 0x9a9288,
+      emissive: 0x3a3630,
       roughness: 0.92
     });
     const mountainForestMat = new THREE.MeshStandardMaterial({
       map: this.textures.getRegionalTexture('laurel_ground', 4, 4),
-      color: 0x2f6b32,
+      color: 0x67a85c,
+      emissive: 0x2c4a2a,
       roughness: 0.90
     });
     const glassTowerMat = new THREE.MeshStandardMaterial({
@@ -6532,6 +6518,8 @@ export class WorldManager {
       // 遅延生成した直後（初回描画の前）に一度だけ
       this._liftFacades(chunk.midLodGroup);
       this._liftFacades(chunk.nearGroup);
+      // V8: 丘の上に来る小物は地面の高さへ
+      this.v8?.lift(chunk.root);
     }
 
     chunk.state = newState;
@@ -6806,6 +6794,9 @@ export class WorldManager {
       const altBonus = Math.max(0, playerPos.y) * 9.5;
       this.scene.fog.near = (110 + playerWorldScale * 22 + altBonus * 0.35) * (wCfg.fogNearMult || 1.0);
       this.scene.fog.far = Math.min(1850, (680 + playerWorldScale * 75 + altBonus) * (wCfg.fogFarMult || 1.0));
+      // 巨大化すると near が far を超えて画面が霧一色になるので抑える
+      this.scene.fog.near = Math.min(this.scene.fog.near, this.scene.fog.far * 0.55);
+      this.v8?.update(playerPos, this.scene.fog.far, playerWorldScale);
     }
 
     // 6. 屋内・地下・車内・パイプ内にいるとき天井を半透明化してカメラ視界を確保
@@ -8517,7 +8508,8 @@ export class WorldManager {
       return 0.95;
     }
 
-    return 0;
+    // 15. V8: 丘と谷
+    return this.v8?.heightAt(x, z) || 0;
   }
 
   /**
@@ -8680,6 +8672,7 @@ export class WorldManager {
       return SURFACE_MATERIALS.fallen_leaves;
     }
     if (zoneId === 'japan_ocean') {
+      if (this.v8?.isLand(x, z)) return SURFACE_MATERIALS.fallen_leaves;
       return SURFACE_MATERIALS.water;
     }
 

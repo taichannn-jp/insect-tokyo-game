@@ -116,11 +116,14 @@ export class JuiceManager {
     const customColors = isHighRank ? [0xff0055, 0xffaa00, 0x00ffff, 0xffffff] : null;
     this.spawnPredationBurst(preyPos, preyScale, count, customColors);
 
-    // 4. GP＆段階評価ポップアップ演出
-    if (ratingResult) {
-      this.showPredationRatingPopup(preyPos, ratingResult, camera);
-    } else {
-      this.showGpPopup(preyPos, gpEarned, camera);
+    // 4. ポップアップ: 高評価の札は15秒に1回まで。それ以外は小さな数字を間引いて出す
+    const now = performance.now();
+    if (isHighRank && now - (this._lastRankAt ?? -Infinity) > 15000) {
+      this._lastRankAt = now;
+      this.showPredationRatingPopup(ratingResult);
+    } else if (now - (this._lastGpAt ?? -Infinity) > 1500) {
+      this._lastGpAt = now;
+      this.showGpPopup(preyPos, ratingResult ? ratingResult.totalGp : gpEarned, camera);
     }
   }
 
@@ -245,56 +248,16 @@ export class JuiceManager {
   }
 
   /**
-   * 段階評価・コンボ・ボーナス付きの豪華リッチポップアップ
+   * 高評価の小さな札(画面右端)
    */
-  showPredationRatingPopup(worldPos, ratingResult, camera) {
-    if (!this.hudContainer || !camera) return;
-
-    const tempV = worldPos.clone();
-    tempV.y += 0.45;
-    tempV.project(camera);
-
-    if (tempV.z > 1) return;
-
-    const x = (tempV.x * 0.5 + 0.5) * window.innerWidth;
-    const y = (-(tempV.y * 0.5) + 0.5) * window.innerHeight;
-
+  showPredationRatingPopup(ratingResult) {
+    if (!this.hudContainer) return;
     const el = document.createElement('div');
     el.className = `juice-rating-popup rank-${ratingResult.rank.toLowerCase()}`;
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-
-    // バッジ群のHTML
-    let badgesHtml = '';
-    if (ratingResult.bonuses && ratingResult.bonuses.length > 0) {
-      badgesHtml = `<div class="rating-badges-row">${ratingResult.bonuses
-        .map((b) => `<span class="rating-badge">${b}</span>`)
-        .join('')}</div>`;
-    }
-
-    // コンボ表示HTML
-    let comboHtml = '';
-    if (ratingResult.comboCount > 1) {
-      comboHtml = `<div class="rating-combo-label">COMBO <span class="combo-x">x${ratingResult.comboCount}</span></div>`;
-    }
-
-    el.innerHTML = `
-      <div class="rating-rank-badge" style="color: ${ratingResult.rankObj.color}">
-        ${ratingResult.rankObj.label}
-      </div>
-      ${comboHtml}
-      <div class="rating-gp-row">
-        <span class="gp-plus">+</span>${ratingResult.totalGp} <span class="gp-unit">GP</span>
-        ${ratingResult.multiplier > 1.0 ? `<span class="rating-multiplier">(x${ratingResult.multiplier.toFixed(1)})</span>` : ''}
-      </div>
-      ${badgesHtml}
-    `;
-
+    el.textContent = `${ratingResult.rank}  +${ratingResult.totalGp}`;
+    el.style.color = ratingResult.rankObj.color;
     this.hudContainer.appendChild(el);
-
-    setTimeout(() => {
-      if (el.parentNode) el.parentNode.removeChild(el);
-    }, 1100);
+    setTimeout(() => el.remove(), 900);
   }
 
   showGpPopup(worldPos, gpValue, camera) {

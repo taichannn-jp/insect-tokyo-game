@@ -370,15 +370,6 @@ export const DISCOVERIES = [
   { id: 'river_post', name: '羽根の刺さった杭', kind: 'clue', prop: 'post', x: 108, z: 60, grow: 1 }
 ];
 
-const RARE_CREATURES = [
-  { subType: 'beetle', name: '白い甲虫（珍しい）', x: -168, z: -340, len: 0.03 },
-  { subType: 'mantis', name: '花に化けたカマキリ（珍しい）', x: -68, z: 40, len: 0.055 },
-  { subType: 'dragonfly', name: '青く光るトンボ（珍しい）', x: -236, z: -242, len: 0.07 },
-  { subType: 'spider', name: '銀の巣のクモ（珍しい）', x: 120, z: -262, len: 0.12 },
-  { subType: 'beetle', name: '金のクワガタ（珍しい）', x: 70, z: -366, len: 0.09 },
-  { subType: 'ant', name: '女王を失った大アリ（珍しい）', x: -58, z: -212, len: 0.02 }
-];
-
 function buildProp(kind, g) {
   const r = rng(kind.length * 97 + 3);
   const scatter = (n, rad, fn) => {
@@ -514,7 +505,7 @@ export function installV7World(world) {
       }
     }
     if (!best) return '';
-    return `${compass(best.x - player.position.x, best.z - player.position.z)}の方角に「${best.displayName}」の気配`;
+    return `${compass(best.x - player.position.x, best.z - player.position.z)}の方角に特別な気配`;
   };
 
   return {
@@ -559,12 +550,6 @@ export function installV7World(world) {
       state.warpCooldown = 0;
     },
     spawnRareCreatures(preyManager) {
-      for (const c of RARE_CREATURES) {
-        preyManager.spawnEntity({
-          category: 'other_insects', subType: c.subType, displayName: c.name, requiredStage: c.len > 0.03 ? 2 : 1,
-          bodyLength: c.len, gpValue: 90, x: c.x, z: c.z, rare: true, activeSchedule: 'all', isAggressivePredator: false
-        });
-      }
       // 生まれたての体でも食べられる微小な虫を、街と森じゅうに散らす
       const r = rng(99);
       for (const d of DISTRICT_CHARACTERS) {

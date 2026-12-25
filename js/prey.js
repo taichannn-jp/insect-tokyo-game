@@ -3,6 +3,9 @@
 // 全17地区の超高密度生態系・時間帯生活パターン（昼・夕・夜）・捕食フィードバックジュース管理
 
 import * as THREE from 'three';
+import { buildVoxelHuman, buildVoxelCar } from './v8voxel.js';
+
+let humanSeed = 1;
 import { createInsectModel } from './insects.js';
 import {
   bodyLengthToWorldScale,
@@ -193,37 +196,10 @@ export function createCreaturePrimitiveModel(subType, variantColor = null) {
       root.add(claw);
     }
   } else if (subType === 'human') {
-    // 人間：頭部・胴体・両腕・両脚
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffd1b3, roughness: 0.6 });
-    const shirtMat = new THREE.MeshStandardMaterial({ color: variantColor ?? 0x2b6cb0, roughness: 0.7 });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2d3748, roughness: 0.8 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x221a15, roughness: 0.8 });
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.72, 0.3), shirtMat);
-    torso.position.set(0, 1.05, 0);
-    torso.castShadow = true;
-    root.add(torso);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), skinMat);
-    head.position.set(0, 1.64, 0);
-    root.add(head);
-
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.23, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat);
-    hair.position.set(0, 1.66, -0.02);
-    root.add(hair);
-
-    for (const s of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.7, 8), pantsMat);
-      leg.position.set(s * 0.14, 0.35, 0);
-      root.add(leg);
-
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.62, 8), shirtMat);
-      arm.position.set(s * 0.34, 1.02, 0);
-      root.add(arm);
-      if (s === 1) {
-        root.userData.rightArm = arm;
-      }
-    }
+    // V8: ボクセルの人。服の色ごとに体型・顔・持ち物が変わる
+    const person = buildVoxelHuman({ color: variantColor ?? 0x2b6cb0, seed: humanSeed++ });
+    root.add(person);
+    root.userData.rightArm = person.userData.rightArm;
   } else if (subType === 'exterminator') {
     // 害虫駆除特殊班（Stage 6〜7 エスカレーション §6-1）：防護服・ヘルメット・薬剤タンク・散布ガン
     const suitMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
@@ -267,64 +243,17 @@ export function createCreaturePrimitiveModel(subType, variantColor = null) {
       root.add(arm);
     }
   } else if (subType === 'car') {
-    // 乗用車（セダン／パトカー／オープンカー）：ボディ＋キャビン＋4輪タイヤ
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: variantColor ?? 0x2563eb,
-      roughness: 0.25,
-      metalness: 0.5
-    });
-    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.15, metalness: 0.7 });
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 });
-
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.42, 2.2), bodyMat);
-    chassis.position.set(0, 0.38, 0);
-    chassis.castShadow = true;
-    root.add(chassis);
-
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.38, 1.15), cabinMat);
-    cabin.position.set(0, 0.74, -0.1);
-    root.add(cabin);
-
-    const wheelGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.16, 12);
-    wheelGeo.rotateZ(Math.PI * 0.5);
-    for (const wx of [-0.55, 0.55]) {
-      for (const wz of [-0.68, 0.68]) {
-        const w = new THREE.Mesh(wheelGeo, wheelMat);
-        w.position.set(wx, 0.22, wz);
-        root.add(w);
-      }
-    }
+    // V8: ボクセルの乗用車(座席と運転手が見える)
+    const kind = variantColor === 0xfacc15 ? 'taxi' : variantColor === 0x1e293b || variantColor === 0x18181b ? 'police' : 'sedan';
+    const car = buildVoxelCar(kind, variantColor ?? 0x2563eb);
+    root.add(car);
+    root.userData.seats = car.userData.seats;
   } else if (subType === 'truck') {
-    // 大型トラック・バス・新幹線：運転席キャブ＋コンテナ／車体＋6〜8輪
-    const cabMat = new THREE.MeshStandardMaterial({
-      color: variantColor ?? 0x059669,
-      roughness: 0.3,
-      metalness: 0.4
-    });
-    const cargoMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5, metalness: 0.2 });
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.9 });
-
-    const cargo = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.05, 2.1), cargoMat);
-    cargo.position.set(0, 0.78, -0.35);
-    cargo.castShadow = true;
-    root.add(cargo);
-
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.85, 0.75), cabMat);
-    cab.position.set(0, 0.65, 1.1);
-    cab.castShadow = true;
-    root.add(cab);
-
-    const wheelGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.2, 12);
-    wheelGeo.rotateZ(Math.PI * 0.5);
-    for (const wx of [-0.62, 0.62]) {
-      for (const wz of [-1.0, -0.2, 1.05]) {
-        const w = new THREE.Mesh(wheelGeo, wheelMat);
-        w.position.set(wx, 0.26, wz);
-        root.add(w);
-      }
-    }
+    // V8: ボクセルの大型車
+    const car = buildVoxelCar(variantColor === 0x0284c7 || variantColor === 0xfacc15 ? 'bus' : 'truck', variantColor ?? 0x059669);
+    root.add(car);
+    root.userData.seats = car.userData.seats;
   }
-
   return root;
 }
 
@@ -1664,6 +1593,9 @@ export class PreyManager {
       if (ent.bossRing) {
         newRoot.add(ent.bossRing);
       }
+      if (ent.v8Accessory) {
+        newRoot.add(ent.v8Accessory);
+      }
       if (parent) {
         parent.remove(oldMesh);
         parent.add(newRoot);
@@ -1921,6 +1853,8 @@ export class PreyManager {
   }
 
   _consumeEntity(player, ent, onEventText, camera = null, isSpecialAttack = false, options = {}) {
+    // V8: 初めての相手なら、消える前の姿を専用カットに渡す
+    this.onPreyEaten?.(ent);
     ent.alive = false;
     ent.mesh.visible = false;
     ent.respawnTimer = ent.isNamedBoss ? 180.0 : 10.0;
@@ -2025,7 +1959,8 @@ export class PreyManager {
     const bonusStr = rating.bonuses && rating.bonuses.length > 0 ? ` [${rating.bonuses.join(' ')}]` : '';
     const comboStr = rating.comboCount > 1 ? ` (COMBO x${rating.comboCount}!)` : '';
     const traceStr = eatenSafely ? ' (🌿痕跡なし)' : ' (🩸死骸痕跡発生)';
-    if (!options.isBatchSuction) {
+    // 1匹ごとの帯は出さない。進化と特殊個体の時だけ知らせる
+    if (!options.isBatchSuction && (stageUp || ent.isNamedBoss)) {
       onEventText?.(
         `🍴【${rating.rankObj.label}】${ent.displayName}（${formatBodyLength(ent.bodyLength)}）捕食完了！ +${rating.totalGp} GP / +${energyGain} Energy${comboStr}${bonusStr}${traceStr}`,
         stageUp
