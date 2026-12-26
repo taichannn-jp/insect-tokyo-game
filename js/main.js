@@ -4,6 +4,7 @@
 import { Zukan } from './v8zukan.js';
 import { COASTLINES, RAILWAYS } from './japanGeo.js';
 import { FirstEatCinema } from './v8firsteat.js';
+import { V9 } from './v9.js';
 import * as THREE from 'three';
 import {
   INSECT_SPECIES,
@@ -467,6 +468,8 @@ class InsectWorldGame {
       });
     };
     this.worldManager.preyManager = this.preyManager;
+    this.v9 ||= new V9(this);
+    this.v9.start();
 
     this.cameraYaw = Math.PI;
     this.cameraPitch = 0.36;
@@ -485,20 +488,7 @@ class InsectWorldGame {
     this._lastMinimapDrawTime = 0;
 
     // 開始直後のカメラ位置をプレイヤー背後へ即座に合わせる
-    const ws = this.player.worldScale;
-    const isPortraitMobile = this.mobileUi?.isMobileViewport() && window.innerHeight > window.innerWidth;
-    const dist = (1.15 + ws * 4.5) * (isPortraitMobile ? 1.08 : 1.0);
-    const height = (0.58 + ws * 2.15) * Math.sin(this.cameraPitch + 0.22) * (isPortraitMobile ? 1.05 : 1.0);
-    this.camera.position.set(
-      this.player.position.x + Math.sin(this.cameraYaw) * dist * Math.cos(this.cameraPitch),
-      this.player.position.y + height,
-      this.player.position.z + Math.cos(this.cameraYaw) * dist * Math.cos(this.cameraPitch)
-    );
-    this.camera.lookAt(
-      this.player.position.x,
-      this.player.position.y + (isPortraitMobile ? ws * 0.16 : ws * 0.34),
-      this.player.position.z
-    );
+    this._updateCamera(1);
 
     document.getElementById('selection-screen').classList.add('hidden');
     document.getElementById('hud-overlay').classList.remove('hidden');
@@ -516,6 +506,7 @@ class InsectWorldGame {
 
   _cleanupActiveSession() {
     this._endDispatchCutin();
+    this.v9?.stop();
     this.zukan?.close();
     this.zukan?.stopPv();
     this.firstEat?.reset();
@@ -1133,35 +1124,40 @@ class InsectWorldGame {
       let diff = desiredYaw - this.cameraYaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      const followRate = this.mobileUi?.isMobileViewport() && this.mobileUi.pattern === 'pattern_b' ? 4.8 : 3.2;
+      const followRate = this.mobileUi?.isMobileViewport() && this.mobileUi.pattern === 'pattern_b' ? 2.5 : 2.0;
       this.cameraYaw += diff * Math.min(1.0, followRate * dt);
     }
 
     // 3. ダイナミックFOV（速度感・疾走感の演出）
     const horizSpeed = Math.hypot(this.player.velocity.x, this.player.velocity.z);
-    const speedRatio = Math.min(1.0, horizSpeed / (this.player.spec.moveSpeed * 2.2));
+    // V9 追記5: 大きさで速さが伸びる分を分母に入れ、視野の加算は最大6°
+    const sizeFactor = Math.pow(Math.max(1, this.player.worldScale / 0.46), 0.48);
+    const speedRatio = Math.min(1.0, horizSpeed / (this.player.spec.moveSpeed * sizeFactor));
     const isPortraitMobile = this.mobileUi?.isMobileViewport() && window.innerHeight > window.innerWidth;
-    const baseFov = isPortraitMobile ? 58 : 56;
-    const targetFov = baseFov + speedRatio * 10;
+    const baseFov = isPortraitMobile ? 74 : 56;
+    const targetFov = baseFov + speedRatio * 6;
     this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, 5 * dt));
     this.camera.updateProjectionMatrix();
 
-    // 4. V6: カメラ距離を近づけ、昆虫が大きく見えつつ周囲も把握できる距離・位置に調整
+    // 4. 距離は大きさに比例させ、縦画面は1.5倍引く
     const ws = this.player.worldScale;
-    const portraitDistMult = isPortraitMobile ? 1.08 : 1.0;
+    const portraitDistMult = isPortraitMobile ? 1.5 : 1.0;
     // V7: 屋上に着いた直後は数秒引いて街を見渡す
     const roofT = this.player.roofViewTimer || 0;
     this.player.roofViewTimer = Math.max(0, roofT - dt);
     const roofZoom = 1 + Math.min(1, roofT) * 2.4;
-    let dist = (1.15 + ws * 4.5) * portraitDistMult * roofZoom;
-    let height = (0.58 + ws * 2.15) * Math.sin(this.cameraPitch + 0.22) * (isPortraitMobile ? 1.05 : 1.0) * roofZoom;
+    let dist = (0.7 + ws * 4.8) * portraitDistMult * roofZoom;
+    const lookAtYOffset = isPortraitMobile ? ws * 0.16 : ws * 0.34;
+    // 俯角: 小さい時は13.5°、巨大な時は9°(ドラッグした分は足す)
+    const depress = THREE.MathUtils.lerp(0.236, 0.157, THREE.MathUtils.clamp((ws - 1) / 12, 0, 1)) + (this.cameraPitch - 0.36);
+    let height = lookAtYOffset + Math.tan(THREE.MathUtils.clamp(depress, -0.1, 1.2)) * dist * Math.cos(this.cameraPitch);
     // V7: 壁にいる間は壁の外側から正対して見る（カメラが壁にめり込まず、足場と配管が見える）
     const wall = this.player.isClimbingWall ? this.player.climbWall : null;
     if (wall) {
       const dx = this.player.position.x - wall.x;
       const dz = this.player.position.z - wall.z;
       const onX = Math.abs(dx) - wall.width * 0.5 > Math.abs(dz) - wall.depth * 0.5;
-      let diff = Math.atan2(onX ? Math.sign(dx) : 0, onX ? 0 : Math.sign(dz)) - this.cameraYaw;
+      let diff = Math.atan2(onX ? Math.sign(dx) : 0, onX ? 0 : Math.sign(dz)) + 0.6 - this.cameraYaw;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       this.cameraYaw += diff * Math.min(1, 5 * dt);
       dist = Math.max(4.6, dist * 1.5);
@@ -1184,13 +1180,18 @@ class InsectWorldGame {
     const camGoal = new THREE.Vector3(targetCamX, targetCamY, targetCamZ);
     // V7: 建物に入り込む位置なら、手前まで寄せる
     if (!this.player.isUnderground) {
-      this.worldManager.v7.clipCamera(this.player.position, camGoal);
+      this.worldManager.v7.clipCamera(this.player.position, camGoal, ws > 2 ? ws : 0);
       // V8: 丘の斜面にカメラが埋まらないようにする
       const v8 = this.worldManager.v8;
       const mid = v8.heightAt((camGoal.x + this.player.position.x) / 2, (camGoal.z + this.player.position.z) / 2);
       camGoal.y = Math.max(camGoal.y, v8.heightAt(camGoal.x, camGoal.z) + 0.6, mid * 2 - this.player.position.y + 0.4);
     }
-    this.camera.position.lerp(camGoal, Math.min(1, 16 * dt));
+    // V9 追記5: 追従は前後左右7/秒、上下3.5/秒。瞬間移動した時はすぐ追いつく
+    if (this.camera.position.distanceTo(camGoal) > dist * 3 + 30) this.camera.position.copy(camGoal);
+    const flat = Math.min(1, 7 * dt);
+    this.camera.position.x += (camGoal.x - this.camera.position.x) * flat;
+    this.camera.position.z += (camGoal.z - this.camera.position.z) * flat;
+    this.camera.position.y += (camGoal.y - this.camera.position.y) * Math.min(1, 3.5 * dt);
 
     // 5. 捕食インパクト時のカメラシェイク加算
     if (this.juiceManager && this.juiceManager.shakeRemaining > 0) {
@@ -1198,11 +1199,10 @@ class InsectWorldGame {
     }
 
     // 6. 移動先を見通す先行注視（スマホ縦では下部ボタン群と重ならない位置に昆虫を収める）
-    const lookAtYOffset = isPortraitMobile ? ws * 0.16 : ws * 0.34;
     const lookAtTarget = new THREE.Vector3(
-      this.player.position.x + this.player.velocity.x * 0.12,
+      this.player.position.x + this.player.velocity.x * 0.25,
       this.player.position.y + lookAtYOffset,
-      this.player.position.z + this.player.velocity.z * 0.12
+      this.player.position.z + this.player.velocity.z * 0.25
     );
     this.camera.lookAt(lookAtTarget);
   }
@@ -2424,6 +2424,9 @@ class InsectWorldGame {
       return;
     }
 
+    // V9: PV・報道・写真の間はゲームを止める
+    if (this.v9?.frame(now)) return;
+
     // カットイン中はゲーム進行を止め、カメラだけを動かす（操作不能の間に被弾しない）
     if (this.dispatchCutin) {
       // 実時間で進める（低FPSでも2.4秒で確実に終わる）
@@ -2485,6 +2488,7 @@ class InsectWorldGame {
       );
       // V8: 通りの壁・乗車で主人公の位置を直してから、周囲を更新する
       this.worldManager.town.update(effectiveDt, this);
+      this.v9?.update(effectiveDt);
       this.worldManager.updateLOD(
         this.player.worldScale,
         this.player.position,

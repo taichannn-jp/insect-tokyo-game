@@ -1066,7 +1066,9 @@ export class PreyManager {
   spawnEntity(cfg) {
     const isInsect = Boolean(INSECT_SPECIES[cfg.subType]);
     let meshRoot;
-    if (isInsect) {
+    if (cfg.prebuiltMesh) {
+      meshRoot = cfg.prebuiltMesh;
+    } else if (isInsect) {
       const m = createInsectModel(cfg.subType, { isPrey: true });
       meshRoot = m.root;
     } else {
@@ -1420,7 +1422,7 @@ export class PreyManager {
 
   canPlayerEat(player, ent, bonusSizeAllowance = 1.0, isSpecialAttack = false) {
     if (!ent.alive) return false;
-    if (ent.vehicleState === 'collapsed') return false;
+    if (ent.vehicleState === 'collapsed' || ent.life?.hidden) return false;
     // スタンまたはクモの巣拘束中は+1ステージ格上まで捕食可能
     const isStunnedOrTrapped = ent.stunnedTimer > 0 || ent.trappedTimer > 0;
     const stageAllowance = isStunnedOrTrapped || isSpecialAttack ? 1 : 0;
@@ -2150,7 +2152,7 @@ export class PreyManager {
 
       // 近傍（距離55以内）のみ足元ステータスリングを表示してドローコール最適化
       const isVeryClose = distXZ < 55;
-      ent.mesh.visible = true;
+      ent.mesh.visible = !ent.life?.hidden;
       ent.statusRing.visible = isVeryClose;
       if (ent.bossRing) ent.bossRing.visible = isVeryClose;
       activeRenderedPrey++;
@@ -2383,6 +2385,8 @@ export class PreyManager {
       } else if (ent.isSleeping) {
         // 睡眠中は移動停止（物陰や幹でじっと休眠）
         ent.mesh.rotation.z = 0;
+      } else if (ent.life?.active) {
+        // V9: 住人と町の車は暮らし(v9life / v8town)の側が動かす
       } else if (ent.category === 'cars' || ent.category === 'trucks') {
         // R1: Stage 7 破壊済みの車両残骸は路上で横転・大破状態を持続し、一定時間または遠距離で掃除・リスポーン
         if (ent.vehicleState === 'collapsed') {

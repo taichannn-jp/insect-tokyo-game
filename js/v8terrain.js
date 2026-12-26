@@ -1055,6 +1055,12 @@ export function installV8Terrain(world) {
     return { ...cfg, inst, key: '' };
   });
   const dummy = new THREE.Object3D();
+  const paved = [];
+  const pave = (x0, x1, z0, z1) => {
+    paved.push([x0, x1, z0, z1]);
+    for (const s of scatter) s.key = '';
+  };
+  const onPave = (x, z) => paved.some((r) => x > r[0] && x < r[1] && z > r[2] && z < r[3]);
   const layScatter = (s, px, pz, scale) => {
     const k = Math.min(9, Math.max(1, scale)); // 体に合わせて敷く範囲を広げる
     const cell = s.cell * Math.sqrt(k);
@@ -1074,7 +1080,7 @@ export function installV8Terrain(world) {
         const i = Math.round((x - WORLD_BOUNDS.minX) / CELL);
         const m = Math.round((z - WORLD_BOUNDS.minZ) / CELL);
         const idx = m * NX + i;
-        if (inCore(x, z) || !kinds[idx] || riverD[idx] < 11 || roadD[idx] < 5) continue;
+        if (inCore(x, z) || !kinds[idx] || riverD[idx] < 11 || roadD[idx] < 5 || onPave(x, z)) continue;
         dummy.position.set(x, heightAt(x, z), z);
         dummy.rotation.set(0, hash(gx + 3, gz) * 6.28, 0);
         dummy.scale.setScalar(s.size * (0.45 + hash(gx, gz + 7) * 0.9) * Math.sqrt(k));
@@ -1143,5 +1149,5 @@ export function installV8Terrain(world) {
   };
 
   const stats = { coastRings: COASTLINES.length, cities: towns.length, buildings, villages: villages.length, houses, roads: roads.length, railways: rails.length, rivers: RIVERS.length, tiles: tileList.length };
-  return { heightAt, isLand: landAt, update, lift, setScatterVisible, stats };
+  return { heightAt, isLand: landAt, update, lift, setScatterVisible, pave, stats };
 }

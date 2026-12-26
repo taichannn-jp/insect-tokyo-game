@@ -2068,15 +2068,17 @@ export class PlayerInsect {
     if (this.isFeeding) {
       maxSpeed = 0;
     }
+    // V9 追記4: 地上の速さは人を操作するゲームに寄せて抑える(列島を渡る高空巡航はそのまま)
+    if (!this.isHighAltitudeCruising) maxSpeed *= 0.6;
     this.lastEffectiveMaxSpeed = maxSpeed;
 
     // 慣性・旋回係数（V6: 初動立ち上がりと旋回追従を改善し、入力遅延感を減らす）
     const massInertiaDamp = 1.0 / (1.0 + Math.max(0, this.worldScale - 0.5) * 0.06);
     const gripMult = this.surfaceMaterial ? this.surfaceMaterial.gripMult : 1.0;
     const legTurnMult = this.injuries.legs ? SURVIVAL_CONFIG.injuryTypes.legs.turnMult : 1.0;
-    const effectiveTurnSpeed = this.spec.turnSpeed * 1.38 * modeCfg.turnMult * legTurnMult * Math.max(0.6, massInertiaDamp);
-    const effectiveAccel = this.spec.acceleration * 1.48 * evoMoveMult * modeCfg.accelMult * gripMult * Math.max(0.55, massInertiaDamp);
-    const effectiveFriction = this.spec.friction * 1.15 * gripMult * Math.max(0.6, massInertiaDamp);
+    const effectiveTurnSpeed = this.spec.turnSpeed * 2.2 * modeCfg.turnMult * legTurnMult * Math.max(0.6, massInertiaDamp);
+    const effectiveAccel = this.spec.acceleration * 1.85 * evoMoveMult * modeCfg.accelMult * gripMult * Math.max(0.55, massInertiaDamp);
+    const effectiveFriction = this.spec.friction * 2.0 * gripMult * Math.max(0.6, massInertiaDamp);
 
     if (this.isFeeding) {
       this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, 0, 14 * dt);
@@ -2112,7 +2114,7 @@ export class PlayerInsect {
       // 初速立ち上がりを引き上げ、入力してから動き出すまでの遅れを減らす
       const curHorizSpd = Math.hypot(this.velocity.x, this.velocity.z);
       const startupBoost = curHorizSpd < maxSpeed * 0.45 ? 1.85 : 1.0;
-      const analogThrottle = inputMag >= 0.85 ? 1.0 : Math.max(0.48, Math.pow(inputMag, 0.72));
+      const analogThrottle = inputMag >= 0.92 ? 1.0 : Math.max(0.24, Math.pow(inputMag, 1.5));
       const targetVx = Math.sin(this.yaw) * maxSpeed * analogThrottle;
       const targetVz = Math.cos(this.yaw) * maxSpeed * analogThrottle;
       const cutbackAccelBoost = isSharpCutback ? 1.45 : 1.0;
@@ -2316,7 +2318,7 @@ export class PlayerInsect {
         this.velocity.z *= 0.1;
         // 壁面を這う姿勢（上りは頭が上、下りは頭が下で背中は外向き）
         if (this.wallDescend) this.yaw += Math.PI;
-        this.climbPitch = THREE.MathUtils.lerp(this.climbPitch, (this.wallDescend ? 1 : -1) * Math.PI * 0.45, 12 * dt);
+        this.climbPitch = THREE.MathUtils.lerp(this.climbPitch, (this.wallDescend ? 1 : -1) * Math.PI * 0.5, 12 * dt);
         if (this.wallDescend && this.position.y < 0.7) {
           this.isClimbingWall = false;
           this.wallDescend = false;
@@ -2576,6 +2578,7 @@ export class PlayerInsect {
 
   syncTransform() {
     this.mesh.position.copy(this.position);
+    this.mesh.rotation.order = 'YXZ';
     this.mesh.rotation.y = this.yaw;
     this.mesh.rotation.x = this.climbPitch !== 0 ? this.climbPitch : (this.isCharging() ? 0.22 : 0);
     this.mesh.scale.setScalar(this.worldScale);

@@ -916,7 +916,7 @@ export class HumanSocietyManager {
       this.timeSinceLastVisual += dt;
       if (this.activeWitnessCalls.length > 0 && !player.isUnderground && !stealth.isStealthed) {
         this.responsePhase = 'witness_calling';
-      } else if (this.wantedScore > 0) {
+      } else if (this.wantedScore > 0 && !this.emergencyLock) { // V9 追記9: 緊急事態中は下がらない
         this.responsePhase =
           this.timeSinceLastVisual < HUMAN_SOCIETY_CONFIG.decays.lostSightGraceSec ? 'searching' : 'evading';
 

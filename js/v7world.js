@@ -515,12 +515,14 @@ export function installV7World(world) {
     total: DISCOVERIES.length,
     foundCount: () => state.found.size,
     foundList: () => DISCOVERIES.filter((d) => state.found.has(d.id)),
-    clipCamera(from, to) {
+    clipCamera(from, to, minHeight = 0) {
       const near = world._queryChunkBuckets(world.climbableBuckets, (from.x + to.x) / 2, (from.z + to.z) / 2, Math.hypot(to.x - from.x, to.z - from.z) + 4);
       if (!near.length) return;
       let safe = 1;
       for (const b of near) {
         if (b.state === 'collapsed') continue;
+        // V9: 巨大化した自分より低い建物は視界を塞がないので寄せない
+        if (b.roofY < from.y + minHeight) continue;
         // 自分が建物の中・通り抜けられる門の中にいる場合は除く
         if (Math.abs(from.x - b.x) < b.width * 0.5 && Math.abs(from.z - b.z) < b.depth * 0.5 && from.y < b.roofY - 0.5) continue;
         for (let i = 1; i <= 16; i++) {

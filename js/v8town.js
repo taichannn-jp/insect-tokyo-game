@@ -77,6 +77,29 @@ function textPlane(text, w, h, bg, fg) {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
 }
 
+// V9: 鳥居(x=-29)の梁と柱がカメラの目の前に来ると画面が赤一色になるので、手前まで寄せる
+const TORII = [
+  { x: -29, y0: 9.4, y1: 11.2, z0: -6, z1: 10 },
+  { x: -29, y0: 0, y1: 10, z0: -5.8, z1: -5 },
+  { x: -29, y0: 0, y1: 10, z0: 9, z1: 9.8 }
+];
+function clipTorii(from, cam) {
+  const dx = cam.x - from.x;
+  for (const b of TORII) {
+    // 梁より向こう側にカメラがある(または梁のすぐ近くにいる)時だけ調べる
+    const side = Math.sign(from.x - b.x) || 1;
+    if ((cam.x - b.x) * side > 2.2 || Math.abs(dx) < 0.01) continue;
+    const t = Math.min(1, (b.x - from.x) / dx);
+    if (t <= 0) continue;
+    const y = from.y + (cam.y - from.y) * t;
+    const z = from.z + (cam.z - from.z) * t;
+    if (y < b.y0 - 1.5 || y > b.y1 + 1.5 || z < b.z0 - 0.5 || z > b.z1 + 0.5) continue;
+    const k = (b.x + side * 2.2 - from.x) / dx;
+    if (k >= 0.3 && k < 1) cam.lerpVectors(from, cam.clone(), k);
+    else if (k < 0.3) cam.y = Math.max(cam.y, b.y1 + 2.5);
+  }
+}
+
 export function installV8Town(world) {
   const root = new THREE.Group();
   root.name = 'v8-town';
@@ -360,6 +383,12 @@ export function installV8Town(world) {
   }
 
   function say(text, seconds = 4.2) {
+    if (api.feed) {
+      // V9: 声は1か所の欄に集める
+      state.lineUntil = state.time + seconds;
+      api.feed(text);
+      return;
+    }
     if (!ui) return;
     ui.line.textContent = text;
     ui.line.classList.remove('hidden');
@@ -394,7 +423,7 @@ export function installV8Town(world) {
   function vehicles(game) {
     const list = [kei, ...cars].map((c) => ({ obj: c.mesh, name: c.name, car: c, seats: c.mesh.userData.seats, len: c.len }));
     for (const e of game.preyManager?.entities || []) {
-      if (!e.alive || !e.mesh.visible || (e.category !== 'cars' && e.category !== 'trucks')) continue;
+      if (e.life || !e.alive || !e.mesh.visible || (e.category !== 'cars' && e.category !== 'trucks')) continue;
       const seats = e.mesh.userData.seats;
       if (seats && e.vehicleState !== 'collapsed') list.push({ obj: e.mesh, name: e.displayName, ent: e, seats, len: 2.2 * e.mesh.scale.x });
     }
@@ -463,6 +492,7 @@ export function installV8Town(world) {
     state.signal = cycle < 9 ? 'green' : cycle < 11 ? 'yellow' : 'red';
     for (const set of lamps) set.forEach((m, i) => (m.material.color.setHex([0x22c55e, 0xfacc15, 0xef4444][i]), m.material.color.multiplyScalar(['green', 'yellow', 'red'][i] === state.signal ? 1 : 0.18)));
     for (const c of [...cars, kei]) {
+      if (c.ent && (!c.ent.alive || c.ent.vehicleState === 'collapsed')) continue;
       const x = c.mesh.position.x;
       let target = c.max;
       if (c.station) {
@@ -528,6 +558,10 @@ export function installV8Town(world) {
     for (const c of citizens) {
       const here = c.hours.includes(period);
       const m = c.mesh;
+      // V9: 住人は捕食対象と同じ実体。食べられた後と、反応・逃走中は日課を止める
+      if (c.ent && !c.ent.alive) continue;
+      if (c.ent?.life && !c.ent.life.active) continue;
+      if (c.ent?.life?.react) continue;
       if (!here || c.state === 'inside') {
         m.visible = false;
         if (c.state === 'inside') {
@@ -537,6 +571,7 @@ export function installV8Town(world) {
         continue;
       }
       const far = Math.hypot(c.x - p.x, c.z - p.z);
+      if (c.ent?.life) c.ent.life.p.doing = c.state === 'wait' ? '信号を待っている' : c.state === 'phone' ? 'スマホを見ている' : c.state === 'vend' ? '自販機の前で迷っている' : '通りを歩いている';
       m.visible = far < 110;
       let moving = false;
       c.t -= dt;
@@ -840,6 +875,8 @@ export function installV8Town(world) {
         cam.position.z = THREE.MathUtils.clamp(cam.position.z, r.z0 + 0.7, r.z1 + 4);
         cam.position.y = Math.min(cam.position.y, r.h - 0.8);
         cam.lookAt(game.player.position.x, game.player.position.y + 0.3, game.player.position.z);
+      } else {
+        clipTorii(game.player.position, cam.position);
       }
     }
   };

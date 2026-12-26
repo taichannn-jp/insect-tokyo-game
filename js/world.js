@@ -1964,21 +1964,30 @@ export class WorldManager {
       }
 
       // 内部の発光ガイドライン（真っ暗にせず視認性と方向感を確保）
-      const guideStrip = new THREE.Mesh(
-        new THREE.PlaneGeometry(w > d ? w * 0.82 : 0.85, d >= w ? d * 0.82 : 0.85),
-        glowGuideMat
+      // V9: 連続した板は虫の低い視点で画面を横切る帯に見えたので、間隔を空けた丸い足元灯にする
+      const along = w > d ? w * 0.82 : d * 0.82;
+      const lamps = Math.max(2, Math.floor(along / 3.2) + 1);
+      const guideLamps = new THREE.InstancedMesh(
+        new THREE.CircleGeometry(0.13, 8).rotateX(-Math.PI * 0.5),
+        new THREE.MeshBasicMaterial({ color: glowGuideMat.color, transparent: true, opacity: 0.6, depthWrite: false }),
+        lamps
       );
-      guideStrip.rotation.x = -Math.PI * 0.5;
-      guideStrip.position.set(cx, floorY + 0.04, cz);
-      sysGroup.add(guideStrip);
+      const lampPos = new THREE.Matrix4();
+      for (let i = 0; i < lamps; i++) {
+        const t = (i / (lamps - 1) - 0.5) * along;
+        guideLamps.setMatrixAt(i, lampPos.makeTranslation(w > d ? cx + t : cx, floorY + 0.04, w > d ? cz : cz + t));
+      }
+      guideLamps.computeBoundingSphere();
+      sysGroup.add(guideLamps);
 
       if (isDrainage) {
         // 排水路ネットワーク：中央または底面に流れる発光水路＋水流方向シェブロン＋発光苔
-        const waterW = sp.kind === 'chamber' ? w * 0.56 : Math.min(w * 0.55, 6.2);
-        const waterD = sp.kind === 'chamber' ? d * 0.56 : Math.min(d * 0.88, d - 1.5);
+        // V9 追記6: 水は細い水路にする。部屋の中央を水面で埋めると小さな虫には海に見え、洞窟の床が読めない
+        const waterW = sp.kind === 'chamber' ? w * 0.12 : Math.min(w * 0.3, 2.4);
+        const waterD = sp.kind === 'chamber' ? d * 0.8 : Math.min(d * 0.88, d - 1.5);
         const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(waterW, waterD), waterMat);
         waterMesh.rotation.x = -Math.PI * 0.5;
-        waterMesh.position.set(cx, floorY + 0.08, cz);
+        waterMesh.position.set(sp.kind === 'chamber' ? cx - w * 0.3 : cx, floorY + 0.08, cz);
         sysGroup.add(waterMesh);
 
         // 水流・出口誘導矢印
@@ -1986,6 +1995,7 @@ export class WorldManager {
         arrowGeo.rotateX(Math.PI * 0.5);
         const arrowMesh = new THREE.Mesh(arrowGeo, exitArrowMat);
         arrowMesh.position.set(cx, floorY + 0.14, cz);
+        arrowMesh.scale.set(0.35, 0.1, 0.35); // V9: 小さな虫を覆わない大きさの矢印
         if (sp.flowDir && sp.flowDir.x !== 0) {
           arrowMesh.rotation.y = sp.flowDir.x > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
         }
@@ -2158,10 +2168,10 @@ export class WorldManager {
         '#facc15'
       );
       const exitBoard = new THREE.Mesh(
-        new THREE.PlaneGeometry(10.0, 2.5),
+        new THREE.PlaneGeometry(3.4, 0.85),
         new THREE.MeshBasicMaterial({ map: exitSignTex, side: THREE.DoubleSide })
       );
-      exitBoard.position.set(p.ugX, p.floorY + 3.2, p.ugZ);
+      exitBoard.position.set(p.ugX, p.floorY + 4, p.ugZ);
       sysGroup.add(exitBoard);
     }
   }
@@ -7428,6 +7438,29 @@ export class WorldManager {
     return item;
   }
 
+  /** V9: 新しいゲームを始める時に、壊れた建物・小物・遠景を元へ戻す */
+  restoreDestructibles() {
+    this._collapsingAnimations.length = 0;
+    // 前の回の連鎖破壊の予約が残ると、やり直し直後に周りの小物が倒れる
+    this._pendingCascades.length = 0;
+    for (const item of this.destructibleBuildings) {
+      if (item.state === 'pristine') continue;
+      item.state = 'pristine';
+      item.hp = item.maxHp;
+      item.hitCount = 0;
+      item.destroyedByCascade = false;
+      item.lastDestructionStyle = null;
+      if (item.linkedClimbableTree) item.linkedClimbableTree.collapsed = false;
+      this._applyDestructibleTransform(item, { offsetX: 0, offsetY: 0, offsetZ: 0, rotX: 0, rotYOffset: 0, rotZ: 0, scaleXMult: 1, scaleYMult: 1, scaleZMult: 1 });
+      item._currentPose = null;
+    }
+    for (const meta of [...this._skylineProxiesMeta, ...this._midLodBuildingsMeta]) {
+      if (!meta.obj.userData?.collapsed) continue;
+      meta.obj.userData.collapsed = false;
+      meta.obj.visible = true;
+    }
+  }
+
   /**
    * 遅延構築されるチャンク内 InstancedMesh の個別インスタンスを破壊レコードへバインド
    */
@@ -7753,6 +7786,7 @@ export class WorldManager {
    * 崩壊した建物に対応する低LOD / 遠景スカイラインプロキシも同時に非表示化
    */
   _hideLinkedProxiesForBuilding(b) {
+    // V9: 新しいゲームで元に戻せるように、ここで隠したことを分かるようにする
     const matchRadius = b.isProp ? Math.max(4, Math.max(b.width, b.depth) * 0.85) : Math.max(12, Math.max(b.width, b.depth) * 0.55);
     for (const meta of this._skylineProxiesMeta) {
       if (meta.obj.userData?.collapsed) continue;

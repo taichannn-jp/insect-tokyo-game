@@ -837,12 +837,12 @@ export class TextureLibrary {
     ctx.font = 'bold 52px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(title, 264, subtitle ? 102 : 128);
+    ctx.fillText(title, 264, subtitle ? 102 : 128, 440); // 長い名前は幅に収める
 
     if (subtitle) {
       ctx.fillStyle = accentColor;
       ctx.font = 'bold 29px sans-serif';
-      ctx.fillText(subtitle, 264, 178);
+      ctx.fillText(subtitle, 264, 178, 440);
     }
     ctx.restore();
 
