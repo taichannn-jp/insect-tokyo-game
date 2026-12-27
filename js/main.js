@@ -1192,6 +1192,15 @@ class InsectWorldGame {
     this.camera.position.x += (camGoal.x - this.camera.position.x) * flat;
     this.camera.position.z += (camGoal.z - this.camera.position.z) * flat;
     this.camera.position.y += (camGoal.y - this.camera.position.y) * Math.min(1, 3.5 * dt);
+    // V10: 階段の穴の中では、カメラが段にめり込まない高さを保つ
+    const gate = this.worldManager?.caveGatePortal;
+    if (gate) {
+      const c = this.camera.position;
+      if (c.x > gate.minX - 0.3 && c.x < gate.maxX + 0.3 && c.z > gate.surfaceEnd && c.z < gate.ugEnd) {
+        const stepY = gate.surfaceY - (gate.surfaceY - gate.floorY) * ((c.z - gate.surfaceEnd) / (gate.ugEnd - gate.surfaceEnd));
+        c.y = Math.max(c.y, stepY + 0.55);
+      }
+    }
 
     // 5. 捕食インパクト時のカメラシェイク加算
     if (this.juiceManager && this.juiceManager.shakeRemaining > 0) {
@@ -1520,7 +1529,16 @@ class InsectWorldGame {
     }
 
     if (newsBoxEl && newsHeadEl && newsSubEl) {
-      if (socSnap && socSnap.newsActive && socSnap.newsHeadline) {
+      if (!newsBoxEl.dataset.v10close) {
+        // V10: 警報は指で触れると消える。同じ見出しは出し直さない
+        newsBoxEl.dataset.v10close = '1';
+        newsBoxEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._newsDismissed = newsHeadEl.textContent;
+          newsBoxEl.classList.add('hidden');
+        });
+      }
+      if (socSnap && socSnap.newsActive && socSnap.newsHeadline && socSnap.newsHeadline !== this._newsDismissed) {
         newsBoxEl.classList.remove('hidden');
         newsBoxEl.classList.toggle('priority-breaking', socSnap.newsPriority === 'breaking');
         if (newsBadgeEl) {
@@ -2419,7 +2437,8 @@ class InsectWorldGame {
     }
 
     // 初回捕食カット中もゲームを止める(進化の選択はカットの後)
-    if (this.firstEat?.blocking) {
+    // 設定を開いている間は始めない(閉じた後に流す)。始まっているカットは最後まで流す
+    if (this.firstEat?.blocking && (this.firstEat.active || document.getElementById('mob-settings-modal')?.classList.contains('hidden') !== false)) {
       this.firstEat.frame(now);
       return;
     }
@@ -2496,6 +2515,7 @@ class InsectWorldGame {
         this.player.stageObj.stage,
         effectiveDt
       );
+      this.worldManager.traffic.update(effectiveDt, this);
       this.preyManager.update(
         effectiveDt,
         this.player,

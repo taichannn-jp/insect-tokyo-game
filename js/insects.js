@@ -2156,14 +2156,16 @@ export class PlayerInsect {
     const boundMaxX = WORLD_BOUNDS ? WORLD_BOUNDS.maxX - 6 : 1640;
     const boundMinZ = WORLD_BOUNDS ? WORLD_BOUNDS.minZ + 6 : -1530;
     const boundMaxZ = WORLD_BOUNDS ? WORLD_BOUNDS.maxZ - 6 : 1535;
+    // V10: 海外の舞台にいる間は、その範囲で止める
+    const over = this.boundsOverride;
 
     const prevX = this.position.x;
     const prevZ = this.position.z;
     // §6-4 海流・水流ライドによる推進ベクトルを加算（水面・低空移動時）
     const curDriftX = this.activeWaterCurrent ? this.activeWaterCurrent.dirX * (this.activeWaterCurrent.boostSpeed || 20) : 0;
     const curDriftZ = this.activeWaterCurrent ? this.activeWaterCurrent.dirZ * (this.activeWaterCurrent.boostSpeed || 20) : 0;
-    let nextX = THREE.MathUtils.clamp(prevX + (this.velocity.x + curDriftX) * dt, boundMinX, boundMaxX);
-    let nextZ = THREE.MathUtils.clamp(prevZ + (this.velocity.z + curDriftZ) * dt, boundMinZ, boundMaxZ);
+    let nextX = THREE.MathUtils.clamp(prevX + (this.velocity.x + curDriftX) * dt, over ? over.minX : boundMinX, over ? over.maxX : boundMaxX);
+    let nextZ = THREE.MathUtils.clamp(prevZ + (this.velocity.z + curDriftZ) * dt, over ? over.minZ : boundMinZ, over ? over.maxZ : boundMaxZ);
 
     if (this._portalSizeWarnCooldown > 0) {
       this._portalSizeWarnCooldown = Math.max(0, this._portalSizeWarnCooldown - dt);
@@ -2173,10 +2175,7 @@ export class PlayerInsect {
     // ※入口スロープ上端付近（t < 0.24）では resolveUndergroundMovement のヒステリシスを優先し地下再突入を防ぐ
     if (worldManager?.isPointInUndergroundWalkable) {
       const syncPortal = worldManager.getUndergroundPortalAt ? worldManager.getUndergroundPortalAt(prevX, prevZ, 0.5) : null;
-      const syncPortalT = syncPortal && worldManager.getPortalRampProgress
-        ? worldManager.getPortalRampProgress(syncPortal, prevX, prevZ).t
-        : 1.0;
-      if (this.position.y < -1.35 && (!syncPortal || syncPortalT >= 0.24) && worldManager.isPointInUndergroundWalkable(prevX, prevZ, -1.5)) {
+      if (this.position.y < (syncPortal ? -1.6 : -1.35) && worldManager.isPointInUndergroundWalkable(prevX, prevZ, -1.5)) {
         this.isUnderground = true;
       } else if (this.position.y >= -0.4 && !syncPortal) {
         this.isUnderground = false;
@@ -2202,7 +2201,7 @@ export class PlayerInsect {
       if (ugRes.blockedPortal && this._portalSizeWarnCooldown <= 0) {
         this._portalSizeWarnCooldown = 2.5;
         onEventText?.(
-          `⚠️ 体長が大きすぎて「${ugRes.blockedPortal.name}（${ugRes.blockedPortal.sizeLabel}）」には入れません！大型トンネル口を探そう！`
+          `⚠️ 体長が大きすぎて「${ugRes.blockedPortal.name}（${ugRes.blockedPortal.sizeLabel}）」には入れません！体が小さいうちに使える入口です`
         );
       } else if (!this.isUnderground && ugRes.isUnderground) {
         this.isUnderground = true;
@@ -2357,7 +2356,8 @@ export class PlayerInsect {
       : 0;
 
     // Stage 3+: 水面浅瀬走破（地上階層のみ。地下階層では負の高度をそのまま維持！）
-    if (!this.isUnderground && this.stageObj.stage >= 3 && groundY < 0.05 && groundY > -0.8) {
+    if (!this.isUnderground && this.stageObj.stage >= 3 && groundY < 0.05 && groundY > -0.8 &&
+      !worldManager?.getUndergroundPortalAt?.(this.position.x, this.position.z, 0)) {
       groundY = Math.max(groundY, 0.02);
     }
 

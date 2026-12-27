@@ -2093,24 +2093,24 @@ export const UNDERGROUND_SYSTEMS = [
     portals: [
       {
         id: 'portal_drain_ueno',
-        name: '上野南・排水グレーチング口',
+        name: '秋葉原東・地下階段',
         entryType: 'grate',
         maxStage: 3,
         maxWorldScale: 3.4,
         sizeLabel: 'Stage 3まで',
-        minX: 16,
-        maxX: 28,
+        minX: 49,
+        maxX: 57,
         minZ: -42,
-        maxZ: -24,
+        maxZ: -26,
         rampAxis: 'z',
         surfaceEnd: -42,
         ugEnd: -26,
         surfaceY: 0,
         floorY: -8.5,
-        surfaceX: 22,
+        surfaceX: 53,
         surfaceZ: -40,
-        ugX: 22,
-        ugZ: -24
+        ugX: 53,
+        ugZ: -26
       },
       {
         id: 'portal_drain_akiba',
@@ -2677,6 +2677,9 @@ export const UNDERGROUND_SYSTEMS = [
     ]
   }
 ];
+
+// V10: 地下の入口は1か所だけ。他の系統へは地下の通路でつながる範囲を歩く
+for (const sys of UNDERGROUND_SYSTEMS) sys.portals = sys.portals.filter((p) => p.id === 'portal_drain_ueno');
 
 /**
  * §6 ミニ日本全土：座標 (x, z) が属する地域オブジェクト（JAPAN_REGIONS）を返す
