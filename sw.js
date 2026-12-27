@@ -1,4 +1,4 @@
-const C = 'app-v7';
+const C = 'app-v10';
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(C)
