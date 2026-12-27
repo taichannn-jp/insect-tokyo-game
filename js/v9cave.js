@@ -38,42 +38,6 @@ export function installV9Caves(world) {
     put(g, cap, mat, x, y + s, z, s * 0.6, s * 0.45, s * 0.6);
   };
 
-  /** 入口: 岩のアーチと苔、垂れ下がる根、光るきのこで「穴が口を開けている」形にする */
-  function portal(p, seed) {
-    const g = new THREE.Group();
-    const alongX = p.rampAxis === 'x';
-    const out = Math.sign(p.surfaceEnd - p.ugEnd) || 1;
-    const width = alongX ? p.maxZ - p.minZ : p.maxX - p.minX;
-    const mid = alongX ? (p.minZ + p.maxZ) / 2 : (p.minX + p.maxX) / 2;
-    const sy = p.surfaceY ?? 0;
-    g.position.set(alongX ? p.surfaceEnd : mid, sy, alongX ? mid : p.surfaceEnd);
-    g.rotation.y = alongX ? (out * Math.PI) / 2 : out > 0 ? 0 : Math.PI;
-    // ローカル +Z が地上側、-Z が穴の奥
-    const half = width / 2 + 0.8;
-    for (let i = 0; i <= 10; i++) {
-      const a = (i / 10) * Math.PI;
-      const r = 1.5 + rnd(seed + i) * 1.1;
-      put(g, boulder, i % 3 ? ROCK : ROCK_DARK, Math.cos(a) * (half + 0.6), Math.sin(a) * (half * 0.75 + 0.8), -0.5 - rnd(seed + i * 3), r, r, r * 1.2, rnd(i) * 3, rnd(i + 5) * 3);
-      if (i % 2) put(g, boulder, MOSS, Math.cos(a) * (half + 0.5), Math.sin(a) * (half * 0.75 + 0.8) + r * 0.7, -0.3, r * 0.8, r * 0.3, r * 0.8);
-    }
-    for (let i = 0; i < 14; i++) {
-      const side = i % 2 ? 1 : -1;
-      const r = 0.5 + rnd(seed + i * 7) * 1.3;
-      put(g, boulder, ROCK, side * (half + 1.4 + rnd(seed + i) * 2.5), r * 0.4, -5 + i * 0.7, r, r * 0.8, r, rnd(i) * 3, rnd(i + 2) * 3);
-    }
-    for (let i = 0; i < 9; i++) {
-      const x = -half * 0.75 + (i / 8) * half * 1.5;
-      const len = 0.8 + rnd(seed + i * 11) * 2;
-      put(g, spike, ROCK_DARK, x, half * 0.75 - len * 0.2, -0.8, 0.22, len, 0.22, Math.PI);
-      if (i % 3 === 0) put(g, stem, MOSS, x + 0.5, half * 0.75 - len * 0.5, 0, 0.12, len * 1.3, 0.12);
-    }
-    for (let i = 0; i < 10; i++) {
-      const side = i % 2 ? 1 : -1;
-      mushroom(g, side * (half - 0.5 + rnd(seed + i) * 2), 0, -3 + i * 0.8, 0.35 + rnd(seed + i * 5) * 0.6, i % 3 ? GLOW : GLOW2);
-    }
-    return g;
-  }
-
   /** 壁の岩肌と床の起伏。隣の部屋や通路へ抜ける所は塞がない */
   function lining(g, b, seed) {
     const floor = b.floorY;
@@ -152,9 +116,16 @@ export function installV9Caves(world) {
     update(pos) {
       world.undergroundBoxes.forEach((b, i) => {
         const d = Math.hypot(Math.max(b.minX - pos.x, 0, pos.x - b.maxX), Math.max(b.minZ - pos.z, 0, pos.z - b.maxZ));
+        if (b.kind === 'portal') return;
         let g = built.get(b);
         if (!g && d < 80) {
-          g = b.kind === 'portal' ? portal(b, i * 13) : chamber(b, i * 13);
+          // 入口は js/cavegate.js が作る。部屋の岩は階段にはみ出させない
+          g = chamber(b, i * 13);
+          const gate = world.undergroundPortals[0];
+          if (gate) for (const m of [...g.children]) {
+            const { x, z } = m.position;
+            if (m.isMesh && !m.geometry.parameters?.width && x > gate.minX - 1.6 && x < gate.maxX + 1.6 && z > gate.surfaceEnd - 1 && z < gate.ugEnd + 0.5) g.remove(m);
+          }
           built.set(b, g);
           root.add(g);
         }

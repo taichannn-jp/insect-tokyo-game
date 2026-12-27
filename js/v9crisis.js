@@ -31,13 +31,14 @@ export class Crisis {
     this.after = document.createElement('div');
     this.after.id = 'v9-after';
     this.after.className = 'hidden';
-    this.after.innerHTML = '<p>THE END</p><button type="button" data-a="go">この世界を続ける</button><button type="button" data-a="title">タイトルへ</button>';
+    this.after.innerHTML = '<p>THE END</p><button type="button" data-a="go">この世界を続ける</button><button type="button" data-a="abroad">海を渡る</button><button type="button" data-a="title">タイトルへ</button>';
     document.body.appendChild(this.after);
     this.after.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (!a) return;
       this.after.classList.add('hidden');
       if (a === 'title') this.game.returnToTitle();
+      if (a === 'abroad') this.v9.overseas.travel();
     });
   }
 
@@ -205,11 +206,35 @@ export class Crisis {
           : [[-2, 0, 0, 1.2, 1.2, 7, 0x26301c, 0.6], [2, 0, 0, 1.2, 1.2, 7, 0x26301c, 0.6], [0, 0.6, 0, 4, 1.6, 6.4, olive, 0.6], [0, 2.2, -0.4, 2.6, 1.2, 3, olive, 0.5], ...(kind === 'tank' ? [[0, 2.5, 3, 0.45, 0.45, 4.4, 0x26301c, 0.4]] : [])];
         mesh = voxelMesh(`v9unit-${kind}`, boxes, 1);
       }
-      const x = p.x + Math.sin(a) * r;
-      const z = p.z + Math.cos(a) * r;
-      mesh.position.set(x, 0, z);
-      this.unitRoot.add(mesh);
-      this.units.push({ kind, mesh, a, cool: 3 + this.units.length * 0.7 });
+      let x = p.x + Math.sin(a) * r;
+      let z = p.z + Math.cos(a) * r;
+      const unit = { kind, mesh, a, cool: 3 + this.units.length * 0.7 };
+      if (kind !== 'heli') {
+        // 地上の車両は道路からしか来ない。近くに道が無ければ出さない
+        const traffic = g.worldManager.traffic;
+        const near = traffic.net.nearest(x, z);
+        if (near.d > 260) return;
+        const span = near.road.a1 - near.road.a0;
+        const slot = this.units.length * 17;
+        const along = near.road.a0 + (((near.along - near.road.a0 + slot) % (span - 16)) + 8);
+        x = near.road.axis === 'x' ? along : near.road.c;
+        z = near.road.axis === 'x' ? near.road.c : along;
+        mesh.position.set(x, near.road.y ?? 0, z);
+        this.unitRoot.add(mesh);
+        unit.v = traffic.addVehicle(mesh, {
+          roadId: near.road.id,
+          max: 9,
+          len: 8,
+          goal: () => g.player.position,
+          // 主人公の近くまで来たら止まって構える
+          stopFor: () => Math.hypot(g.player.position.x - mesh.position.x, g.player.position.z - mesh.position.z) < 22 + g.player.worldScale
+        });
+        if (g.worldManager.traffic.net.road(near.road.id)) unit.v.roadId = null;
+      } else {
+        mesh.position.set(x, 0, z);
+        this.unitRoot.add(mesh);
+      }
+      this.units.push(unit);
     });
   }
 
@@ -221,20 +246,16 @@ export class Crisis {
       const keep = 26 + p.worldScale * 2.2;
       if (u.kind === 'heli') {
         u.a += dt * 0.35;
-        m.position.set(p.position.x + Math.sin(u.a) * keep, p.worldScale * 2 + 16, p.position.z + Math.cos(u.a) * keep);
+        // 時々、機銃を撃つために降りてくる。そこが食らいつく機会
+        const dive = THREE.MathUtils.clamp(Math.sin(u.a * 2.3) * 2 - 0.6, 0, 1);
+        const radius = keep * (1 - dive * 0.7);
+        const low = p.position.y + p.worldScale * 0.6 + 2;
+        m.position.set(p.position.x + Math.sin(u.a) * radius, THREE.MathUtils.lerp(p.position.y + p.worldScale * 2 + 16, low, dive), p.position.z + Math.cos(u.a) * radius);
         m.rotation.y = u.a + Math.PI / 2;
       } else {
-        const dx = p.position.x - m.position.x;
-        const dz = p.position.z - m.position.z;
-        const d = Math.hypot(dx, dz) || 1;
-        if (d > 320) m.position.set(p.position.x + Math.sin(u.a) * 70, 0, p.position.z + Math.cos(u.a) * 70);
-        else if (d > keep) {
-          const v = 11 * dt;
-          m.position.x += (dx / d) * v;
-          m.position.z += (dz / d) * v;
-        }
+        // 走行は道路網(roads.js)。ここでは高さと距離だけ見る
+        const d = Math.hypot(p.position.x - m.position.x, p.position.z - m.position.z) || 1;
         m.position.y = Math.max(0, g.worldManager.v8.heightAt(m.position.x, m.position.z));
-        m.rotation.y = Math.atan2(dx, dz);
         // 大きな虫は踏み潰せる
         if (d < p.worldScale * 0.9 && p.stageObj.stage >= 5) {
           u.dead = true;
@@ -253,7 +274,7 @@ export class Crisis {
         this.shells.push({ mesh, from, to, t: 0 });
       }
     }
-    this.units = this.units.filter((u) => !u.dead || (u.mesh.removeFromParent(), false));
+    this.units = this.units.filter((u) => !u.dead || (u.mesh.removeFromParent(), u.ent && this.v9.director.retire(u.ent), u.v && g.worldManager.traffic.removeVehicle(u.v), false));
     for (const s of this.shells) {
       s.t += dt / 1.1;
       s.mesh.position.lerpVectors(s.from, s.to, Math.min(1, s.t));
@@ -363,6 +384,8 @@ export class Crisis {
   _ending() {
     if (this.ended) return;
     this.ended = true;
+    this.v9.overseas.unlock();
+    this.v9.director.trigger('space.ending');
     this.level = 6;
     const g = this.game;
     const sea = new THREE.Vector3(470, 1, 420);

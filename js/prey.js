@@ -1859,7 +1859,8 @@ export class PreyManager {
     this.onPreyEaten?.(ent);
     ent.alive = false;
     ent.mesh.visible = false;
-    ent.respawnTimer = ent.isNamedBoss ? 180.0 : 10.0;
+    // V10: 人・特殊個体は食べられたら二度と戻らない
+    ent.respawnTimer = ent.isNamedBoss || ent.subType === 'human' || ent.subType === 'exterminator' ? Infinity : 10.0;
     ent.inCombatWithPlayer = false;
     ent.isBeingFedOn = false;
     if (player.grapplingTarget === ent) player.grapplingTarget = null;
@@ -2068,6 +2069,10 @@ export class PreyManager {
 
     for (const ent of this.entities) {
       if (!ent.alive) {
+        if (ent.v10Gone) {
+          ent.mesh.visible = false;
+          continue;
+        }
         ent.respawnTimer -= dt;
         if (ent.respawnTimer <= 0) {
           const isHostileRespawn =
@@ -2398,19 +2403,15 @@ export class PreyManager {
           }
           continue;
         }
-        // 車両AI（UPDATE_1122 §4）：舗装道路レーンに沿ってのみ走行し、森・自然公園ゾーンには絶対に進入しない
-        const dmgSpeedMult = ent.vehicleState === 'cracked' ? 0.42 : 1.0;
         ent.mesh.rotation.z = ent.vehicleState === 'cracked' ? (ent._vehicleCrackedTilt || 0.22) : 0;
-        const nextX = ent.position.x + Math.sin(ent.yaw) * baseSpeed * 0.45 * dmgSpeedMult * dt;
-        const nextZ = ent.position.z + Math.cos(ent.yaw) * baseSpeed * 0.45 * dmgSpeedMult * dt;
-        if (this.worldManager?.constrainVehicleToRoad) {
+        // V10: 自動車の走行は道路網(roads.js)が担当。線路の列車だけここで往復させる
+        if (ent.displayName.includes('新幹線')) {
+          const nextX = ent.position.x + Math.sin(ent.yaw) * baseSpeed * 0.45 * dt;
+          const nextZ = ent.position.z + Math.cos(ent.yaw) * baseSpeed * 0.45 * dt;
           const roadRes = this.worldManager.constrainVehicleToRoad(ent, nextX, nextZ);
           ent.position.x = roadRes.x;
           ent.position.z = roadRes.z;
           ent.yaw = roadRes.yaw;
-        } else {
-          ent.position.x = nextX;
-          ent.position.z = nextZ;
         }
       } else {
         if (!ent.inCombatWithPlayer) {

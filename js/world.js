@@ -4,6 +4,8 @@
 // 隅田川、新宿高層ビル街、渋谷スクランブル交差点、東京タワー、レインボーブリッジ、お台場＆東京湾）を構築。
 
 import * as THREE from 'three';
+import { buildCaveGate } from './cavegate.js';
+import { Traffic } from './roads.js';
 import {
   ZONES,
   TIME_OF_DAY_PHASES,
@@ -51,6 +53,7 @@ export class WorldManager {
     this.rootGroup.add(this.undergroundGroup);
     this.rootGroup.add(this.chunksRootGroup);
     this.scene.add(this.rootGroup);
+    this.traffic = new Traffic(this); // V10: 車はこの道路網の上だけを走る
 
     // 地下ネットワーク管理（地域非依存レジストリ: UPDATE_1122 §1, §2, §3, §6）
     this.undergroundSystems = [];
@@ -1336,25 +1339,25 @@ export class WorldManager {
       color: 0x525862,
       roughness: 0.82
     });
-    const ewRoadNorth = new THREE.Mesh(new THREE.PlaneGeometry(350, 14), roadMat);
+    const ewRoadNorth = new THREE.Mesh(new THREE.PlaneGeometry(249, 14), roadMat);
     ewRoadNorth.rotation.x = -Math.PI * 0.5;
-    ewRoadNorth.position.set(0, 0.03, -10);
+    ewRoadNorth.position.set(-44.5, 0.03, -10);
     ewRoadNorth.receiveShadow = true;
     this.baseTerrainGroup.add(ewRoadNorth);
 
-    const ewRoadSouth = new THREE.Mesh(new THREE.PlaneGeometry(220, 15), roadMat);
+    const ewRoadSouth = new THREE.Mesh(new THREE.PlaneGeometry(205, 15), roadMat);
     ewRoadSouth.rotation.x = -Math.PI * 0.5;
-    ewRoadSouth.position.set(-65, 0.03, 78);
+    ewRoadSouth.position.set(-66.5, 0.03, 78);
     ewRoadSouth.receiveShadow = true;
     this.baseTerrainGroup.add(ewRoadSouth);
 
-    const nsRoadWest = new THREE.Mesh(new THREE.PlaneGeometry(16, 325), roadMat);
+    const nsRoadWest = new THREE.Mesh(new THREE.PlaneGeometry(16, 266), roadMat);
     nsRoadWest.rotation.x = -Math.PI * 0.5;
-    nsRoadWest.position.set(-112, 0.03, 8);
+    nsRoadWest.position.set(-112, 0.03, -21);
     nsRoadWest.receiveShadow = true;
     this.baseTerrainGroup.add(nsRoadWest);
 
-    const nsRoadCenter = new THREE.Mesh(new THREE.PlaneGeometry(14, 310), roadMat);
+    const nsRoadCenter = new THREE.Mesh(new THREE.PlaneGeometry(14, 308), roadMat);
     nsRoadCenter.rotation.x = -Math.PI * 0.5;
     nsRoadCenter.position.set(-52, 0.03, 0);
     nsRoadCenter.receiveShadow = true;
@@ -1368,47 +1371,8 @@ export class WorldManager {
    * 道路の白線破線・横断歩道をチャンクごとに分割して登録（遠距離FARチャンクでは非表示化）
    */
   _registerRoadMarkingsPerChunk() {
+    // 白線・停止線・横断歩道は道路網(roads.js)が車線に合わせて描く
     const dashTransforms = [];
-    for (let x = -168; x <= 168; x += 10) {
-      if (Math.abs(x - (-112)) < 10 || Math.abs(x - (-52)) < 10) continue;
-      dashTransforms.push({ x, y: 0.05, z: -13.2, rotY: 0, w: 4.5, d: 0.36 });
-      dashTransforms.push({ x, y: 0.05, z: -6.8, rotY: 0, w: 4.5, d: 0.36 });
-    }
-    for (let x = -168; x <= 38; x += 10) {
-      if (Math.abs(x - (-112)) < 14 || Math.abs(x - (-52)) < 10) continue;
-      dashTransforms.push({ x, y: 0.05, z: 74.5, rotY: 0, w: 4.5, d: 0.36 });
-      dashTransforms.push({ x, y: 0.05, z: 81.5, rotY: 0, w: 4.5, d: 0.36 });
-    }
-    for (let z = -148; z <= 160; z += 10) {
-      if (Math.abs(z - (-10)) < 10 || Math.abs(z - 78) < 14) continue;
-      dashTransforms.push({ x: -115.5, y: 0.05, z, rotY: Math.PI * 0.5, w: 4.5, d: 0.36 });
-      dashTransforms.push({ x: -108.5, y: 0.05, z, rotY: Math.PI * 0.5, w: 4.5, d: 0.36 });
-      dashTransforms.push({ x: -55.2, y: 0.05, z, rotY: Math.PI * 0.5, w: 4.5, d: 0.36 });
-      dashTransforms.push({ x: -48.8, y: 0.05, z, rotY: Math.PI * 0.5, w: 4.5, d: 0.36 });
-    }
-
-    const crosswalkCenters = [
-      { x: -52, z: -18, horizontal: false },
-      { x: -52, z: -2, horizontal: false },
-      { x: -60, z: -10, horizontal: true },
-      { x: -44, z: -10, horizontal: true },
-      { x: 55, z: -10, horizontal: true },
-      { x: 96, z: -10, horizontal: true },
-      { x: -112, z: -78, horizontal: false },
-      { x: -52, z: 78, horizontal: false }
-    ];
-    for (const cw of crosswalkCenters) {
-      for (let s = -5; s <= 5; s += 1.25) {
-        dashTransforms.push({
-          x: cw.horizontal ? cw.x : cw.x + s,
-          y: 0.055,
-          z: cw.horizontal ? cw.z + s : cw.z,
-          rotY: cw.horizontal ? 0 : Math.PI * 0.5,
-          w: 3.2,
-          d: 0.55
-        });
-      }
-    }
 
     // チャンクごとにバケット分けして InstancedMesh として遅延生成
     const byChunk = new Map();
@@ -1506,7 +1470,7 @@ export class WorldManager {
 
     // (C) 新宿都庁＆西新宿スカイライン遠景低LODプロキシ (x=-128, z=-86 他)
     const tochoLow = new THREE.Group();
-    tochoLow.position.set(-128, 0, -86);
+    tochoLow.position.set(-136, 0, -86);
     const tochoMatLow = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.55 });
     const tBase = new THREE.Mesh(new THREE.BoxGeometry(27, 44, 15), tochoMatLow);
     tBase.position.y = 22;
@@ -1516,7 +1480,7 @@ export class WorldManager {
       twin.position.set(tx, 60, 0);
       tochoLow.add(twin);
     }
-    this._registerSkylineProxyAt(-128, -86, tochoLow);
+    this._registerSkylineProxyAt(-136, -86, tochoLow);
 
     const shinjukuSkylineDefs = [
       { x: -86, z: -64, w: 15, h: 62, d: 15, color: 0x7dd3fc },
@@ -1599,7 +1563,7 @@ export class WorldManager {
       new THREE.BoxGeometry(66, 33, 20),
       new THREE.MeshStandardMaterial({ color: 0x60a5fa, roughness: 0.45 })
     );
-    shibuyaStaLow.position.set(-112, 16.5, 126);
+    shibuyaStaLow.position.set(-156, 16.5, 126);
     this._registerSkylineProxyAt(-112, 126, shibuyaStaLow);
 
     const qfrontLow = new THREE.Mesh(
@@ -2073,106 +2037,9 @@ export class WorldManager {
       const runLen = Math.abs(p.ugEnd - p.surfaceEnd);
       const rampLen = Math.hypot(runLen, dropH);
 
-      // スロープ床
-      const rampMesh = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.45, rampLen), floorMat);
-      rampMesh.position.set(pcx, (p.surfaceY + p.floorY) * 0.5 - 0.15, pcz);
-      const slopeSign = p.ugEnd < p.surfaceEnd ? 1 : -1;
-      rampMesh.rotation.x = slopeSign * Math.atan2(dropH, Math.max(1, runLen));
-      sysGroup.add(rampMesh);
-
-      // スロープ両脇の側壁（スロープ途中で横から外れない視覚ガイド）
-      // 土の巣穴口は地上に出る高さを抑える。出現直後の低いカメラを塞がないため。
-      const isMound = !['grate', 'vent_grate', 'culvert_large', 'tunnel_large'].includes(p.entryType);
-      const wallTop = p.surfaceY + (isMound ? 0.06 : 0.75);
-      const wallH = wallTop - (p.floorY - 0.75);
-      for (const sideX of [p.minX + 0.35, p.maxX - 0.35]) {
-        const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.7, wallH, pd), wallMat);
-        sideWall.position.set(sideX, wallTop - wallH * 0.5, pcz);
-        sysGroup.add(sideWall);
-      }
-
-      // 地上側の入口ランドマーク（Stage 3狭口はエメラルド/アンバー、Stage 4大型口はシアン発光）
-      const isLarge = p.maxStage >= 4;
-      const beaconColor = isLarge ? 0x00f2ff : isDrainage ? 0x22d3ee : 0x4ade80;
-      const ringGeo = new THREE.TorusGeometry(isLarge ? 5.8 : 4.2, 0.45, 8, 20);
-      ringGeo.rotateX(Math.PI * 0.5);
-      const ringMat = new THREE.MeshBasicMaterial({ color: beaconColor, transparent: true, opacity: 0.38, depthWrite: false });
-      const surfaceRing = new THREE.Mesh(ringGeo, ringMat);
-      surfaceRing.position.set(p.surfaceX, 0.22, p.surfaceZ);
-      if (isMound) {
-        surfaceRing.scale.y = 0.2;
-        surfaceRing.position.y = 0.08;
-      }
-      sysGroup.add(surfaceRing);
-
-      // 入口種別に応じた地上構造物（グレーチング蓋・蟻塚マウンド・大型トンネルアーチ）
-      if (p.entryType === 'grate' || p.entryType === 'vent_grate') {
-        const grateMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.75, roughness: 0.35 });
-        for (let bar = -3; bar <= 3; bar += 1.5) {
-          const barMesh = new THREE.Mesh(new THREE.BoxGeometry(pw * 0.85, 0.16, 0.32), grateMat);
-          barMesh.position.set(pcx, 0.08, p.surfaceZ + bar);
-          sysGroup.add(barMesh);
-        }
-      } else if (p.entryType === 'culvert_large' || p.entryType === 'tunnel_large') {
-        const archMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 });
-        const archTop = new THREE.Mesh(new THREE.BoxGeometry(pw + 2, 1.4, 3.6), archMat);
-        archTop.position.set(pcx, 4.2, p.surfaceZ);
-        sysGroup.add(archTop);
-        for (const sx of [p.minX - 0.5, p.maxX + 0.5]) {
-          const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 4.4, 3.6), archMat);
-          pillar.position.set(sx, 2.2, p.surfaceZ);
-          sysGroup.add(pillar);
-        }
-      } else {
-        const moundGeo = new THREE.TorusGeometry(isLarge ? 5.6 : 4.6, 1.15, 8, 16);
-        moundGeo.rotateX(Math.PI * 0.5);
-        const mound = new THREE.Mesh(moundGeo, wallMat);
-        mound.scale.y = 0.14;
-        mound.position.set(p.surfaceX, 0.02, p.surfaceZ);
-        sysGroup.add(mound);
-      }
-
-      // 地上入口案内看板（名前＋入場可能Stageを明示）
-      const signTex = this.textures.createSignboardTexture(
-        `▼ 地下入口: ${p.name}`,
-        `[${sysDef.shortName}] 入場制限: ${p.sizeLabel}`,
-        isLarge ? '#082f49' : '#14532d',
-        '#ffffff',
-        isLarge ? '#00f2ff' : '#4ade80'
-      );
-      const signBoard = new THREE.Mesh(
-        new THREE.PlaneGeometry(11.5, 2.8),
-        new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide })
-      );
-      signBoard.position.set(p.surfaceX, 3.6, p.surfaceZ);
-      sysGroup.add(signBoard);
-
-      // 地下側から見える「出口の漏れ光（ライトシャフト）」と出口案内看板
-      const shaftGeo = new THREE.ConeGeometry(pw * 0.48, dropH + 2.5, 12, 1, true);
-      const shaftMat = new THREE.MeshBasicMaterial({
-        color: 0xfef08a,
-        transparent: true,
-        opacity: 0.24,
-        side: THREE.DoubleSide,
-        depthWrite: false
-      });
-      const lightShaft = new THREE.Mesh(shaftGeo, shaftMat);
-      lightShaft.position.set(pcx, p.floorY + (dropH + 2.5) * 0.5, (p.surfaceZ + p.ugZ) * 0.5);
-      sysGroup.add(lightShaft);
-
-      const exitSignTex = this.textures.createSignboardTexture(
-        `▲ 地上出口: ${p.name}`,
-        `これより上へ登ると地上へ出ます (${p.sizeLabel})`,
-        '#422006',
-        '#fef08a',
-        '#facc15'
-      );
-      const exitBoard = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.4, 0.85),
-        new THREE.MeshBasicMaterial({ map: exitSignTex, side: THREE.DoubleSide })
-      );
-      exitBoard.position.set(p.ugX, p.floorY + 4, p.ugZ);
-      sysGroup.add(exitBoard);
+      // V10: 穴・階段・手すり・照明(js/cavegate.js)
+      this.caveGate = buildCaveGate(this, portalRecord, sysGroup);
+      this.caveGatePortal = portalRecord;
     }
   }
 
@@ -2333,62 +2200,64 @@ export class WorldManager {
   resolveUndergroundMovement(prevX, prevZ, nextX, nextZ, isUnderground, playerStage = 1, currentY = 0) {
     const wallMargin = 0.65;
 
+    // V10: 穴の手すりと壁。またぐ移動は軸ごとに止める
+    const gate = this.undergroundPortals[0];
+    let hitRail = false;
+    if (gate && (isUnderground || currentY < 1.3)) {
+      const zIn = (z) => z > gate.surfaceEnd - 0.3 && z < gate.ugEnd + 0.3;
+      const within = (x) => x > gate.minX - 0.3 && x < gate.maxX + 0.3;
+      // 階段の下端(部屋の床と同じ高さ)では横へ出られる
+      if (!isUnderground || Math.min(prevZ, nextZ) < gate.ugEnd - 1.2) {
+        for (const [edge, out] of [[gate.minX, -1], [gate.maxX, 1]]) {
+          const outer = edge + out * 0.3;
+          const inner = edge - out * 0.4;
+          if (!zIn(nextZ)) continue;
+          if ((prevX - outer) * out >= 0 && (nextX - outer) * out < 0) { nextX = outer; hitRail = true; }
+          else if ((prevX - inner) * out <= 0 && (nextX - inner) * out > 0 && zIn(prevZ)) { nextX = inner; hitRail = true; }
+        }
+      }
+      if (!isUnderground) {
+        // 口(-z側)から入る時は段の幅に収める
+        if (prevZ <= gate.surfaceEnd && nextZ > gate.surfaceEnd && within(nextX)) {
+          nextX = THREE.MathUtils.clamp(nextX, gate.minX + 0.4, gate.maxX - 0.4);
+        }
+        // 奥の手すり
+        const far = gate.ugEnd + 0.3;
+        if (prevZ >= far && nextZ < far && within(nextX)) { nextZ = far; hitRail = true; }
+      }
+    }
+
     if (!isUnderground) {
-      // 【地上階層】入口ポータルに入った場合のみ地下遷移を判定
+      // 【地上階層】穴の中を実際に下りた時だけ地下になる(座標が重なる・上を通るだけでは入らない)
       const portal = this.getUndergroundPortalAt(nextX, nextZ, 0);
-      if (!portal) {
-        return { x: nextX, z: nextZ, isUnderground: false, systemId: null, hitWall: false, blockedPortal: null };
+      if (portal && playerStage > portal.maxStage && currentY < 1.3) {
+        return { x: prevX, z: prevZ, isUnderground: false, systemId: null, hitWall: true, blockedPortal: portal };
       }
-
-      const prog = this.getPortalRampProgress(portal, nextX, nextZ);
-      // 入口のサイズ制限チェック（地上から入る時のみ制限）
-      if (playerStage > portal.maxStage && prog.t > 0.14) {
-        // 狭すぎる入口：スロープ手前で停止させ地上階層を維持
-        return {
-          x: prevX,
-          z: prevZ,
-          isUnderground: false,
-          systemId: null,
-          hitWall: true,
-          blockedPortal: portal
-        };
-      }
-
-      // スロープ側壁内にクランプ
-      const clampedX = THREE.MathUtils.clamp(nextX, portal.minX + wallMargin, portal.maxX - wallMargin);
-      const enterUg = prog.t >= 0.24;
+      const enterUg = Boolean(portal) && currentY <= -1.6;
       return {
-        x: clampedX,
+        x: nextX,
         z: nextZ,
         isUnderground: enterUg,
         systemId: enterUg ? portal.systemId : null,
         enteredPortal: enterUg ? portal : null,
-        hitWall: false,
+        hitWall: hitRail,
         blockedPortal: null
       };
     }
 
-    // 【地下階層】まずポータルの地上側出口に達したかチェック（実際にスロープを登ってきて高度が上がっている場合のみ地上帰還）
+    // 【地下階層】階段を地表近くまで上ったら地上へ
     const portal = this.getUndergroundPortalAt(nextX, nextZ, 0.2);
-    if (portal && currentY >= -4.8) {
-      const prog = this.getPortalRampProgress(portal, nextX, nextZ);
-      if (prog.t <= 0.18) {
-        // 入口スロープを登り切って地上へ出た！スロープ上端（地上口）へ滑らかに押し出し、
-        // 半地下残留（y <= -0.6）や次フレームでの地下再突入ループ（y < -1.35）を防ぐ
-        const exitSign = portal.surfaceEnd >= portal.ugEnd ? 1 : -1;
-        const exitX = portal.rampAxis === 'x' ? portal.surfaceEnd + exitSign * 0.25 : nextX;
-        const exitZ = portal.rampAxis === 'z' ? portal.surfaceEnd + exitSign * 0.25 : nextZ;
-        return {
-          x: exitX,
-          z: exitZ,
-          isUnderground: false,
-          systemId: null,
-          exitedPortal: portal,
-          exitSurfaceY: portal.surfaceY ?? 0,
-          hitWall: false,
-          blockedPortal: null
-        };
-      }
+    if (portal && currentY >= -1.0) {
+      return {
+        x: nextX,
+        z: nextZ,
+        isUnderground: false,
+        systemId: null,
+        exitedPortal: portal,
+        exitSurfaceY: currentY,
+        hitWall: hitRail,
+        blockedPortal: null
+      };
     }
 
     // 地下階層内での移動：歩行可能領域内ならそのまま許可
@@ -2399,7 +2268,7 @@ export class WorldManager {
         z: nextZ,
         isUnderground: true,
         systemId: curBox ? curBox.systemId : null,
-        hitWall: false,
+        hitWall: hitRail,
         blockedPortal: null
       };
     }
@@ -3309,10 +3178,10 @@ export class WorldManager {
    */
   _registerZone8_ShinjukuAndShibuyaStation() {
     // 8A. 東京都庁 フルディテール (x=-128, z=-86)
-    this._addChunkRecipeAt(-128, -86, () => {
-      const chunk = this.getChunkAt(-128, -86);
+    this._addChunkRecipeAt(-136, -86, () => {
+      const chunk = this.getChunkAt(-136, -86);
       const shinjukuGroup = new THREE.Group();
-      shinjukuGroup.position.set(-128, 0, -86);
+      shinjukuGroup.position.set(-136, 0, -86);
 
       const tochoTex = this.textures.getBuildingFacadeTexture('tocho_granite', 2, 4);
       const tochoMat = new THREE.MeshStandardMaterial({
@@ -3350,7 +3219,7 @@ export class WorldManager {
       shinjukuGroup.add(tochoSign);
 
       chunk.nearGroup.add(shinjukuGroup);
-      this.registerDestructibleBuilding(shinjukuGroup, -128, -86, 28, 16, 76, '東京都庁', 780, {
+      this.registerDestructibleBuilding(shinjukuGroup, -136, -86, 28, 16, 76, '東京都庁', 780, {
         isLandmark: true,
         gpReward: 3200
       });
@@ -3457,10 +3326,10 @@ export class WorldManager {
     this.totalDestructibleRecipes += 1;
 
     // 渋谷駅ビル＆ハチ公前ロータリー (x=-112, z=126)
-    this._addChunkRecipeAt(-112, 126, () => {
-      const chunk = this.getChunkAt(-112, 126);
+    this._addChunkRecipeAt(-156, 126, () => {
+      const chunk = this.getChunkAt(-156, 126);
       const stationGroup = new THREE.Group();
-      stationGroup.position.set(-112, 0, 126);
+      stationGroup.position.set(-156, 0, 126);
 
       const mainBldg = new THREE.Mesh(
         new THREE.BoxGeometry(68, 34, 22),
@@ -3501,7 +3370,7 @@ export class WorldManager {
       stationGroup.add(clockTower);
 
       chunk.nearGroup.add(stationGroup);
-      this.registerDestructibleBuilding(stationGroup, -112, 126, 68, 22, 34, '渋谷駅ビル', 540, {
+      this.registerDestructibleBuilding(stationGroup, -156, 126, 68, 22, 34, '渋谷駅ビル', 540, {
         isLandmark: true,
         gpReward: 2600
       });
@@ -3662,10 +3531,10 @@ export class WorldManager {
     const brickMat = new THREE.MeshStandardMaterial({ map: brickTex, color: 0x991b1b, roughness: 0.75 });
 
     // 1. 東京駅赤レンガ駅舎 (x=10, z=-5)
-    this._addChunkRecipeAt(10, -5, () => {
-      const chunk = this.getChunkAt(10, -5);
+    this._addChunkRecipeAt(10, 3, () => {
+      const chunk = this.getChunkAt(10, 3);
       const stationGroup = new THREE.Group();
-      stationGroup.position.set(10, 0, -5);
+      stationGroup.position.set(10, 0, 3);
 
       // 本館赤レンガボディ（3層構造）
       const body = new THREE.Mesh(new THREE.BoxGeometry(46, 14, 12), brickMat);
@@ -3698,7 +3567,7 @@ export class WorldManager {
       stationGroup.add(centerRoof);
 
       chunk.nearGroup.add(stationGroup);
-      this.registerDestructibleBuilding(stationGroup, 10, -5, 46, 12, 23, '東京駅赤レンガ駅舎', 650, {
+      this.registerDestructibleBuilding(stationGroup, 10, 3, 46, 12, 23, '東京駅赤レンガ駅舎', 650, {
         isLandmark: true,
         gpReward: 2800
       });
@@ -3706,41 +3575,41 @@ export class WorldManager {
     this.totalDestructibleRecipes += 1;
 
     // 2. 丸の内超高層ツインタワー (x=-14, z=-10 & x=-14, z=12)
-    this._addChunkRecipeAt(-14, -10, () => {
-      const chunk = this.getChunkAt(-14, -10);
+    this._addChunkRecipeAt(-12, 22, () => {
+      const chunk = this.getChunkAt(-12, 22);
       const tower1 = new THREE.Mesh(
         new THREE.BoxGeometry(24, 68, 22),
         new THREE.MeshStandardMaterial({ map: glassTex, color: 0x94a3b8, roughness: 0.3, metalness: 0.4 })
       );
-      tower1.position.set(-14, 34, -10);
+      tower1.position.set(-12, 34, 22);
       tower1.castShadow = true;
       chunk.nearGroup.add(tower1);
-      this.registerDestructibleBuilding(tower1, -14, -10, 24, 22, 68, '丸の内超高層タワー北棟', 360, {
+      this.registerDestructibleBuilding(tower1, -12, 22, 24, 22, 68, '丸の内超高層タワー北棟', 360, {
         gpReward: 2000
       });
     });
     this.totalDestructibleRecipes += 1;
 
-    this._addChunkRecipeAt(-14, 12, () => {
-      const chunk = this.getChunkAt(-14, 12);
+    this._addChunkRecipeAt(-74, 30, () => {
+      const chunk = this.getChunkAt(-74, 30);
       const tower2 = new THREE.Mesh(
         new THREE.BoxGeometry(24, 72, 22),
         new THREE.MeshStandardMaterial({ map: glassTex, color: 0x64748b, roughness: 0.25, metalness: 0.5 })
       );
-      tower2.position.set(-14, 36, 12);
+      tower2.position.set(-74, 36, 30);
       tower2.castShadow = true;
       chunk.nearGroup.add(tower2);
-      this.registerDestructibleBuilding(tower2, -14, 12, 24, 22, 72, '丸の内超高層タワー南棟', 380, {
+      this.registerDestructibleBuilding(tower2, -74, 30, 24, 22, 72, '丸の内超高層タワー南棟', 380, {
         gpReward: 2000
       });
     });
     this.totalDestructibleRecipes += 1;
 
     // 3. ミクロ拠点: 丸の内地下換気口グリル＆枯れ葉・パンくず (x=10, z=2)
-    this._addChunkRecipeAt(10, 2, () => {
-      const chunk = this.getChunkAt(10, 2);
+    this._addChunkRecipeAt(40, 3, () => {
+      const chunk = this.getChunkAt(40, 3);
       const microGroup = new THREE.Group();
-      microGroup.position.set(10, 0, 2);
+      microGroup.position.set(40, 0, 3);
 
       // 金属格子グリルフレーム
       const frameMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6, metalness: 0.8 });
@@ -3785,8 +3654,8 @@ export class WorldManager {
       new THREE.BoxGeometry(24, 70, 22),
       this.shared.lowLodBldgMat
     );
-    marunouchiProxy.position.set(-14, 35, 0);
-    this._registerSkylineProxyAt(-14, 0, marunouchiProxy);
+    marunouchiProxy.position.set(-12, 35, 22);
+    this._registerSkylineProxyAt(-12, 22, marunouchiProxy);
   }
 
   /**
@@ -3967,10 +3836,10 @@ export class WorldManager {
     const curvedTex = this.textures.getBuildingFacadeTexture('roppongi_curved', 2, 4);
 
     // 1. 六本木ヒルズ（森タワー風超高層）(x=-44, z=58)
-    this._addChunkRecipeAt(-44, 58, () => {
-      const chunk = this.getChunkAt(-44, 58);
+    this._addChunkRecipeAt(-24, 52, () => {
+      const chunk = this.getChunkAt(-24, 52);
       const hillsGroup = new THREE.Group();
-      hillsGroup.position.set(-44, 0, 58);
+      hillsGroup.position.set(-24, 0, 52);
 
       // 円錐台形にそり上がる主棟（底面半径18m、頂部半径13m、高さ84m）
       const towerGeo = new THREE.CylinderGeometry(13, 18, 84, 18);
@@ -4006,7 +3875,7 @@ export class WorldManager {
       hillsGroup.add(podium);
 
       chunk.nearGroup.add(hillsGroup);
-      this.registerDestructibleBuilding(hillsGroup, -44, 58, 40, 30, 88, '六本木ヒルズ森タワー', 780, {
+      this.registerDestructibleBuilding(hillsGroup, -24, 52, 40, 30, 88, '六本木ヒルズ森タワー', 780, {
         isLandmark: true,
         gpReward: 3200
       });
@@ -4014,16 +3883,16 @@ export class WorldManager {
     this.totalDestructibleRecipes += 1;
 
     // 2. 歓楽街・ブティックビル (x=-34, z=72)
-    this._addChunkRecipeAt(-34, 72, () => {
-      const chunk = this.getChunkAt(-34, 72);
+    this._addChunkRecipeAt(-74, 98, () => {
+      const chunk = this.getChunkAt(-74, 98);
       const bldg = new THREE.Mesh(
         new THREE.BoxGeometry(20, 38, 18),
         new THREE.MeshStandardMaterial({ map: curvedTex, color: 0x334155, roughness: 0.35 })
       );
-      bldg.position.set(-34, 19, 72);
+      bldg.position.set(-74, 19, 98);
       bldg.castShadow = true;
       chunk.nearGroup.add(bldg);
-      this.registerDestructibleBuilding(bldg, -34, 72, 20, 18, 38, '六本木ブティックビル', 220, {
+      this.registerDestructibleBuilding(bldg, -74, 98, 20, 18, 38, '六本木ブティックビル', 220, {
         gpReward: 1600
       });
     });
@@ -4092,7 +3961,7 @@ export class WorldManager {
     );
     hillsProxy.scale.set(1.25, 1.0, 0.85);
     hillsProxy.position.set(-44, 41, 58);
-    this._registerSkylineProxyAt(-44, 58, hillsProxy);
+    this._registerSkylineProxyAt(-24, 52, hillsProxy);
   }
 
   /**
@@ -4894,14 +4763,14 @@ export class WorldManager {
     // 5. 都心中央17地区の代表的建築を破壊可能＆登攀可能に登録 (§5-2, §2-2)
     // =========================================================================
     const centralCityDestructibles = [
-      { x: -110, z: -58, w: 26, d: 26, h: 54, name: '西新宿超高層オフィスビル', hp: 240 },
-      { x: -124, z: 68, w: 28, d: 24, h: 36, name: '渋谷スクランブル商業ビル', hp: 200 },
-      { x: 12, z: -12, w: 28, d: 26, h: 44, name: '丸の内総合金融タワー', hp: 220 },
+      { x: -90, z: -58, w: 26, d: 26, h: 54, name: '西新宿超高層オフィスビル', hp: 240 },
+      { x: -134, z: 56, w: 28, d: 24, h: 36, name: '渋谷スクランブル商業ビル', hp: 200 },
+      { x: 16, z: 24, w: 28, d: 26, h: 44, name: '丸の内総合金融タワー', hp: 220 },
       { x: 36, z: -32, w: 22, d: 24, h: 32, name: '秋葉原電子街大型ビル', hp: 130 },
       { x: 82, z: -82, w: 24, d: 22, h: 16, name: '浅草通り木造下町商業館', hp: 120 },
-      { x: -40, z: 72, w: 30, d: 28, h: 48, name: '六本木グランドヒルズ別館', hp: 220 },
+      { x: -28, z: 101, w: 30, d: 28, h: 48, name: '六本木グランドヒルズ別館', hp: 220 },
       { x: 132, z: -76, w: 32, d: 28, h: 24, name: '墨田タウンモール複合館', hp: 160 },
-      { x: -42, z: -104, w: 22, d: 22, h: 18, name: '上野恩賜公園文化会館', hp: 120 }
+      { x: -32, z: -104, w: 22, d: 22, h: 18, name: '上野恩賜公園文化会館', hp: 120 }
     ];
     for (const bd of centralCityDestructibles) {
       const chunk = this.getChunkAt(bd.x, bd.z);
@@ -5669,7 +5538,9 @@ export class WorldManager {
     for (let x = -160; x <= 160; x += 26) {
       if (Math.abs(x - (-112)) > 14 && Math.abs(x - (-52)) > 14 && Math.abs(x - 75) > 14) {
         streetTreeCoords.push({ x, z: -20, s: 0.85 });
-        streetTreeCoords.push({ x, z: 0, s: 0.85 });
+        // V10: 夕凪通りの車道と給油所の構内には植えない
+        if (x < -126 || x > -24) streetTreeCoords.push({ x, z: 0, s: 0.85 });
+        else if (x < -102 || x > -79) streetTreeCoords.push({ x, z: 10.4, s: 0.85 });
       }
     }
     for (let z = -145; z <= 155; z += 26) {
@@ -5756,24 +5627,13 @@ export class WorldManager {
       });
     }
 
-    // 2. 信号機（NEARチャンクの streetGroup に登録）
-    const signalLocations = [
-      { x: -122, z: 66, rotY: 0 },
-      { x: -102, z: 90, rotY: Math.PI },
-      { x: -102, z: 66, rotY: -Math.PI * 0.5 },
-      { x: -122, z: 90, rotY: Math.PI * 0.5 },
-      { x: -122, z: -20, rotY: 0 },
-      { x: -60, z: -18, rotY: 0 },
-      { x: -44, z: -2, rotY: Math.PI },
-      { x: 58, z: -18, rotY: 0 },
-      { x: 92, z: -2, rotY: Math.PI },
-      { x: -44, z: 70, rotY: 0 }
-    ];
+    // 2. 信号機（道路網の交差点の四隅。灯色は交通の周期に連動）
+    const signalLocations = this.traffic.signalSpots();
     for (const sl of signalLocations) {
       this.totalDestructibleRecipes += 1;
       this._addChunkRecipeAt(sl.x, sl.z, () => {
         const chunk = this.getChunkAt(sl.x, sl.z);
-        const mesh = this._buildTrafficLightMesh(sl.x, sl.z, sl.rotY);
+        const mesh = this.traffic.buildSignal(sl.x, sl.z, sl.axis, sl.facing, sl.arm);
         chunk.streetGroup.add(mesh);
         this.registerDestructibleBuilding(mesh, sl.x, sl.z, 3.0, 3.0, 9.0, '交差点信号機', 80, {
           climbable: false,
@@ -5786,8 +5646,8 @@ export class WorldManager {
 
     // 3. 道路案内青看板（NEARチャンクの streetGroup に登録）
     const roadSigns = [
-      { x: -52, z: -26, title: '↑上野公園 Ueno', sub: '←新宿 Shinjuku  東京スカイツリー→' },
-      { x: -112, z: 46, title: '↑渋谷スクランブル', sub: '←東京タワー  新宿都庁↓' },
+      { x: -53.8, z: -26, title: '↑上野公園 Ueno', sub: '←新宿 Shinjuku  東京スカイツリー→' },
+      { x: -115, z: 46, title: '↑渋谷スクランブル', sub: '←東京タワー  新宿都庁↓' },
       { x: 40, z: 68, title: '↑レインボーブリッジ', sub: 'お台場海浜公園・東京湾岸→' },
       { x: 88, z: -18, title: '↑東京スカイツリー', sub: '隅田川・浅草・押上エリア' }
     ];
@@ -6100,6 +5960,14 @@ export class WorldManager {
       { x: -55.8, z: -88, rotY: 0 }
     ];
     for (const c of candidateCars) {
+      // 走行車線(中心±2.6)の外側の路肩へ寄せ、左側通行の向きにそろえる
+      const road = this.traffic.net.roads.find((r) => Math.abs((r.axis === 'x' ? c.z : c.x) - r.c) <= r.half && (r.axis === 'x' ? c.x : c.z) > r.a0 && (r.axis === 'x' ? c.x : c.z) < r.a1);
+      if (road) {
+        const side = Math.sign((road.axis === 'x' ? c.z : c.x) - road.c) || 1;
+        const at = road.c + side * (road.half - 1.2);
+        if (road.axis === 'x') Object.assign(c, { z: at, rotY: side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5 });
+        else Object.assign(c, { x: at, rotY: side < 0 ? Math.PI : 0 });
+      }
       if (this.isForestOrNatureZone(c.x, c.z, 5.0)) continue;
       if (isNearPortalOrSpawn(c.x, c.z, 9.0) || isIntersection(c.x, c.z)) continue;
       parkedCarDefs.push(c);
@@ -8388,7 +8256,7 @@ export class WorldManager {
     // 【A】地下階層（isUnderground === true）：地上のビル・木・橋・地表(0)を一切参照しない
     // =====================================================================
     if (effectiveUnderground) {
-      const portal = this.getUndergroundPortalAt(x, z, 0.5);
+      const portal = this.getUndergroundPortalAt(x, z, 0);
       if (portal) {
         return this.getPortalRampProgress(portal, x, z).height;
       }
@@ -8418,7 +8286,7 @@ export class WorldManager {
     const portal = this.getUndergroundPortalAt(x, z, 0);
     if (portal && playerWorldScale <= (portal.maxWorldScale || 6.5) && currentY <= 1.2) {
       const prog = this.getPortalRampProgress(portal, x, z);
-      if (prog.t > 0.02) {
+      if (prog.t > 0) {
         return prog.height;
       }
     }

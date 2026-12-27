@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { voxelMesh, buildVoxelHuman, buildVoxelCar, INDOOR, DAYLIT } from './v8voxel.js';
 import { TOWNS, TALKS, NEWS_TALKS, REACT, makePersona, bond, pick } from './v9people.js';
 import { orbit } from './v9cine.js';
+import { getJapanRegionAt } from './constants.js';
+const PASSERBY_JOBS = ['会社員', 'パート店員', '自営業', '看護師', '配送員', '公務員', '料理人', '整備士'];
+import { uniquePersona } from './v10story.js';
 import { decorateTown, TOWN_AREA } from './v9townstyle.js';
 import { JAPAN_LANDMARKS, UNDERGROUND_SYSTEMS } from './constants.js';
 
@@ -46,6 +49,7 @@ export class Life {
     this.zoneId = null;
     this.room = null;
     this.tierShown = 0;
+    this.names = new Set();
     this._bindStreetTown();
   }
 
@@ -61,7 +65,8 @@ export class Life {
       else this.v9.voice.push('', text, 2);
     };
     const personas = town.citizens.map((c, i) => {
-      const p = makePersona('夕凪通り', [STREET_JOBS[c.name] || '会社員'], 500 + i);
+      // 食べられた人の名前は二度と使わない
+      const p = uniquePersona((s) => makePersona('夕凪通り', [STREET_JOBS[c.name] || '会社員'], s), 500 + i, this.names, this.v9.director.memory);
       p.name = `${p.name}（${c.name}）`;
       if (/白髪|老|婆|爺/.test(c.name)) p.age = 68 + (p.age % 15);
       else if (/子|生徒|学生/.test(c.name)) p.age = 10 + (p.age % 9);
@@ -245,7 +250,8 @@ export class Life {
     const b = t.built;
     const pm = this.game.preyManager;
     b.persons = [];
-    const people = Array.from({ length: 8 }, (_, i) => makePersona(t.name, t.jobs, 1000 + TOWNS.findIndex((x) => x.id === t.id) * 31 + i));
+    const base = 1000 + TOWNS.findIndex((x) => x.id === t.id) * 31;
+    const people = Array.from({ length: 8 }, (_, i) => uniquePersona((s) => makePersona(t.name, t.jobs, s), base + i, this.names, this.v9.director.memory));
     for (let i = 0; i < 8; i += 2) bond(people[i], people[i + 1]);
     people.forEach((p, i) => {
       p.dead = false;
@@ -260,17 +266,36 @@ export class Life {
       ent.position.y = b.y;
       b.persons.push(ent);
     });
+    this.game.worldManager.traffic.addStreet(`town-${t.id}`, b.x, b.z + 2, b.y);
     b.cars = [['sedan', t.accent, 1, -28], ['kei', 0xf1f5f9, -1, 12], ['van', 0xe5e7eb, 1, 8]].map(([type, color, dir, dx]) => {
       const mesh = buildVoxelCar(type, color);
       b.root.parent.add(mesh);
       mesh.scale.setScalar(CAR);
-      mesh.position.set(b.x + dx, b.y + 0.04, b.z + (dir > 0 ? 4.4 : -0.3));
+      mesh.position.set(b.x + dx, b.y + 0.04, b.z + (dir > 0 ? -0.3 : 4.3));
       mesh.rotation.y = (dir * Math.PI) / 2;
       const ent = this._car(pm, mesh, { sedan: '乗用車', kei: '軽トラ', van: '配送バン' }[type], CAR);
       Object.assign(ent.life, { townRef: t, dir, speed: 6 });
       ent.homeY = ent.position.y = b.y + 0.04;
       return ent;
     });
+  }
+
+  /** V10: 避難してきた人。名前も人生も別の、新しい人たち */
+  addEvacuees(t, count) {
+    const b = t.built;
+    const pm = this.game.preyManager;
+    for (let i = 0; i < count; i++) {
+      const p = uniquePersona((s) => makePersona(t.name, ['避難してきた会社員', '避難してきた学生', '避難してきた店主'], s), (this.walkIn = (this.walkIn || 5000) + 1), this.names, this.v9.director.memory);
+      const mesh = buildVoxelHuman({ seed: p.seed, item: 'bag', tired: true });
+      b.root.parent.add(mesh);
+      const x = b.x - 24 + i * 9;
+      const z = b.z + 7;
+      const ent = this._person(pm, mesh, p, x, z, PERSON);
+      Object.assign(ent.life, { townRef: t, walkZ: z, goal: x, wait: i, phase: i });
+      ent.v10Stay = true;
+      ent.homeY = ent.position.y = b.y;
+      b.persons.push(ent);
+    }
   }
 
   /** 日課: 時刻ごとの行き先(町の原点からのx)と、していること */
@@ -335,9 +360,9 @@ export class Life {
         continue;
       }
       const d = Math.hypot(ent.position.x - player.position.x, ent.position.z - player.position.z);
-      if (d > 140) continue;
+      if (d > 140 || ent.v10Leaving || ent.v10Roof) continue;
       // 町の外にいる人(観光客など)にも、初めて近づいた時に人生を持たせる
-      ent.life ||= { p: makePersona(ent.displayName, [ent.displayName]), driven: false, hidden: false, active: false, react: null, tier: 0, until: 0, phase: 0 };
+      ent.life ||= { p: uniquePersona((s) => makePersona(getJapanRegionAt(ent.position.x, ent.position.z).shortName || 'この町', PASSERBY_JOBS, s), (this.walkIn = (this.walkIn || 5000) + 1), this.names, this.v9.director.memory), driven: false, hidden: false, active: false, react: null, tier: 0, until: 0, phase: 0 };
       const L = ent.life;
       const busy = this._busy(ent);
       if (tier > 0 && d < sight && !L.hidden && !player.isUnderground && (tier > L.tier || this.time > L.until)) {
@@ -350,6 +375,7 @@ export class Life {
           const list = L.p.bugLover ? set.fan : set.other;
           this.v9.voice.push(L.p.name, list[Math.floor(Math.random() * list.length)], 2);
           this.v9.voice.meet(L.p);
+          if (L.react === 'flee') this.v9.audio.shout('flee', ent.position);
           if (tier > this.tierShown && !busy) this._reactionClip(ent, tier);
         }
       } else if (L.react && (this.time > L.until || tier === 0 || d > sight * 1.4)) {
@@ -410,26 +436,24 @@ export class Life {
     this.near.sort((a, b) => a.d - b.d);
   }
 
-  _updateCars(dt) {
+  _updateCars() {
+    const traffic = this.game.worldManager.traffic;
+    const p = this.game.player;
     for (const t of this.towns) {
       for (const ent of t.built?.cars || []) {
         const L = ent.life;
         L.active = ent.alive && ent.vehicleState !== 'collapsed';
-        if (!L.active || this.game.worldManager.town.state.ride?.obj === ent.mesh && L.speed === 0) continue;
-        const b = t.built;
-        const p = this.game.player;
-        const stopped = this.v9.crisis.emergency;
-        // 横断歩道の手前で時々止まる(この間に乗れる)
-        const red = this.time % 19 > 11;
-        const toLine = (b.x - L.dir * 5 - ent.position.x) * L.dir;
-        const small = p.worldScale < 1.6 && Math.hypot(p.position.x - ent.position.x, p.position.z - ent.position.z) < 6;
-        const target = stopped || (red && toLine > 0 && toLine < 5) || small ? 0 : 6;
-        L.speed += THREE.MathUtils.clamp(target - L.speed, -14 * dt, 5 * dt);
-        ent.position.x += L.speed * L.dir * dt;
-        for (const w of ent.mesh.wheels || []) w.rotation.x += (L.speed * dt) / 0.9;
-        if ((ent.position.x - b.x) * L.dir > 40 && this.game.worldManager.town.state.ride?.obj !== ent.mesh) ent.position.x = b.x - L.dir * 40;
-        ent.yaw = (L.dir * Math.PI) / 2;
-        ent.mesh.rotation.y = ent.yaw;
+        if (L.v) continue;
+        L.v = traffic.addVehicle(ent.mesh, {
+          ent,
+          roadId: `town-${t.id}`,
+          dir: L.dir,
+          max: 6,
+          frozen: () => !ent.alive || ent.vehicleState === 'collapsed' || Boolean(ent.restraintType),
+          gone: () => !ent.alive,
+          // 緊急事態と、足元に小さな主人公がいる時は止まる
+          stopFor: () => this.v9.crisis.emergency || (p.worldScale < 1.6 && Math.hypot(p.position.x - ent.position.x, p.position.z - ent.position.z) < 6)
+        });
       }
     }
   }

@@ -9,7 +9,7 @@ const PERSON = 2.6; // 通行人の拡大率(身長 約4.8)
 const CAR = 3.6; // 車の拡大率(全長 約8)
 /** これより大きい虫は店に入れず、車にも乗れない */
 const SMALL = 1.6;
-export const TOWN = { x: -72, z: 2, minX: -118, maxX: -26, stopX: -50, northWalk: -4.1, southWalk: 8.1, laneW: -0.3, laneE: 4.4 };
+export const TOWN = { x: -72, z: 2, minX: -118, maxX: -26, stopX: -43, northWalk: -4.1, southWalk: 8.1, laneW: 4.4, laneE: -0.3 };
 
 /** 暮らし手帖。kind: 能力(体に効く) / 知識 / 話 */
 export const DIARY = {
@@ -232,8 +232,8 @@ export function installV8Town(world) {
   /* ── 通りの設備 ── */
   // 自販機・バス停・側溝・電柱
   blocks([[-92.4, 0, -4.9, 1.8, 3.8, 1.1, 0xc0262d, 0.45], [-92.4, 1.9, -4.3, 1.5, 1.5, 0.08, 0xe2f0fb, 0.3], [-92.4, 0.6, -4.3, 1.1, 0.4, 0.08, 0x111827, 0.3], [-74, 0, -4.9, 1.8, 3.8, 1.1, 0x1d4ed8, 0.45], [-74, 1.9, -4.3, 1.5, 1.5, 0.08, 0xe2f0fb, 0.3]]);
-  blocks([[-108, 0, 9, 0.25, 4, 0.25, 0x8b9099], [-108, 3.6, 9, 1.8, 1.1, 0.2, 0x2563eb, 0.4]]);
-  place(textPlane('夕凪通り西', 1.7, 0.9, '#2563eb', '#fff'), -108, 4.15, 8.88, root, Math.PI);
+  blocks([[-98, 0, 9, 0.25, 4, 0.25, 0x8b9099], [-98, 3.6, 9, 1.8, 1.1, 0.2, 0x2563eb, 0.4]]);
+  place(textPlane('夕凪通り西', 1.7, 0.9, '#2563eb', '#fff'), -98, 4.15, 8.88, root, Math.PI);
   const drainA = { x: -56.5, z: -4.1 };
   const drainB = { x: -56.5, z: 9.2 };
   for (const p of [drainA, drainB]) {
@@ -282,13 +282,27 @@ export function installV8Town(world) {
   const cars = [
     makeCar('sedan', 0x2563eb, 1, -110),
     makeCar('van', 0xe5e7eb, 1, -66),
-    makeCar('bus', 0x0f8a5f, -1, -80, { busStop: -104 }),
+    makeCar('bus', 0x0f8a5f, -1, -80, { busStop: -94 }),
     makeCar('taxi', 0xf2b51d, -1, -38)
   ];
   // 給油所に寄る軽トラ
-  const kei = makeCar('kei', 0xf1f5f9, 1, -92);
+  const kei = makeCar('kei', 0xf1f5f9, -1, -92);
   kei.mesh.position.z = 12.6;
   kei.station = { phase: 'fuel', t: 14 };
+
+  for (const c of [...cars, kei]) {
+    const at = { x: c.mesh.position.x, z: c.mesh.position.z };
+    c.v = world.traffic.addVehicle(c.mesh, {
+      roadId: 'yunagi',
+      dir: c.dir,
+      max: c.max,
+      // ent は v9life があとで付ける
+      frozen: () => Boolean(c.ent && (!c.ent.alive || c.ent.vehicleState === 'collapsed' || c.ent.restraintType)) || Boolean(c.station && c.station.phase !== 'road'),
+      gone: () => Boolean(c.ent && !c.ent.alive),
+      slow: () => c.limit ?? 1
+    });
+    if (c.station) c.mesh.position.set(at.x, c.mesh.position.y, at.z); // 給油中の軽トラは構内のまま
+  }
 
   /* ── 通行人 ── */
   const citizens = CITIZENS.map((c, i) => {
@@ -487,66 +501,59 @@ export function installV8Town(world) {
   }
 
   /* ── 交通の更新 ── */
+  const s0 = (c) => c.ent.alive && !c.ent.restraintType;
   function updateTraffic(dt) {
-    const cycle = state.time % 19;
-    state.signal = cycle < 9 ? 'green' : cycle < 11 ? 'yellow' : 'red';
+    state.signal = world.traffic.signal('x');
     for (const set of lamps) set.forEach((m, i) => (m.material.color.setHex([0x22c55e, 0xfacc15, 0xef4444][i]), m.material.color.multiplyScalar(['green', 'yellow', 'red'][i] === state.signal ? 1 : 0.18)));
     for (const c of [...cars, kei]) {
-      if (c.ent && (!c.ent.alive || c.ent.vehicleState === 'collapsed')) continue;
+      const v = c.v;
+      c.dir = Math.sin(v.yaw) >= 0 ? 1 : -1;
+      c.speed = v.speed;
+      if (c.ent && s0(c)) { c.ent.position.x = c.mesh.position.x; c.ent.position.z = c.mesh.position.z; }
       const x = c.mesh.position.x;
-      let target = c.max;
-      if (c.station) {
-        const s = c.station;
-        if (s.phase === 'fuel') {
-          target = 0;
-          s.t -= dt;
-          if (s.t <= 0 && state.ride?.obj !== c.mesh) s.phase = 'out';
-          if (s.t <= -25) s.phase = 'out'; // 乗ったままでも出発する
-        } else if (s.phase === 'out') {
-          c.mesh.position.z = Math.max(TOWN.laneE, c.mesh.position.z - dt * 3);
-          target = 4;
-          if (c.mesh.position.z <= TOWN.laneE + 0.01) s.phase = 'road';
-        } else if (s.phase === 'in') {
-          c.mesh.position.z = Math.min(12.6, c.mesh.position.z + dt * 3);
-          target = x < -92 ? 4 : 0;
-          if (c.mesh.position.z >= 12.59 && x >= -92) Object.assign(s, { phase: 'fuel', t: 14 });
-        } else if (x > -101 && x < -99) {
-          s.phase = 'in';
-        }
-      }
-      const stopLine = TOWN.stopX - c.dir * (c.len / 2 + 3.4);
-      const toLine = (stopLine - x) * c.dir;
-      if (state.signal !== 'green' && toLine > -0.3 && toLine < 9) target = Math.min(target, Math.max(0, toLine * 1.6));
       if (c.busStop !== undefined) {
         const toStop = (c.busStop - x) * c.dir;
-        if (c.wait > 0) {
+        c.limit = 1;
+        if (c.dir > 0) c.busDone = false;
+        else if (c.wait > 0) {
           c.wait -= dt;
-          target = 0;
+          c.limit = 0;
           if (c.wait <= 0) c.busDone = true;
         } else if (!c.busDone && toStop > -0.5 && toStop < 6) {
-          target = Math.max(0.6, toStop);
+          c.limit = Math.max(0.08, toStop / 7);
           if (toStop < 0.3) c.wait = 7;
         }
       }
-      for (const o of [...cars, kei]) {
-        if (o === c || Math.abs(o.mesh.position.z - c.mesh.position.z) > 2) continue;
-        const gap = (o.mesh.position.x - x) * c.dir - (o.len + c.len) / 2;
-        if (gap > -c.len && gap < 6 && (o.mesh.position.x - x) * c.dir > 0) target = Math.min(target, Math.max(0, gap - 1.5) * 1.5);
+      if (!c.station) continue;
+      // 給油所: 西行きの車線から構内へ入り、給油して車線へ戻る
+      const s = c.station;
+      if (s.phase === 'road') {
+        if (v.speed > 0 && c.dir < 0 && x < -82 && x > -86) s.phase = 'in';
+        continue;
       }
-      c.speed += THREE.MathUtils.clamp(target - c.speed, -14 * dt, 5 * dt);
-      if (c.speed < 0.05) c.speed = 0;
-      c.mesh.position.x += c.speed * c.dir * dt;
-      for (const w of c.mesh.wheels) w.rotation.x += (c.speed * dt) / 0.9;
-      // 通りの端で向こうから入り直す
-      if ((c.mesh.position.x - (c.dir > 0 ? TOWN.maxX + 10 : TOWN.minX - 10)) * c.dir > 0) {
-        if (state.ride?.obj === c.mesh) {
-          c.speed = 0;
-        } else {
-          c.mesh.position.x = c.dir > 0 ? TOWN.minX - 8 : TOWN.maxX + 8;
-          c.busDone = false;
-          if (c.station) c.station.phase = 'road';
-        }
+      if (s.phase === 'fuel') {
+        c.speed = v.speed = 0;
+        s.t -= dt;
+        if (state.ride?.obj !== c.mesh && s.t <= 0) s.phase = 'out';
+        if (s.t <= -25) s.phase = 'out'; // 乗ったままでも出発する
+        continue;
       }
+      const goal = s.phase === 'in' ? { x: -92, z: 12.6 } : { x: -97, z: TOWN.laneW };
+      const dx = goal.x - x;
+      const dz = goal.z - c.mesh.position.z;
+      const d = Math.hypot(dx, dz);
+      const step = Math.min(d, 3.4 * dt);
+      if (d > 0.05) {
+        c.mesh.position.x += (dx / d) * step;
+        c.mesh.position.z += (dz / d) * step;
+        c.mesh.rotation.y = Math.atan2(dx, dz);
+        c.speed = 3.4;
+        for (const w of c.mesh.wheels) w.rotation.x += step / 0.9;
+      } else if (s.phase === 'in') {
+        c.mesh.rotation.y = -Math.PI / 2;
+        Object.assign(s, { phase: 'fuel', t: 14 });
+      } else s.phase = 'road';
+      if (c.ent) c.ent.position.copy(c.mesh.position).setY(c.ent.position.y);
     }
   }
 

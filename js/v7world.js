@@ -211,6 +211,11 @@ function installStreets(world) {
       const dp = 6 + r() * 4;
       const h = 6 + r() * 9;
       if (overlapsBuilding(world, x, z, w / 2, dp / 2, 3.5)) continue;
+      // V10: 車道の上には店を建てない
+      if (world.traffic.net.roads.some((rd) => {
+        const [along, across, ha, hc] = rd.axis === 'x' ? [x, z, w / 2, dp / 2] : [z, x, dp / 2, w / 2];
+        return along + ha > rd.a0 && along - ha < rd.a1 && Math.abs(across - rd.c) < rd.half + hc + 0.5;
+      })) continue;
       if (spawnPoints.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 14)) continue;
       made++;
       const colors = SHOP_COLORS[d.id] || SHOP_COLORS.other;
