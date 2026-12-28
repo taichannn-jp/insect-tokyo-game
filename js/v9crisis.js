@@ -120,6 +120,7 @@ export class Crisis {
     this.level = 0;
     this.emergency = false;
     this.seen = {};
+    this.asking = {};
     this.lost = new Set();
     this.eaten = 0;
     this.cars = 0;
@@ -156,7 +157,6 @@ export class Crisis {
   onEaten(ent) {
     if (ent.subType === 'human') {
       this.eaten += 1;
-      this.v9.voice.push('目撃者', 'もしもし警察ですか！ 人が、虫に食べられた！', 2);
       this.raise(2, ent.position, true);
     } else if (ent.category === 'cars' || ent.category === 'trucks') {
       this.cars += 1;
@@ -165,24 +165,43 @@ export class Crisis {
   }
 
   raise(level, pos, report = false) {
+    if (level <= this.level || this.seen[level] || this.asking[level]) return;
+    const at = pos.clone();
+    // 目撃の第一報は、通報度が上がっていれば通報済み
+    if (level === 1 && this.v9.desk.heard) return this._raise(level, at, report);
+    this.asking[level] = true;
+    const ok = this.v9.desk.report({
+      pos: at,
+      loud: level >= 3,
+      run: () => {
+        this.asking[level] = false;
+        this._raise(level, at, report);
+      },
+      cancel: () => (this.asking[level] = false)
+    });
+    if (!ok) this.asking[level] = false;
+  }
+
+  _raise(level, at, report) {
     if (level <= this.level || this.seen[level]) return;
     this.seen[level] = true;
     this.level = level;
     const n = NEWS[level];
     if (!n) return;
     if (level >= 4) this.emergency = true;
-    const at = pos.clone();
     const shots = [];
     if (report) {
+      this.v9.voice.push('目撃者', 'もしもし警察ですか！ 人が、虫に食べられた！', 2);
       const who = this.game.preyManager.entities.find((e) => e.alive && e.subType === 'human' && !e.life?.hidden && e.position.distanceTo(at) < 60);
       const c = who ? who.position : at;
-      shots.push({ dur: 2.4, cam: orbit({ x: c.x, y: c.y + 2.6, z: c.z }, [9, 1.4, 0.4], [6, 1.1, -0.1], 40), head: '110番通報', cap: '「虫です！ 虫が人を……早く来てください！」' });
+      shots.push({ dur: 2.4, cam: orbit({ x: c.x, y: c.y + 4, z: c.z }, [24, 5, 0.4], [18, 4, -0.1], 46), head: '110番通報', cap: '「虫です！ 虫が人を……早く来てください！」', voice: 'c110' });
     }
     shots.push(
-      { dur: 3.2, cam: orbit(at, [70, 44, 0.2], [44, 26, 1.3], 50), head: n.head, cap: n.lines[0], inset: ['スタジオ', '「現場の映像です」'] },
-      { dur: 3, cam: orbit(at, [26, 8, 2.2], [40, 20, 3.0], 46), head: n.head, cap: n.lines[1], inset: ['官邸', level >= 4 ? '「国として最大の対応をとります」' : '「情報を確認しています」'] }
+      { dur: 2.4, studio: true, head: n.head, cap: n.lines[0], voice: `c${level}a` },
+      { dur: 3.4, cam: orbit(at, [70, 44, 0.2], [44, 26, 1.3], 50), head: n.head, cap: n.lines[1], voice: `c${level}b` }
     );
-    this.v9.cine.play({ id: `news${level}`, style: 'news', tag: 'LIVE', ticker: n.ticker, shots, onEnd: () => this.v9.voice.push('', n.resp, 2) });
+    const topic = level === 2 ? 'victim' : level === 3 ? 'car' : level === 4 ? 'army' : null;
+    this.v9.desk.full(topic, { id: `news${level}`, style: 'news', tag: 'LIVE', ticker: n.ticker, shots, onEnd: () => this.v9.voice.push('', n.resp, 2) }, { official: true });
     if (level >= 2) this._deploy(level);
   }
 
@@ -268,7 +287,7 @@ export class Crisis {
       if (u.cool <= 0 && (u.kind === 'tank' || u.kind === 'heli') && !p.isUnderground) {
         u.cool = 6;
         const from = m.position.clone().add(new THREE.Vector3(0, 3, 0));
-        const to = p.position.clone().add(new THREE.Vector3(0, p.worldScale * 0.4, 0));
+        const to = p.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 14, p.worldScale * 0.4, (Math.random() - 0.5) * 14));
         const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.5, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffb03a }));
         this.unitRoot.add(mesh);
         this.shells.push({ mesh, from, to, t: 0 });
@@ -283,6 +302,7 @@ export class Crisis {
         s.done = true;
         s.mesh.removeFromParent();
         g.juiceManager?.spawnPredationBurst(s.to, 2, 10, [0xfbbf24, 0x57534e]);
+        this.v9.war.blast(s.to, 3, 45, '砲弾');
         // 着弾点から動いていれば避けられる。当たっても体力は1割未満にはしない
         if (p.position.distanceTo(s.to) < p.worldScale * 1.2 + 1) p.hp = Math.max(p.maxHp * 0.1, p.hp - p.maxHp * 0.04);
       }
@@ -312,38 +332,38 @@ export class Crisis {
     const at = new THREE.Vector3(b.x, 0, b.z);
     if (!this.seen.firstBuilding) {
       this.seen.firstBuilding = true;
-      this._fallClip('firstBuilding', at, b.height, `${b.name}が倒壊`, '「ビルが、ビルが倒れます！」');
+      this._fallClip('firstBuilding', at, b.height, `${b.name}が倒壊`, '「ビルが、ビルが倒れます！」', 'fall');
       this.raise(4, at);
     }
     for (const n of [5, 20, 60]) {
       if (count >= n && !this.seen[`b${n}`]) {
         this.seen[`b${n}`] = true;
-        this._fallClip(`b${n}`, at, b.height, `倒壊した建物 ${n}棟を超える`, n >= 60 ? '「この国の街並みが、消えていきます」' : '「被害は広がり続けています」');
+        this._fallClip(`b${n}`, at, b.height, `倒壊した建物 ${n}棟を超える`, n >= 60 ? '「この国の街並みが、消えていきます」' : '「被害は広がり続けています」', `fall${n}`);
       }
     }
   }
 
-  _fallClip(id, at, h, head, cap) {
+  _fallClip(id, at, h, head, cap, voice, official = false) {
     const d = Math.max(36, h * 2);
-    this.v9.cine.play({
+    this.v9.desk.full('building', {
       id, style: 'news', tag: 'LIVE', ticker: head,
       shots: [
-        { dur: 2.8, cam: orbit(at, [d, h * 0.7 + 8, 0.5], [d * 0.7, h * 0.5 + 5, 1.2], 50), head, cap },
+        { dur: 2.8, cam: orbit(at, [d, h * 0.7 + 8, 0.5], [d * 0.7, h * 0.5 + 5, 1.2], 50), head, cap, voice },
         { dur: 2.4, cam: orbit(at, [d * 0.55, 4, 2.6], [d * 1.4, h + 18, 3.2], 52), head, cap: '通行人「逃げて！ こっちに来る！」' }
       ]
-    });
+    }, { pos: at, official });
   }
 
   _landmarkFall(name, b) {
     this.lost.add(name);
     const at = new THREE.Vector3(b.x, 0, b.z);
     if (name === FINAL) {
-      this._fallClip('final-fall', at, b.height, `${FINAL}、陥落`, '「……この放送も、ここまでかもしれません」');
+      this._fallClip('final-fall', at, b.height, `${FINAL}、陥落`, '「……この放送も、ここまでかもしれません」', 'diet', true);
       this._ending();
       return;
     }
     const left = LANDMARKS.length - this.lost.size;
-    this._fallClip(`lm-${name}`, at, b.height, `${name}が壊された`, `「${name}が……崩れていく」　日本に残る象徴はあと${left}`);
+    this._fallClip(`lm-${name}`, at, b.height, `${name}が壊された`, `「${name}が……崩れていく」　日本に残る象徴はあと${left}`, `lm${LANDMARKS.indexOf(name)}`, true);
     this.v9.voice.push('人々', `嘘だろ、${name}が……。`, 2);
     this.emergency = true;
     this.level = Math.max(this.level, 5);
@@ -374,7 +394,7 @@ export class Crisis {
     this.v9.cine.play({
       id: 'fortress', style: 'news', tag: 'LIVE', ticker: '全部隊、国会議事堂へ集結',
       shots: [
-        { dur: 3.2, cam: orbit(at, [90, 50, -0.4], [52, 24, 0.3], 50), head: '最後の砦', cap: '残った部隊はすべて、国会議事堂に集まりました。' },
+        { dur: 3.2, cam: orbit(at, [90, 50, -0.4], [52, 24, 0.3], 50), head: '最後の砦', cap: '残った部隊はすべて、国会議事堂に集まりました。', voice: 'fortress' },
         { dur: 2.8, cam: orbit(at, [34, 6, 0.9], [44, 30, 0.2], 46), head: '最後の砦', cap: '「ここを失えば、この国に守るものはありません」' }
       ]
     });

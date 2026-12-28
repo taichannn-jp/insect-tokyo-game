@@ -2,6 +2,7 @@
 // ゲームメインループ・昆虫選択画面3Dプレビュー・カメラ制御・HUD更新・入力管理
 
 import { SunGlow, dawnWeight } from './v11light.js';
+import { drawLocalMap } from './v12map.js';
 import { Zukan } from './v8zukan.js';
 import { COASTLINES, RAILWAYS } from './japanGeo.js';
 import { FirstEatCinema } from './v8firsteat.js';
@@ -582,6 +583,13 @@ class InsectWorldGame {
       fieldMenu.classList.toggle('hidden', !show);
     };
     this._toggleFieldMenu = toggleFieldMenu;
+    const toggleMap = () => {
+      this.mapLocal = this.mapLocal === false;
+      this._lastMinimapDrawTime = 0;
+      if (this.isPlaying) this._renderMinimap();
+    };
+    document.getElementById('minimap-canvas')?.addEventListener('click', toggleMap);
+    window.addEventListener('keydown', (e) => e.code === 'KeyN' && this.isPlaying && toggleMap());
     document.getElementById('field-menu-btn')?.addEventListener('click', () => toggleFieldMenu());
     document.getElementById('field-menu-close')?.addEventListener('click', () => toggleFieldMenu(false));
     window.addEventListener('keydown', (e) => {
@@ -1932,6 +1940,12 @@ class InsectWorldGame {
     ctx.fillStyle = '#071726';
     ctx.fillRect(0, 0, w, h);
 
+    if (this.mapLocal !== false) {
+      if (mapHeaderEl) mapHeaderEl.textContent = '地域（押すと全国）';
+      drawLocalMap(ctx, w, h, this);
+      return;
+    }
+    if (mapHeaderEl) mapHeaderEl.textContent = '全国（押すと地域）';
     // 現行ワールド全域 (WORLD_BOUNDS: 4800×4400m ミニ日本全土) を高解像度キャンバスへ投影
     const pad = 16;
     const innerW = w - pad * 2;

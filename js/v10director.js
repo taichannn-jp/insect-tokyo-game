@@ -98,13 +98,14 @@ export class Director {
     const p = PATTERNS.get(key);
     if (!p || this.done.has(key)) return false;
     if (this.newsOff) return false;
+    // 人に目撃され、通報されたものだけが流れる(v12desk)
+    if (!this.v9.desk.pattern(p)) return false;
     this.done.add(key);
-    const at = this.game.player.position;
-    // キューから落とされた平静な話題は未発火に戻し、条件が再発すれば出直せるようにする
-    for (const dropped of this.news.push(p, pickStation(this.deadStations, at.x, at.z, this.foreign))) {
-      this.done.delete(dropped.key);
-    }
     return true;
+  }
+
+  station(x, z) {
+    return pickStation(this.deadStations, x, z, this.foreign);
   }
 
   get newsworthy() {
@@ -279,13 +280,13 @@ export class Director {
       this.deadStations.add(s.id);
       const at = new THREE.Vector3(s.x, 0, s.z);
       const next = pickStation(this.deadStations, s.x, s.z, this.foreign);
-      this.v9.cine.play({
+      this.v9.desk.full('station', {
         id: s.id, style: 'news', tag: '放送中断', ticker: next.foreign ? '日本の放送局はすべて停止　海外局が放送中' : `${next.name}が放送を引き継ぎます`,
         shots: [
-          { dur: 2.8, cam: orbit(at, [70, 36, 0.3], [46, 24, 0.9], 50), head: `${s.name}の放送塔が倒壊`, cap: '「……映像が、乱れて……」' },
+          { dur: 2.8, cam: orbit(at, [70, 36, 0.3], [46, 24, 0.9], 50), head: `${s.name}の放送塔が倒壊`, cap: '「……映像が、乱れて……」', voice: s.id },
           { dur: 2.4, cam: orbit(at, [30, 8, 1.6], [50, 30, 2.1], 50), head: next.foreign ? next.name : `ここからは${next.name}`, cap: next.foreign ? '「日本からの放送が途絶えました。当局がお伝えします」' : '「放送を引き継いで、お伝えします」' }
         ]
-      });
+      }, { official: true });
       // 待ちの報道も、残った局に差し替える
       for (const q of this.news.queue) q.station = next;
       if (this.news.cur) this.news.stop();
@@ -310,13 +311,14 @@ export class Director {
     const tokyo = region === 'kanto';
     const heads = [`${name}で自主避難が始まる`, `${name}に避難指示`, tokyo ? '東京から人が消えた' : `${name}から人が消えた`];
     const caps = [['駅へ急ぐ人、屋上へ上る人。', '「子どもだけでも、先に逃がします」'], ['「走って！ 荷物はいいから！」', `人口の${Math.round((1 - POPULATION[level]) * 100)}%が、街を離れた。`], [tokyo ? '渋谷にも、丸の内にも、誰もいない。' : '通りに残ったのは、脱げた靴だけ。', '人の声が、しなくなった。']];
-    this.v9.cine.play({
+    if (this.v9.desk.heard) this.v9.desk.full('evac', {
       id: `evac-${region}-${level}`, style: 'news', tag: '避難', ticker: heads[level - 1],
       shots: [
+        { dur: 2, studio: true, head: heads[level - 1], cap: heads[level - 1], voice: `ev${level}-${region}` },
         { dur: 3, cam: orbit(at, [34, 14, 0.4], [52, 30, 1.1], 52), head: heads[level - 1], cap: caps[level - 1][0] },
         { dur: 2.8, cam: orbit(at, [60, 40, 2.2], [95, 66, 2.8], 55), head: heads[level - 1], cap: caps[level - 1][1] }
       ]
-    });
+    }, { official: true });
     this.sweepAt = 0;
   }
 
@@ -474,7 +476,10 @@ export class Director {
     this.time += dt;
     this._moveLeaving(dt);
     this.news.update(dt);
-    if (this.lives.length && !this.v9.cine.cur && !this.v9.cine.queue.length) this._playLife(this.lives.shift());
+    // 回想は、通報と速報が済んで少し間を置いてから
+    const busy = this.v9.desk.pending.length || this.v9.cine.cur || this.v9.cine.queue.length;
+    this.calm = busy ? 0 : (this.calm || 0) + dt;
+    if (this.lives.length && this.calm > 5) this._playLife(this.lives.shift());
     this.tick -= dt;
     if (this.tick > 0) return;
     const step = 0.5 - this.tick;

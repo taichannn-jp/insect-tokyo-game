@@ -1,5 +1,6 @@
 // V9: ゲーム内カメラで撮る映像(エリアPV・報道・反応・ランドマーク崩壊・ED)。生成動画ではない。
 import * as THREE from 'three';
+import { audioObjectUrl } from './audiodata.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const smooth = (u) => u * u * (3 - 2 * u);
@@ -21,10 +22,10 @@ export class Cinema {
     const el = (this.el = document.createElement('div'));
     el.id = 'v9-cine';
     el.className = 'hidden';
-    el.innerHTML = '<div class="c-top"><span class="c-tag"></span><button type="button" class="c-skip">スキップ</button></div><div class="c-inset hidden"></div><div class="c-bottom"><div class="c-head"></div><div class="c-cap"></div><div class="c-ticker"><span></span></div></div><div class="c-roll hidden"><div class="c-roll-in"></div></div>';
+    el.innerHTML = '<div class="c-top"><span class="c-tag"></span><button type="button" class="c-skip">スキップ</button></div><canvas class="c-caster hidden" width="640" height="360"></canvas><div class="c-inset hidden"></div><div class="c-bottom"><div class="c-head"></div><div class="c-cap"></div><div class="c-ticker"><span></span></div></div><div class="c-roll hidden"><div class="c-roll-in"></div></div>';
     document.body.appendChild(el);
     const q = (s) => el.querySelector(s);
-    this.ui = { tag: q('.c-tag'), head: q('.c-head'), cap: q('.c-cap'), ticker: q('.c-ticker'), inset: q('.c-inset'), roll: q('.c-roll'), rollIn: q('.c-roll-in') };
+    this.ui = { tag: q('.c-tag'), head: q('.c-head'), cap: q('.c-cap'), ticker: q('.c-ticker'), caster: q('.c-caster'), inset: q('.c-inset'), roll: q('.c-roll'), rollIn: q('.c-roll-in') };
     q('.c-skip').addEventListener('click', (e) => {
       e.stopPropagation();
       this.skip();
@@ -59,7 +60,8 @@ export class Cinema {
     // 描画が遅い端末でも各カットを必ず1回は見せる
     let t = (now - c.startedAt) / 1000;
     let i = c.shot < 0 ? 0 : c.shot;
-    if (c.shot >= 0 && t >= c.shots[i].dur) {
+    // 読み上げが終わるまでは次のカットへ進まない
+    if (c.shot >= 0 && t >= c.shots[i].dur && !(this.speaking && t < 14)) {
       i += 1;
       t = 0;
       c.startedAt = now;
@@ -81,6 +83,7 @@ export class Cinema {
         g.scene.updateMatrixWorld();
         c.swing = this._clearAngle(s.cam);
       }
+      this._say(s.voice);
       this.ui.head.textContent = s.head || '';
       this.ui.cap.textContent = s.cap || '';
       this.ui.inset.classList.toggle('hidden', !s.inset);
@@ -107,8 +110,43 @@ export class Cinema {
       if (g.player?.mesh) g.player.mesh.visible = true;
       g.worldManager.updateLOD(2, new THREE.Vector3(...v.look), null, 4, 0.033);
     }
-    g.renderer.render(g.scene, g.camera);
+    this._caster(c, s, t, now);
+    if (s.film) s.film(t, g);
+    else g.renderer.render(g.scene, g.camera);
     return true;
+  }
+
+  /** 全画面の速報のキャスター。studio のカットは画面いっぱい、現場のカットは右下 */
+  _caster(c, s, t, now) {
+    const show = c.style === 'news' && !s.film;
+    const el = this.ui.caster;
+    el.classList.toggle('hidden', !show);
+    if (!show) return;
+    el.classList.toggle('full', Boolean(s.studio));
+    if (now - (this.casterAt || 0) < 66) return;
+    this.casterAt = now;
+    const studio = this.game.v9.director.news.ensureStudio();
+    studio.draw(t + c.shot * 3, 'anchor', 's', this.speaking);
+    el.getContext('2d').drawImage(studio.renderer.domElement, 0, 0, el.width, el.height);
+  }
+
+  _say(id) {
+    const news = this.game.v9.director.news;
+    const audio = news.audio;
+    audio.pause();
+    this.speaking = false;
+    if (!id || this.game.soundManager?.isMuted) return;
+    this.speaking = true;
+    const token = (this.voiceToken = (this.voiceToken || 0) + 1);
+    const done = () => token === this.voiceToken && (this.speaking = false);
+    audio.onended = done;
+    audio.onerror = done;
+    audio.volume = 1;
+    audioObjectUrl('full', id).then((url) => {
+      if (token !== this.voiceToken) return;
+      audio.src = url;
+      return audio.play();
+    }).catch(done);
   }
 
   /** 注視点を中心にカメラを回し、高さを足す */
@@ -217,6 +255,9 @@ export class Cinema {
     const g = this.game;
     if (!c) return;
     this.cur = null;
+    this.voiceToken = (this.voiceToken || 0) + 1;
+    this.speaking = false;
+    g.v9?.director.news.audio.pause();
     this.el.className = 'hidden';
     this.ui.roll.classList.add('hidden');
     document.body.classList.remove('v9-cine-playing');

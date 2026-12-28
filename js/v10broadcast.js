@@ -3,14 +3,15 @@
 import * as THREE from 'three';
 import { buildVoxelHuman, voxelMesh } from './v8voxel.js';
 import { audioObjectUrl } from './audiodata.js';
+import { topicOf } from './v12desk.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const HANDLES = ['@yuki_tsubuyaki', '@kinjo_no_obaa', '@mushi_suki_07', '@tsukin_chu', '@hanaya_mado', '@genba_kara', '@neko_to_kurasu', '@yakin_ake'];
 const REPLY = ['ほんとにこれ', '近所なんだけど', '映像やばい', '家族に連絡した', '信じられない', '気をつけて'];
-const W = 320;
-const H = 180;
+const W = 640;
+const H = 360;
 
-class Studio {
+export class Studio {
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(1);
@@ -114,25 +115,15 @@ class Studio {
 }
 
 const MOOD_RANK = { x: 0, s: 1, c: 2 };
-export const NEWS_QUEUE_MAX = 12;
+export const NEWS_QUEUE_MAX = 3;
+// これより古くなった話題は、出来事に追いつけないので流さない
+export const NEWS_STALE_SEC = 25;
 
-/**
- * 報道キューへ入れる。衝撃(x)→驚き(s)→平静(c)の順に並べ、同順位は発火順。
- * 上限を超えたら平静な話題の古いものから落とし、落とした pattern を返す
- * (呼び出し側が未発火に戻すので、条件が再発すれば出直せる)。
- * 衝撃・驚きは落とさない: 1回の捕食で同時発火するのは最大9件で上限12に収まる。
- */
+/** 衝撃(x)→驚き(s)→平静(c)、同じなら新しい順。上限を超えた分は捨てる */
 export function enqueueNews(queue, item) {
   queue.push(item);
-  queue.sort((a, b) => MOOD_RANK[a.pattern.mood] - MOOD_RANK[b.pattern.mood]);
-  const dropped = [];
-  while (queue.length > NEWS_QUEUE_MAX) {
-    let i = -1;
-    for (let j = queue.length - 1; j >= 0; j--) if (queue[j].pattern.mood === 'c') { i = j; break; }
-    if (i < 0) break;
-    dropped.push(queue.splice(i, 1)[0].pattern);
-  }
-  return dropped;
+  queue.sort((a, b) => MOOD_RANK[a.pattern.mood] - MOOD_RANK[b.pattern.mood] || (b.at || 0) - (a.at || 0));
+  return queue.splice(NEWS_QUEUE_MAX).map((x) => x.pattern);
 }
 
 export class Broadcast {
@@ -143,10 +134,11 @@ export class Broadcast {
     this.gap = 6;
     this.aired = [];
     this.audioErrors = 0;
+    this.clock = 0;
     const el = (this.el = document.createElement('div'));
     el.id = 'v10-news';
     el.className = 'hidden';
-    el.innerHTML = '<div class="n-bar"><b class="n-live">LIVE</b><span class="n-station"></span><button type="button" class="n-size" aria-label="大きくする"><svg viewBox="0 0 24 24"><path d="M5 10V5h5M19 14v5h-5M5 5l5 5M19 19l-5-5"/></svg></button><button type="button" class="n-close" aria-label="閉じる"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="n-video"><canvas width="320" height="180"></canvas><span class="n-tag"></span></div><div class="n-head"></div><div class="n-cap"></div><div class="n-sns"></div><div class="n-note"></div>';
+    el.innerHTML = '<div class="n-bar"><b class="n-live">LIVE</b><span class="n-station"></span><button type="button" class="n-size" aria-label="大きくする"><svg viewBox="0 0 24 24"><path d="M5 10V5h5M19 14v5h-5M5 5l5 5M19 19l-5-5"/></svg></button><button type="button" class="n-close" aria-label="閉じる"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="n-video"><canvas width="640" height="360"></canvas><span class="n-tag"></span></div><div class="n-head"></div><div class="n-cap"></div><div class="n-sns"></div><div class="n-note"></div>';
     document.body.appendChild(el);
     const q = (s) => el.querySelector(s);
     this.ui = { station: q('.n-station'), tag: q('.n-tag'), head: q('.n-head'), cap: q('.n-cap'), sns: q('.n-sns'), note: q('.n-note'), canvas: q('canvas') };
@@ -173,9 +165,17 @@ export class Broadcast {
     }).then(() => { this.audio.pause(); this.audio.muted = false; }).catch(() => { this.audio.muted = false; this.unlocked = false; });
   }
 
-  /** 落とした pattern の配列を返す(未発火に戻すため) */
-  push(pattern, station) {
-    return enqueueNews(this.queue, { pattern, station });
+  push(pattern, station, note = '') {
+    return enqueueNews(this.queue, { pattern, station, note, at: this.clock });
+  }
+
+  /** 全画面で扱った話題の待ちは捨てる */
+  drop(topic) {
+    this.queue = this.queue.filter((q) => topicOf(q.pattern.key) !== topic);
+  }
+
+  ensureStudio() {
+    return (this.studio ||= new Studio(this.ui.canvas));
   }
 
   reset() {
@@ -192,7 +192,7 @@ export class Broadcast {
     this.el.classList.remove('big');
     document.body.classList.remove('v10-onair');
     // 滞留がある時は次の報道までの間を詰める(古い話題を溜めない)
-    this.gap = this.queue.length >= 3 ? 1.5 : this.queue.length ? 3 : 7;
+    this.gap = this.queue.length ? 0.8 : 4;
   }
 
   _say(name, fallbackSec) {
@@ -223,7 +223,8 @@ export class Broadcast {
     c.segAt = c.t;
     const anchor = seg === 'anchor';
     this.ui.tag.textContent = anchor ? 'スタジオ' : '現場中継';
-    this.ui.cap.textContent = anchor ? p.anchor : `記者「${p.field}」`;
+    const note = c.note ? `　${c.note}` : '';
+    this.ui.cap.textContent = (anchor ? p.anchor : `記者「${p.field}」`) + note;
     this.ui.note.textContent = '';
     if (!anchor) {
       const g = this.game;
@@ -234,19 +235,22 @@ export class Broadcast {
     this._say(`${p.id}${anchor ? '' : '_f'}`, 2 + text.length * 0.13);
   }
 
-  _start({ pattern, station }) {
-    this.studio ||= new Studio(this.ui.canvas);
-    this.cur = { pattern, station, t: 0, sns: 0 };
+  _start({ pattern, station, note }) {
+    this.ensureStudio();
+    this.cur = { pattern, station, note, t: 0, sns: 0 };
     this.aired.push(pattern.key);
     this.el.classList.remove('hidden');
     document.body.classList.add('v10-onair');
     this.ui.station.textContent = station.name;
     this.ui.head.textContent = pattern.head;
     this.ui.sns.innerHTML = '';
-    this._segment('anchor');
+    // カットインは1場面だけ。大きな出来事は現場から、それ以外はスタジオから
+    this._segment(pattern.mood === 'x' ? 'field' : 'anchor');
   }
 
   update(dt) {
+    this.clock += dt;
+    this.queue = this.queue.filter((q) => this.clock - q.at < NEWS_STALE_SEC);
     if (!this.cur) {
       this.gap -= dt;
       if (this.gap <= 0 && this.queue.length) this._start(this.queue.shift());
@@ -260,10 +264,9 @@ export class Broadcast {
     const done = (c.audioDone || ((c.audioFailed || this.game.soundManager?.isMuted) && c.t >= c.minUntil) || st > 20) && st > 2;
     if (done) {
       c.audioFailed = false;
-      if (c.seg === 'anchor') this._segment('field');
-      else if (!c.tail) c.tail = c.t + 2.5;
+      if (!c.tail) c.tail = c.t + 1.2;
     }
-    if (c.sns < 3 && c.t > 1.5 + c.sns * 2) {
+    if (c.sns < 3 && c.t > 1 + c.sns * 1.2) {
       const n = c.pattern.key.length + c.sns * 3 + this.aired.length;
       const text = c.sns === 0 ? c.pattern.sns : `${REPLY[n % REPLY.length]} ${c.sns === 2 ? '#巨大昆虫' : ''}`;
       this.ui.sns.insertAdjacentHTML('beforeend', `<p><i>${HANDLES[n % HANDLES.length]}</i>${esc(text)}</p>`);

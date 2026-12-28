@@ -13,6 +13,7 @@ import { War } from './v10war.js';
 import { GameAudio } from './v10audio.js';
 import { Overseas } from './v10overseas.js';
 import { orbit } from './v9cine.js';
+import { Desk } from './v12desk.js';
 
 export class V9 {
   constructor(game) {
@@ -20,6 +21,7 @@ export class V9 {
     this.voice = new VoiceFeed();
     this.cine = new Cinema(game);
     this.director = new Director(this);
+    this.desk = new Desk(this);
     this.war = new War(this);
     this.audio = new GameAudio(this);
     this.overseas = new Overseas(this);
@@ -39,6 +41,7 @@ export class V9 {
     this.cine.reset();
     this.photo.close();
     this.crisis.reset();
+    this.desk.reset();
     this.life.reset();
     const pm = this.game.preyManager;
     const before = pm.onPreyEaten;
@@ -58,6 +61,7 @@ export class V9 {
     this.voice.reset();
     this.photo.close();
     this.crisis.reset();
+    this.desk.reset();
     this.director.stop();
     this.overseas.reset();
     this.war.reset();
@@ -76,6 +80,7 @@ export class V9 {
     this.life.update(dt);
     this.crisis.update(dt);
     this.director.update(dt);
+    this.desk.update(dt);
     this.war.update(dt);
     this.overseas.update(dt);
     this.voice.update(dt);

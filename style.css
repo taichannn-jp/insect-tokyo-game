@@ -3055,3 +3055,13 @@ body.v9-cine-playing #v10-news, body.v9-cine-playing #v10-memory-open { visibili
 .v10-menu { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; } .v10-menu .hidden { display: none !important; }
 @media (orientation: landscape) { body.v9-emergency .news-ticker-box, body.v9-emergency.is-mobile-ui .news-ticker-box, body.v9-emergency.is-mobile-landscape .news-ticker-box { top: calc(env(safe-area-inset-top, 0px) + 36px) !important; } }
 @media (orientation: portrait) { .news-ticker-box, body.is-mobile-ui .news-ticker-box { max-width: 64vw !important; width: max-content; flex-direction: row !important; align-items: center !important; } .news-ticker-box .news-headline { font-size: 10px !important; line-height: 1.25 !important; } .news-ticker-box .news-live-badge { flex: 0 0 auto; white-space: nowrap; } }
+
+/* V12: 通報の状況と、全画面の速報のキャスター */
+#v12-report { position: fixed; z-index: 56; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 112px); max-width: 86vw; padding: 5px 14px; background: rgba(120, 53, 15, .93); border: 1px solid #fbbf24; border-radius: 999px; color: #fef3c7; font-size: 12px; font-weight: 700; text-align: center; pointer-events: none; }
+#v12-report.hidden, body.v9-cine-playing #v12-report { display: none; }
+body.v10-onair #hud-news-ticker { display: none; }
+#v9-cine .c-caster { position: absolute; right: 12px; bottom: 150px; width: min(280px, 34vw); height: auto; border: 2px solid #fff; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); }
+#v9-cine .c-caster.full { left: 0; top: 0; right: 0; bottom: 0; width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 0; box-shadow: none; z-index: -1; }
+@media (orientation: portrait) { #v9-cine .c-caster { bottom: 210px; width: 46vw; } #v9-cine .c-caster.full { width: 100%; object-fit: contain; background: #0b2447; } }
+.minimap-wrap, #minimap-canvas { pointer-events: auto; cursor: pointer; }
+@media (min-width: 900px) { body:not(.is-mobile-ui) .minimap-wrap { width: 210px; } }

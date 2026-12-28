@@ -76,6 +76,25 @@ export class War {
     return true;
   }
 
+  buildingAt(q) {
+    const w = this.game.worldManager;
+    for (const b of w._queryChunkBuckets(w.destructibleBuckets, q.x, q.z, 3)) {
+      if (b.state !== 'collapsed' && (b.category || 'building') === 'building' && q.x > b.minX && q.x < b.maxX && q.z > b.minZ && q.z < b.maxZ && q.y < b.height) return b;
+    }
+    return null;
+  }
+
+  /** 兵器の爆風。主人公の大きさに関係なく建物が壊れる */
+  blast(at, radius, damage, label) {
+    const g = this.game;
+    const hits = g.worldManager.attackBuildingAt(at, radius, damage, 'charge', 'army', g.soundManager, g.juiceManager);
+    if (!hits.length) return;
+    this._boom(at, 5);
+    this.hitCount = (this.hitCount || 0) + 1;
+    this.v9.desk._toast(`${label}がビルに着弾`, 2);
+    this.onBuildingHit?.(at, hits);
+  }
+
   _boom(at, scale) {
     const g = this.game;
     g.juiceManager?.spawnPredationBurst(at, scale, 16, [0xf97316, 0xfbbf24, 0x57534e]);
@@ -145,7 +164,10 @@ export class War {
           const mesh = new THREE.Mesh(this.missileGeo, this.missileMat);
           mesh.position.copy(from);
           this.root.add(mesh);
-          const vel = aim.clone().sub(from).normalize().setY(0.55).normalize();
+          // 狙いはぶれる。外れた弾は街に落ちる
+          const vel = aim.clone().add(new THREE.Vector3((Math.random() - 0.5) * 26, 0, (Math.random() - 0.5) * 26)).sub(from).normalize();
+          vel.y += 0.3;
+          vel.normalize();
           this.missiles.push({ mesh, vel, life: 6, speed: 16, puff: 0 });
         }
       }
@@ -187,10 +209,13 @@ export class War {
       const reach = p.worldScale * 0.8 + 1.5;
       const intercepted = p.abilityActiveTimer > 0 && d < p.worldScale * 3 + 8;
       const ground = m.mesh.position.y < g.worldManager.v8.heightAt(m.mesh.position.x, m.mesh.position.z) + 0.2 && m.life < 5;
-      if (intercepted || d < reach || ground || m.life <= 0) {
+      // 撃った直後は自分の足元の建物を素通りする
+      const wall = m.life < 5.7 && this.buildingAt(m.mesh.position);
+      if (intercepted || d < reach || ground || wall || m.life <= 0) {
         m.done = true;
         m.mesh.removeFromParent();
         this._boom(m.mesh.position, 3);
+        if (!intercepted) this.blast(m.mesh.position, 7, 170, 'ミサイル');
         if (!intercepted && d < reach + 1) this._hurt('missile', m.mesh.position);
         else director.trigger('war.dodge');
       }
