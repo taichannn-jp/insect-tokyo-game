@@ -169,6 +169,9 @@
           <button id="start-game-btn" class="primary-start-btn">
             読み込み中…
           </button>
+          <button id="load-save-btn" class="prologue-replay-btn" type="button">
+            続きから（合言葉・引き継ぎコード）
+          </button>
           <button id="prologue-replay-btn" class="prologue-replay-btn" type="button">
             プロローグを見る
           </button>
@@ -291,6 +294,7 @@
             <li>Space 固有能力・拘束 / Shift 跳躍</li>
             <li>C 忍び歩き / V 疾走 / G 引きずり</li>
             <li>R 安全地帯で休息 / Tab 記録</li>
+            <li>V 一人称と三人称の切り替え</li>
           </ul>
         </div>
         <div class="field-menu-col">
@@ -300,16 +304,18 @@
           <ul id="hud-evolution-list" class="prey-unlock-list"></ul>
           <h3>ニュースと記録</h3>
           <div class="v10-menu">
-            <button type="button" class="mob-secondary-btn hidden" data-v10="abroad">海を渡る（ポート・ハーロウ）</button>
             <button type="button" class="mob-secondary-btn" data-v10="news">ニュース番組: 出す</button>
+            <button type="button" class="mob-secondary-btn" data-v13="save">セーブ・読み込み</button>
+            <button type="button" class="mob-secondary-btn" data-v13="view">視点: 三人称</button>
             <button type="button" class="mob-secondary-btn" data-v10="forget">食べられた人の記録を消す</button>
           </div>
           <h3>捕食した特殊個体 <span id="hud-boss-count">0体</span></h3>
           <ul id="hud-boss-list" class="prey-unlock-list"></ul>
           <button type="button" class="zukan-open-btn" data-open-zukan>特殊個体図鑑を開く</button>
           <div class="v10-menu">
-            <button type="button" class="mob-secondary-btn hidden" data-v10="abroad">海を渡る（ポート・ハーロウ）</button>
             <button type="button" class="mob-secondary-btn" data-v10="news">ニュース番組: 出す</button>
+            <button type="button" class="mob-secondary-btn" data-v13="save">セーブ・読み込み</button>
+            <button type="button" class="mob-secondary-btn" data-v13="view">視点: 三人称</button>
             <button type="button" class="mob-secondary-btn" data-v10="forget">食べられた人の記録を消す</button>
           </div>
         </div>

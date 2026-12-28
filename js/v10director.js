@@ -68,26 +68,15 @@ export class Director {
   }
 
   _menu(action) {
-    const over = this.v9.overseas;
     if (action === 'news') {
       this.newsOff = !this.newsOff;
       if (this.newsOff) this.news.reset();
     } else if (action === 'forget') this.memory.clear();
-    else if (action === 'abroad' && this.game.player) {
-      document.getElementById('field-menu-close')?.click();
-      if (over.active) over.back();
-      else over.travel();
-    }
   }
 
   refreshMenu() {
-    const over = this.v9.overseas;
     for (const b of document.querySelectorAll('[data-v10]')) {
       if (b.dataset.v10 === 'news') b.textContent = `ニュース番組: ${this.newsOff ? '出さない' : '出す'}`;
-      if (b.dataset.v10 === 'abroad') {
-        b.classList.toggle('hidden', !over?.unlocked);
-        b.textContent = over?.active ? '日本へ戻る' : '海を渡る（ポート・ハーロウ）';
-      }
     }
   }
 

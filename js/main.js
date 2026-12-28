@@ -1,6 +1,7 @@
 // js/main.js
 // ゲームメインループ・昆虫選択画面3Dプレビュー・カメラ制御・HUD更新・入力管理
 
+import { SavePanel } from './v13save.js';
 import { SunGlow, dawnWeight } from './v11light.js';
 import { drawLocalMap } from './v12map.js';
 import { Zukan } from './v8zukan.js';
@@ -404,6 +405,43 @@ class InsectWorldGame {
     document.getElementById('reselect-confirm')?.classList.add('hidden');
   }
 
+  setFirstPerson(on) {
+    this.firstPerson = on;
+    try { localStorage.setItem('insectWorldViewV13', on ? '1' : ''); } catch { /* 保存できない時はこのまま */ }
+    if (!on && this.player?.mesh) this.player.mesh.visible = true;
+    if (!on) {
+      this.camera.near = this.thirdNear;
+      this.camera.updateProjectionMatrix();
+    }
+    this._labelView();
+    if (this.player) this._updateCamera(1);
+  }
+
+  _labelView() {
+    for (const b of document.querySelectorAll('[data-v13="view"]')) b.textContent = `視点: ${this.firstPerson ? '一人称' : '三人称'}`;
+  }
+
+  /** 一人称。虫の目の高さから、向いている方向を見る */
+  _updateFirstPerson() {
+    const p = this.player;
+    const ws = p.worldScale;
+    const yaw = this.cameraYaw;
+    const pitch = THREE.MathUtils.clamp(this.cameraPitch - 0.36, -0.9, 1.0);
+    const fx = -Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    const eye = new THREE.Vector3(p.position.x + Math.sin(p.yaw) * ws * 0.62, p.position.y + ws * 0.66, p.position.z + Math.cos(p.yaw) * ws * 0.62);
+    // 壁の中には入れない
+    if (!p.isUnderground) this.worldManager.v7.clipCamera(p.position, eye, ws > 2 ? ws : 0);
+    this.camera.position.copy(eye);
+    if (this.juiceManager?.shakeRemaining > 0) this.camera.position.add(this.juiceManager.shakeOffset);
+    this.camera.near = Math.max(0.008, ws * 0.06);
+    const portrait = window.innerHeight > window.innerWidth;
+    this.camera.fov = portrait ? 92 : 78;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(eye.x + fx * Math.cos(pitch), eye.y - Math.sin(pitch), eye.z + fz * Math.cos(pitch));
+    p.mesh.visible = false;
+  }
+
   startGame(speciesId) {
     this._ensureMainEnvMap();
     // プロローグ再生中に開始されたら、ムービーを畳んでから始める
@@ -576,6 +614,17 @@ class InsectWorldGame {
   }
 
   _bindEvents() {
+    this.savePanel = new SavePanel(this);
+    try { this.firstPerson = localStorage.getItem('insectWorldViewV13') === '1'; } catch { this.firstPerson = false; }
+    this._labelView();
+    document.addEventListener('click', (e) => {
+      const act = e.target.closest?.('[data-v13], #load-save-btn');
+      if (!act) return;
+      if (act.id === 'load-save-btn' || act.dataset.v13 === 'save') {
+        document.getElementById('field-menu-close')?.click();
+        this.savePanel.open();
+      } else if (act.dataset.v13 === 'view') this.setFirstPerson(!this.firstPerson);
+    });
     const fieldMenu = document.getElementById('field-menu');
     const toggleFieldMenu = (force) => {
       if (!fieldMenu) return;
@@ -694,6 +743,8 @@ class InsectWorldGame {
         const dbgBox = document.getElementById('streaming-debug-box');
         if (dbgBox) dbgBox.classList.toggle('visible');
       }
+
+      if (code === 'KeyV' && !e.repeat && this.isPlaying && !this.isGameOver) this.setFirstPerson(!this.firstPerson);
 
       if (code === 'Space' && this.isPlaying && !this.isGameOver) {
         e.preventDefault();
@@ -1122,6 +1173,7 @@ class InsectWorldGame {
       return;
     }
     if (!this.player) return;
+    this.thirdNear ??= this.camera.near;
 
     // 1. 手動カメラ回転（Q/Eキー）
     const keyRotSpeed = 2.4;
@@ -1140,6 +1192,11 @@ class InsectWorldGame {
       while (diff < -Math.PI) diff += Math.PI * 2;
       const followRate = this.mobileUi?.isMobileViewport() && this.mobileUi.pattern === 'pattern_b' ? 2.5 : 2.0;
       this.cameraYaw += diff * Math.min(1.0, followRate * dt);
+    }
+
+    if (this.firstPerson) {
+      this._updateFirstPerson();
+      return;
     }
 
     // 3. ダイナミックFOV（速度感・疾走感の演出）

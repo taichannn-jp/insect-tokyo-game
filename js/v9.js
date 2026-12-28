@@ -79,7 +79,7 @@ export class V9 {
   /** ゲームを止める画面を出している間は true */
   frame(now) {
     this.audio.frame(now);
-    return this.japan.frame(now) || this.cine.frame(now) || this.photo.active;
+    return this.japan.frame(now) || this.cine.frame(now) || this.photo.active || Boolean(this.game.savePanel?.active);
   }
 
   update(dt) {

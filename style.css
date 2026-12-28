@@ -3095,3 +3095,17 @@ body.v12-japan #hud-overlay, body.v12-japan .mobile-hud, body.v12-japan #v10-new
 .voice-credit { margin: 8px 0 0; font-size: 10px; line-height: 1.5; opacity: .65; text-align: center; }
 
 #mob-btn-ability.can-land::after { content: "着地"; position: absolute; left: 50%; bottom: -15px; transform: translateX(-50%); font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+
+#v13-save { position: fixed; inset: 0; z-index: 400; background: rgba(4, 8, 16, .72); display: flex; align-items: center; justify-content: center; padding: 16px; }
+#v13-save.hidden, #v13-save .hidden { display: none; }
+#v13-save .sv-box { width: min(520px, 100%); max-height: 100%; overflow: auto; background: #121a14; color: #f2ecdc; border: 1px solid rgba(242, 236, 220, .3); border-radius: 10px; padding: 16px 18px; -webkit-user-select: text; user-select: text; }
+#v13-save .sv-head { display: flex; justify-content: space-between; align-items: center; font-size: 17px; }
+#v13-save h3 { margin: 14px 0 6px; font-size: 13px; opacity: .8; }
+#v13-save .sv-row { display: flex; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
+#v13-save input, #v13-save textarea { font: inherit; font-size: 16px; background: #05080a; color: #f2ecdc; border: 1px solid rgba(242, 236, 220, .3); border-radius: 6px; padding: 8px; }
+#v13-save input { flex: 1; min-width: 160px; }
+#v13-save textarea { width: 100%; box-sizing: border-box; font-size: 12px; word-break: break-all; }
+#v13-save button { font: inherit; font-size: 13px; font-weight: 700; background: #2f4a33; color: #f2ecdc; border: 1px solid rgba(242, 236, 220, .35); border-radius: 6px; padding: 9px 14px; cursor: pointer; }
+#v13-save .sv-msg { min-height: 1.4em; margin: 10px 0 0; color: #a7e3a0; font-size: 13px; }
+#v13-save .sv-msg.bad { color: #fca5a5; }
+#v13-save .sv-note { margin: 4px 0 0; font-size: 11px; opacity: .7; }
