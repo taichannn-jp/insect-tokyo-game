@@ -5,6 +5,7 @@
 
 import { tintMorning } from './v11light.js';
 import * as THREE from 'three';
+import { buildVoxelHuman } from './v8voxel.js';
 import { buildCaveGate } from './cavegate.js';
 import { Traffic } from './roads.js';
 import {
@@ -2202,6 +2203,15 @@ export class WorldManager {
   resolveUndergroundMovement(prevX, prevZ, nextX, nextZ, isUnderground, playerStage = 1, currentY = 0) {
     const wallMargin = 0.65;
 
+    // 中に入れる建物: 店内からは壁をすり抜けない。外へは正面の入口から出る
+    for (const b of !isUnderground && playerStage <= 5 ? this.hollows || [] : []) {
+      if (b.state === 'collapsed' || currentY >= b.hollow.ceiling) continue;
+      if (prevX <= b.minX || prevX >= b.maxX || prevZ <= b.minZ || prevZ >= b.maxZ) continue;
+      nextX = THREE.MathUtils.clamp(nextX, b.minX + wallMargin, b.maxX - wallMargin);
+      nextZ = Math.max(nextZ, b.minZ + wallMargin);
+      if (nextZ > b.maxZ - wallMargin && Math.abs(nextX - b.x) > b.hollow.doorHalf) nextZ = Math.max(Math.min(prevZ, nextZ), b.maxZ - wallMargin);
+    }
+
     // V10: 穴の手すりと壁。またぐ移動は軸ごとに止める
     const gate = this.undergroundPortals[0];
     let hitRail = false;
@@ -2362,6 +2372,55 @@ export class WorldManager {
         eastWall.castShadow = true;
         storeGroup.add(eastWall);
 
+        const westWall = eastWall.clone();
+        westWall.position.x = -22;
+        storeGroup.add(westWall);
+
+        // 正面の入口: 自動ドアと、床のマットと、案内
+        const frameMat = new THREE.MeshStandardMaterial({ color: 0x8b949e, roughness: 0.35, metalness: 0.6 });
+        for (const sx of [-7, 7]) {
+          const side = new THREE.Mesh(new THREE.BoxGeometry(2, 9, 0.35), glassMat);
+          side.position.set(sx, 4.5, 20);
+          storeGroup.add(side);
+        }
+        for (const sx of [-6, 6]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 9, 0.6), frameMat);
+          post.position.set(sx, 4.5, 20);
+          storeGroup.add(post);
+          const slid = new THREE.Mesh(new THREE.BoxGeometry(4.2, 8, 0.14), glassMat);
+          slid.position.set(sx * 1.36, 4, 20.45);
+          storeGroup.add(slid);
+        }
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.7, 0.7), frameMat);
+        lintel.position.set(0, 8.4, 20);
+        storeGroup.add(lintel);
+        const mat = new THREE.Mesh(new THREE.BoxGeometry(11, 0.08, 4), new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.9 }));
+        mat.position.set(0, 0.22, 22.2);
+        storeGroup.add(mat);
+        const entry = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.5), new THREE.MeshBasicMaterial({ map: this.textures.createSignboardTexture('入口', '自動ドア', '#ffffff', '#007a33', '#ffffff') }));
+        entry.position.set(0, 9.6, 20.45);
+        storeGroup.add(entry);
+
+        // 奥の冷蔵棚と、レジの店員
+        const itemColorsDrink = [0x16a34a, 0xdc2626, 0xf59e0b, 0x2563eb, 0xf8fafc, 0x7c3aed];
+        const fridge = new THREE.Mesh(new THREE.BoxGeometry(34, 6.4, 1.6), new THREE.MeshStandardMaterial({ color: 0xdbeafe, emissive: 0x2b4a6b, roughness: 0.2 }));
+        fridge.position.set(2, 3.2, -18.6);
+        storeGroup.add(fridge);
+        const drinkGeo = new THREE.CylinderGeometry(0.28, 0.28, 1.1, 8);
+        const drinks = new THREE.InstancedMesh(drinkGeo, new THREE.MeshStandardMaterial({ roughness: 0.3 }), 96);
+        const slot = new THREE.Object3D();
+        for (let i = 0; i < 96; i++) {
+          slot.position.set(-13.5 + (i % 32), 1.2 + Math.floor(i / 32) * 1.7, -17.6);
+          slot.updateMatrix();
+          drinks.setMatrixAt(i, slot.matrix);
+          drinks.setColorAt(i, new THREE.Color(itemColorsDrink[(i * 7) % itemColorsDrink.length]));
+        }
+        storeGroup.add(drinks);
+        const clerk = buildVoxelHuman({ seed: 204, outfit: 'uniform', color: 0x15803d, hair: 'short', body: 'normal', item: 'none', tired: true });
+        clerk.scale.setScalar(5.2 / Math.max(0.1, new THREE.Box3().setFromObject(clerk).getSize(new THREE.Vector3()).y));
+        clerk.position.set(-14, 0.2, 8.8);
+        storeGroup.add(clerk);
+
         for (const sx of [-15, 15]) {
           const glassPane = new THREE.Mesh(new THREE.BoxGeometry(14, 9, 0.3), glassMat);
           glassPane.position.set(sx, 4.5, 20);
@@ -2458,9 +2517,12 @@ export class WorldManager {
         }
         chunk.microGroup.add(storeMicro);
         chunk.nearGroup.add(storeGroup);
-        this.registerDestructibleBuilding(storeGroup, 109, -17, 44, 40, 12.0, '浅草通りコンビニ INSECT MART', 200, {
+        const store = this.registerDestructibleBuilding(storeGroup, 109, -17, 44, 40, 12.0, '浅草通りコンビニ INSECT MART', 200, {
           gpReward: 1800
         });
+        // 中に入れる建物: 正面の入口の幅(半分)と、入れる大きさの上限
+        store.hollow = { doorHalf: 6, maxScale: 4, ceiling: 10 };
+        (this.hollows ||= []).push(store);
       },
       () => {
         // 中距離(MID)用：商品棚やライトを省いた軽量コンビニ外観ボックス
@@ -7749,6 +7811,15 @@ export class WorldManager {
     const nearbyBuildings = this._queryChunkBuckets(this.climbableBuckets, x, z, margin + 2);
     for (const b of nearbyBuildings) {
       if (b.state === 'collapsed') continue;
+      // 入口から店内へ歩いて入る。壁ぎわでは今まで通り壁を登れる
+      const room = b.hollow;
+      if (room && playerWorldScale < room.maxScale && y < room.ceiling) {
+        const lx = Math.abs(x - b.x);
+        const lz = z - b.z;
+        const inside = lx < b.width * 0.5 - margin && Math.abs(lz) < b.depth * 0.5 - margin;
+        const doorway = lx < room.doorHalf - 0.5 && lz > 0 && lz < b.depth * 0.5 + margin + 1.5;
+        if (inside || doorway) continue;
+      }
       const dx = Math.max(0, Math.abs(x - b.x) - b.width * 0.5);
       const dz = Math.max(0, Math.abs(z - b.z) - b.depth * 0.5);
       const dist = Math.hypot(dx, dz);

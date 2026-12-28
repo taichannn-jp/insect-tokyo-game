@@ -1,4 +1,4 @@
-const C = 'app-v14-mac';
+const C = 'app-v15-mac';
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(C)
