@@ -264,7 +264,7 @@ export class Films {
       to: cams[c.scene]?.[1] || cams.recent[1],
       head: c.title,
       cap: c.text,
-      narrate: c.scene === 'end' ? `${name}さん。享年${persona.age}。` : c.text,
+      narrate: c.scene === 'end' ? `${name}さん。享年${persona.age}。` : c.say || c.text,
       shake: c.scene === 'last' ? 0.03 : 0
     }));
     this.play({ id, tag: 'ある人生', shots, onEnd });
@@ -318,7 +318,7 @@ export class Films {
       to: cams[c.scene]?.[1] || cams.recent[1],
       head: c.title,
       cap: c.text,
-      narrate: c.text,
+      narrate: c.say || c.text,
       shake: c.scene === 'last' ? 0.025 : 0
     }));
     this.play({ id, tag: 'ある生涯', shots, onEnd });
@@ -388,7 +388,7 @@ export class Films {
       shots: [
         this.shot({ dur: 3.6, build: rollout, from: [[7.5, 2.4, 7], [0, 1.2, -4], 40], to: [[5, 1.2, 5], [0, 1.4, -2], 36], head: '陸上自衛隊、出動', cap: '戦車部隊が、駐屯地を出る。', voice: 'so1' }),
         this.shot({ dur: 3.4, build: commander, from: [[1.2, 1.7, 4.6], [-0.6, 1.2, 0.4], 36], to: [[-0.3, 1.55, 3.3], [-0.6, 1.35, 1.0], 32], head: '第一戦車隊', cap: '「目標は巨大生物。第一戦車隊、前へ」', voice: 'so2' }),
-        this.shot({ dur: 3.6, build: convoy, from: [[1.6, 0.6, 5.6], [0, 1.4, -2], 44], to: [[3.0, 3.2, 8], [0, 1.0, -4], 46], head: '市街地へ', cap: '隊列は、虫のいる街へ向かった。' })
+        this.shot({ dur: 3.6, build: convoy, from: [[1.6, 0.6, 5.6], [0, 1.4, -2], 44], to: [[3.0, 3.2, 8], [0, 1.0, -4], 46], head: '市街地へ', cap: '隊列は、虫のいる街へ向かった。', narrate: '隊列は、虫のいる街へ向かった。' })
       ]
     });
   }

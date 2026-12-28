@@ -313,8 +313,8 @@ export class Overseas {
     this.v9.cine.play({
       id: 'abroad-arrive', style: 'area', tag: '海の向こう',
       shots: [
-        { dur: 3.4, cam: this.v9.orbit(c, [330, 170, 1.9], [200, 90, 2.4], 52), head: 'ポート・ハーロウ', cap: '海を越えた先にも、暮らしがあった。' },
-        { dur: 3, cam: this.v9.orbit(c, [90, 30, 0.4], [70, 22, 1.2], 50), head: '時計塔の広場', cap: 'まだ誰も、この虫のことを本気にしていない。' }
+        { dur: 3.4, cam: this.v9.orbit(c, [330, 170, 1.9], [200, 90, 2.4], 52), head: 'ポート・ハーロウ', cap: '海を越えた先にも、暮らしがあった。', narrate: '海を越えた先にも、暮らしがあった。' },
+        { dur: 3, cam: this.v9.orbit(c, [90, 30, 0.4], [70, 22, 1.2], 50), head: '時計塔の広場', cap: 'まだ誰も、この虫のことを本気にしていない。', narrate: 'まだ誰も、この虫のことを本気にしていない。' }
       ]
     });
   }

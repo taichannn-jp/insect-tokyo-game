@@ -697,6 +697,8 @@ class InsectWorldGame {
 
       if (code === 'Space' && this.isPlaying && !this.isGameOver) {
         e.preventDefault();
+        // 押しっぱなしの連打で、すぐ着地してしまわないようにする
+        if (e.repeat) return;
         this.input.abilityHold = true;
         this.player?.activateAbility(
           this.preyManager,
@@ -1611,7 +1613,7 @@ class InsectWorldGame {
         abStatusEl.className = 'ability-state active';
         abBarEl.style.width = '100%';
       } else if (this.player.abilityActiveTimer > 0) {
-        abStatusEl.textContent = `発動中 (${this.player.abilityActiveTimer.toFixed(1)}s)`;
+        abStatusEl.textContent = this.player.canLandEarly() ? `飛行中 もう一度で着地 (${this.player.abilityActiveTimer.toFixed(1)}s)` : `発動中 (${this.player.abilityActiveTimer.toFixed(1)}s)`;
         abStatusEl.className = 'ability-state active';
         abBarEl.style.width = '100%';
       } else if (this.player.abilityCooldownTimer > 0) {

@@ -1405,9 +1405,16 @@ export class PlayerInsect {
    * Spaceキーで固有能力を発動
    */
   activateAbility(preyManager, onEventText, soundManager, worldManager = null, juiceManager = null) {
+    // エメラルドゴキブリバチは飛行中にもう一度押すと、途中で地面に降りる
+    if (this.canLandEarly() && performance.now() - (this.abilityStartedAt || 0) > 300) {
+      this.abilityActiveTimer = 0;
+      onEventText?.('飛行をやめて着地した');
+      return false;
+    }
     if (this.abilityCooldownTimer > 0 || this.abilityActiveTimer > 0) {
       return false;
     }
+    this.abilityStartedAt = performance.now();
 
     const ab = this.spec.ability;
     const abType = ab.type || this.speciesId;
@@ -1632,6 +1639,10 @@ export class PlayerInsect {
       radius,
       remainingTime: duration
     });
+  }
+
+  canLandEarly() {
+    return this.speciesId === 'emerald_wasp' && this.abilityActiveTimer > 0;
   }
 
   isFlying() {

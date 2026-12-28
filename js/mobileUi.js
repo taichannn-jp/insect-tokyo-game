@@ -500,8 +500,10 @@ export class MobileUIController {
     if (abBtn && abRing) {
       let ratio = 1;
       abBtn.classList.remove('is-active', 'is-cooldown');
+      if (!player.canLandEarly?.()) abBtn.classList.remove('can-land');
       if (player.abilityActiveTimer > 0) {
         abBtn.classList.add('is-active');
+        abBtn.classList.toggle('can-land', Boolean(player.canLandEarly?.()));
         ratio = Math.min(1, player.abilityActiveTimer / Math.max(0.2, player.spec.ability.duration));
       } else if (player.abilityCooldownTimer > 0) {
         abBtn.classList.add('is-cooldown');

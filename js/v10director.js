@@ -295,12 +295,14 @@ export class Director {
     const tokyo = region === 'kanto';
     const heads = [`${name}で自主避難が始まる`, `${name}に避難指示`, tokyo ? '東京から人が消えた' : `${name}から人が消えた`];
     const caps = [['駅へ急ぐ人、屋上へ上る人。', '「子どもだけでも、先に逃がします」'], ['「走って！ 荷物はいいから！」', `人口の${Math.round((1 - POPULATION[level]) * 100)}%が、街を離れた。`], [tokyo ? '渋谷にも、丸の内にも、誰もいない。' : '通りに残ったのは、脱げた靴だけ。', '人の声が、しなくなった。']];
+    // 「」の付いた住人の声は読まない
+    const spoken = (text) => (text.startsWith('「') ? undefined : text);
     if (this.v9.desk.heard) this.v9.desk.full('evac', {
       id: `evac-${region}-${level}`, style: 'news', tag: '避難', ticker: heads[level - 1],
       shots: [
         { dur: 2, studio: true, head: heads[level - 1], cap: heads[level - 1], voice: `ev${level}-${region}` },
-        { dur: 3, cam: orbit(at, [34, 14, 0.4], [52, 30, 1.1], 52), head: heads[level - 1], cap: caps[level - 1][0] },
-        { dur: 2.8, cam: orbit(at, [60, 40, 2.2], [95, 66, 2.8], 55), head: heads[level - 1], cap: caps[level - 1][1] }
+        { dur: 3, cam: orbit(at, [34, 14, 0.4], [52, 30, 1.1], 52), head: heads[level - 1], cap: caps[level - 1][0], narrate: spoken(caps[level - 1][0]) },
+        { dur: 2.8, cam: orbit(at, [60, 40, 2.2], [95, 66, 2.8], 55), head: heads[level - 1], cap: caps[level - 1][1], narrate: spoken(caps[level - 1][1]) }
       ]
     }, { official: true });
     this.sweepAt = 0;

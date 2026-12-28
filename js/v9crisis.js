@@ -462,10 +462,10 @@ export class Crisis {
     this.v9.cine.play({
       id: 'ending', style: 'ending', tag: '最終章',
       shots: [
-        { dur: 4, cam: orbit({ x: sea.x + 80, y: 6, z: sea.z }, [180, 80, 2.4], [120, 40, 1.9], 52), head: '海外部隊、到着', cap: '日本の次は、世界の番だと誰もが知っていた。', enter: () => (toSea(), fly(0)), tick: fly },
-        { dur: 3.6, cam: orbit(h, [30, 3, 1.9], [44, 12, 1.3], 46), head: '海の上', cap: `${name}は、海へ踏み出した。`, tick: fly },
-        { dur: 3.6, cam: orbit(h, [60, 18, -2.0], [95, 34, -1.6], 52), head: '対峙', cap: '艦砲が火を噴く。翅が、大きく広がる。', tick: (t) => (fly(t), (hero.position.y = 2 + t * 2.4)) },
-        { dur: 4, cam: orbit(h, [70, 20, -1.6], [240, 110, -0.8], 55), head: '海の向こうへ', cap: '小さな一匹だったことを、もう誰も覚えていない。', tick: (t) => (hero.position.x = sea.x + t * 18) },
+        { dur: 4, cam: orbit({ x: sea.x + 80, y: 6, z: sea.z }, [180, 80, 2.4], [120, 40, 1.9], 52), head: '海外部隊、到着', cap: '日本の次は、世界の番だと誰もが知っていた。', narrate: '日本の次は、世界の番だと誰もが知っていた。', enter: () => (toSea(), fly(0)), tick: fly },
+        { dur: 3.6, cam: orbit(h, [30, 3, 1.9], [44, 12, 1.3], 46), head: '海の上', cap: `${name}は、海へ踏み出した。`, narrate: `${name}は、海へ踏み出した。`, tick: fly },
+        { dur: 3.6, cam: orbit(h, [60, 18, -2.0], [95, 34, -1.6], 52), head: '対峙', cap: '艦砲が火を噴く。翅が、大きく広がる。', narrate: '艦砲が火を噴く。翅が、大きく広がる。', tick: (t) => (fly(t), (hero.position.y = 2 + t * 2.4)) },
+        { dur: 4, cam: orbit(h, [70, 20, -1.6], [240, 110, -0.8], 55), head: '海の向こうへ', cap: '小さな一匹だったことを、もう誰も覚えていない。', narrate: '小さな一匹だったことを、もう誰も覚えていない。', tick: (t) => (hero.position.x = sea.x + t * 18) },
         { dur: 18, cam: orbit(h, [240, 110, -0.8], [300, 150, 0.2], 55), roll: [
           ['昆虫ワールド', 'INSECT WORLD'],
           ['主演', name],

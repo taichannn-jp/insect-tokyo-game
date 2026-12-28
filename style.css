@@ -3093,3 +3093,5 @@ body.v12-japan #hud-overlay, body.v12-japan .mobile-hud, body.v12-japan #v10-new
 #v12-japan .j-credit { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 4px); margin: 0; text-align: center; font-size: 10px; opacity: .85; text-shadow: 0 1px 3px #000; }
 
 .voice-credit { margin: 8px 0 0; font-size: 10px; line-height: 1.5; opacity: .65; text-align: center; }
+
+#mob-btn-ability.can-land::after { content: "着地"; position: absolute; left: 50%; bottom: -15px; transform: translateX(-50%); font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000; white-space: nowrap; }

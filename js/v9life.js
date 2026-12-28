@@ -518,7 +518,7 @@ export class Life {
       id: `react${tier}`, style: 'area', tag: '人間の反応',
       shots: [
         { dur: 2.2, cam: orbit(around, [h * 3, 1, yaw], [h * 1.9, 0.6, yaw + 0.25], 42), head: p.name, cap: REACT[tier][p.bugLover ? 'fan' : 'other'][0] },
-        { dur: 2.6, cam: orbit(mid, [reach, h * 1.1, behind], [reach * 1.35, h * 1.8, behind + 0.25], 50), head, cap: '人々の目が、こちらに集まっていく。' }
+        { dur: 2.6, cam: orbit(mid, [reach, h * 1.1, behind], [reach * 1.35, h * 1.8, behind + 0.25], 50), head, cap: '人々の目が、こちらに集まっていく。', narrate: '人々の目が、こちらに集まっていく。' }
       ]
     });
   }
@@ -538,12 +538,12 @@ export class Life {
   areaClip(id, name, center, residents = [], line = '') {
     const c = { x: center.x, y: center.y || 0, z: center.z };
     const shots = [
-      { dur: 3, cam: orbit(c, [90, 62, 0.3], [62, 34, 0.9], 52), head: name, cap: line || '新しい土地に入った。' },
-      { dur: 2.6, cam: orbit(c, [44, 14, -0.5], [22, 7, 0.2], 48), head: name, cap: 'ここにも、暮らしがある。' }
+      { dur: 3, cam: orbit(c, [90, 62, 0.3], [62, 34, 0.9], 52), head: name, cap: line || '新しい土地に入った。', narrate: line ? undefined : '新しい土地に入った。' },
+      { dur: 2.6, cam: orbit(c, [44, 14, -0.5], [22, 7, 0.2], 48), head: name, cap: 'ここにも、暮らしがある。', narrate: 'ここにも、暮らしがある。' }
     ];
     for (const ent of residents.slice(0, 2)) {
       const p = ent.life.p;
-      shots.push({ dur: 2.4, cam: orbit(frameOf(ent).around, [frameOf(ent).h * 2.4, 1, -0.3], [frameOf(ent).h * 1.8, 0.6, 0.3], 40), head: `${p.name}（${p.age}）`, cap: p.story, enter: () => (ent.mesh.visible = true) });
+      shots.push({ dur: 2.4, cam: orbit(frameOf(ent).around, [frameOf(ent).h * 2.4, 1, -0.3], [frameOf(ent).h * 1.8, 0.6, 0.3], 40), head: `${p.name}（${p.age}）`, cap: p.story, narrate: p.story, enter: () => (ent.mesh.visible = true) });
     }
     this.v9.cine.play({ id: `area-${id}`, style: 'area', tag: '新しい土地', shots });
   }
@@ -568,8 +568,8 @@ export class Life {
       this.v9.cine.play({
         id: 'area-underground', style: 'area', tag: '新しい土地',
         shots: [
-          { dur: 3, cam: (u) => ({ pos: [pos.x + 4 - u * 8, pos.y + 4.4, pos.z + 9 - u * 3], look: [pos.x, pos.y + 1, pos.z], fov: 68 }), head: '地下の世界', cap: '光の届かない場所にも、道がある。' },
-          { dur: 2.6, cam: (u) => ({ pos: [pos.x + Math.sin(u * 2) * 5, pos.y + 1.4, pos.z + Math.cos(u * 2) * 5], look: [pos.x, pos.y + 2, pos.z], fov: 60 }), head: '地下の世界', cap: '水の音。胞子の光。人はここを知らない。' }
+          { dur: 3, cam: (u) => ({ pos: [pos.x + 4 - u * 8, pos.y + 4.4, pos.z + 9 - u * 3], look: [pos.x, pos.y + 1, pos.z], fov: 68 }), head: '地下の世界', cap: '光の届かない場所にも、道がある。', narrate: '光の届かない場所にも、道がある。' },
+          { dur: 2.6, cam: (u) => ({ pos: [pos.x + Math.sin(u * 2) * 5, pos.y + 1.4, pos.z + Math.cos(u * 2) * 5], look: [pos.x, pos.y + 2, pos.z], fov: 60 }), head: '地下の世界', cap: '水の音。胞子の光。人はここを知らない。', narrate: '水の音。胞子の光。人はここを知らない。' }
         ]
       });
     }

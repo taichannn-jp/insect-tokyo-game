@@ -1,6 +1,7 @@
 // V9: ゲーム内カメラで撮る映像(エリアPV・報道・反応・ランドマーク崩壊・ED)。生成動画ではない。
 import * as THREE from 'three';
 import { audioObjectUrl } from './audiodata.js';
+import { sentences, clipId } from './v12narration.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const smooth = (u) => u * u * (3 - 2 * u);
@@ -136,9 +137,8 @@ export class Cinema {
     audio.pause();
     this.speaking = false;
     const token = (this.voiceToken = (this.voiceToken || 0) + 1);
-    globalThis.speechSynthesis?.cancel();
     if (this.game.soundManager?.isMuted) return;
-    // 名前や土地が入る語りは、端末の読み上げを使う
+    // 語りは、文ごとに用意した音声を順に鳴らす
     if (!id && narrate) return this._narrate(narrate, token);
     if (!id) return;
     this.speaking = true;
@@ -154,20 +154,26 @@ export class Cinema {
   }
 
   _narrate(text, token) {
-    const synth = globalThis.speechSynthesis;
-    const voice = synth?.getVoices().find((v) => v.lang?.startsWith('ja'));
-    if (!voice) return;
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ja-JP';
-    u.voice = voice;
-    u.rate = 1.05;
+    const audio = this.game.v9.director.news.audio;
+    const queue = sentences(text).map(clipId);
+    const next = () => {
+      if (token !== this.voiceToken) return;
+      const part = queue.shift();
+      if (!part) {
+        this.speaking = false;
+        return;
+      }
+      audioObjectUrl('story', part).then((url) => {
+        if (token !== this.voiceToken) return undefined;
+        audio.src = url;
+        return audio.play();
+      }).catch(next);
+    };
     this.speaking = true;
-    const done = () => token === this.voiceToken && (this.speaking = false);
-    u.onend = done;
-    u.onerror = done;
-    // 終了が通知されない端末があるので、長さから見積もった時間でも先へ進む
-    setTimeout(done, 1500 + text.length * 190);
-    synth.speak(u);
+    audio.onended = next;
+    audio.onerror = null;
+    audio.volume = 1;
+    next();
   }
 
   /** 注視点を中心にカメラを回し、高さを足す */
@@ -278,7 +284,6 @@ export class Cinema {
     this.cur = null;
     this.voiceToken = (this.voiceToken || 0) + 1;
     this.speaking = false;
-    globalThis.speechSynthesis?.cancel();
     g.v9?.director.news.audio.pause();
     this.el.className = 'hidden';
     this.ui.roll.classList.add('hidden');
