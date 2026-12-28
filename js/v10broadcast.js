@@ -113,6 +113,28 @@ class Studio {
   }
 }
 
+const MOOD_RANK = { x: 0, s: 1, c: 2 };
+export const NEWS_QUEUE_MAX = 12;
+
+/**
+ * 報道キューへ入れる。衝撃(x)→驚き(s)→平静(c)の順に並べ、同順位は発火順。
+ * 上限を超えたら平静な話題の古いものから落とし、落とした pattern を返す
+ * (呼び出し側が未発火に戻すので、条件が再発すれば出直せる)。
+ * 衝撃・驚きは落とさない: 1回の捕食で同時発火するのは最大9件で上限12に収まる。
+ */
+export function enqueueNews(queue, item) {
+  queue.push(item);
+  queue.sort((a, b) => MOOD_RANK[a.pattern.mood] - MOOD_RANK[b.pattern.mood]);
+  const dropped = [];
+  while (queue.length > NEWS_QUEUE_MAX) {
+    let i = -1;
+    for (let j = queue.length - 1; j >= 0; j--) if (queue[j].pattern.mood === 'c') { i = j; break; }
+    if (i < 0) break;
+    dropped.push(queue.splice(i, 1)[0].pattern);
+  }
+  return dropped;
+}
+
 export class Broadcast {
   constructor(game) {
     this.game = game;
@@ -151,13 +173,9 @@ export class Broadcast {
     }).then(() => { this.audio.pause(); this.audio.muted = false; }).catch(() => { this.audio.muted = false; this.unlocked = false; });
   }
 
+  /** 落とした pattern の配列を返す(未発火に戻すため) */
   push(pattern, station) {
-    this.queue.push({ pattern, station });
-    // 古くなった平静な話題から落として、大きな出来事を残す
-    if (this.queue.length > 4) {
-      const i = this.queue.findIndex((q) => q.pattern.mood === 'c');
-      this.queue.splice(i >= 0 ? i : 0, 1);
-    }
+    return enqueueNews(this.queue, { pattern, station });
   }
 
   reset() {
@@ -173,7 +191,8 @@ export class Broadcast {
     this.el.classList.add('hidden');
     this.el.classList.remove('big');
     document.body.classList.remove('v10-onair');
-    this.gap = 7;
+    // 滞留がある時は次の報道までの間を詰める(古い話題を溜めない)
+    this.gap = this.queue.length >= 3 ? 1.5 : this.queue.length ? 3 : 7;
   }
 
   _say(name, fallbackSec) {

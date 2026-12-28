@@ -122,9 +122,16 @@ export class Nation {
     this.current = id;
     this.enteredAt = now;
     if (!news) return [];
-    if (r.visited) return [`region.again.${id}`];
+    if (r.visited) {
+      // 関東は開始地点で訪問済み扱い。報道規模になって戻ってきた時に「関東にも出現」を出す
+      if (id === 'kanto' && !this.kantoArriveAired) {
+        this.kantoArriveAired = true;
+        return ['region.arrive.kanto', ...(NEIGHBORS.kanto.includes(from) ? [] : ['region.rapid.kanto'])];
+      }
+      return [`region.again.${id}`];
+    }
     r.visited = true;
-    return [`region.arrive.${id}`, ...(from === 'kanto' && id !== 'tohoku' ? [`region.rapid.${id}`] : [])];
+    return [`region.arrive.${id}`, ...(from === 'kanto' ? [`region.rapid.${id}`] : [])];
   }
 
   /** 捕食・倒壊を数える。避難が進んだら {region, level, keys} を返す */

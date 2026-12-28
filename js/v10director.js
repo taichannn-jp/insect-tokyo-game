@@ -97,10 +97,13 @@ export class Director {
   trigger(key) {
     const p = PATTERNS.get(key);
     if (!p || this.done.has(key)) return false;
-    this.done.add(key);
     if (this.newsOff) return false;
+    this.done.add(key);
     const at = this.game.player.position;
-    this.news.push(p, pickStation(this.deadStations, at.x, at.z, this.foreign));
+    // キューから落とされた平静な話題は未発火に戻し、条件が再発すれば出直せるようにする
+    for (const dropped of this.news.push(p, pickStation(this.deadStations, at.x, at.z, this.foreign))) {
+      this.done.delete(dropped.key);
+    }
     return true;
   }
 
@@ -178,7 +181,7 @@ export class Director {
     const job = JOBS.indexOf(persona?.job);
     if (job >= 0) this.trigger(`job.${job}`);
     const r = this.nation.regions[region];
-    if (r && r.eaten === 0 && region !== 'kanto') this.trigger(`region.first_eat.${region}`);
+    if (r && r.eaten === 0) this.trigger(`region.first_eat.${region}`);
     this._harm(region, { eaten: 1 });
     if (r?.eaten === 8) this.trigger(`region.eat_many.${region}`);
     if (!persona) return;
@@ -405,7 +408,7 @@ export class Director {
     if (news) {
       if (night) {
         this.trigger('act.night');
-        if (region !== 'kanto') this.trigger(`region.night.${region}`);
+        this.trigger(`region.night.${region}`);
       } else if (prev.night) this.trigger('act.dawn');
       if (g.worldManager.currentWeatherId === 'rain') this.trigger('act.rain');
       if (p.isUnderground && !prev.under) {
@@ -462,7 +465,7 @@ export class Director {
       const n = this.nation.collapsed + 1;
       if (n === 1) this.trigger('destroy.first');
       if ([5, 10, 20, 40, 60, 100].includes(n)) this.trigger(`destroy.${n}`);
-      if (this.nation.regions[region]?.collapsed === 0 && region !== 'kanto') this.trigger(`region.first_collapse.${region}`);
+      if (this.nation.regions[region]?.collapsed === 0) this.trigger(`region.first_collapse.${region}`);
       this._harm(region, { collapsed: 1 });
     }
   }
