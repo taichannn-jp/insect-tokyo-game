@@ -3,6 +3,7 @@
 // 東京の実在の東西南北（北=-Z, 南=+Z, 西=-X, 東=+X）に8ゾーンと主要ランドマーク（上野公園、東京スカイツリー、
 // 隅田川、新宿高層ビル街、渋谷スクランブル交差点、東京タワー、レインボーブリッジ、お台場＆東京湾）を構築。
 
+import { tintMorning } from './v11light.js';
 import * as THREE from 'three';
 import { buildCaveGate } from './cavegate.js';
 import { Traffic } from './roads.js';
@@ -885,6 +886,7 @@ export class WorldManager {
         this.skyDome.material.color.setHex(phase.skyColor);
       }
     }
+    tintMorning(this, hour);
   }
 
   /**
@@ -8617,6 +8619,7 @@ export class WorldManager {
    * §5-2 天候状態を環境霧・ライティングへ反映
    */
   applyWeatherAtmosphere(weatherId = 'clear', gameHour = 12.0) {
+    this.weatherId = weatherId;
     this.currentWeatherId = weatherId;
     const wCfg = SURVIVAL_CONFIG.weatherTypes[weatherId] || SURVIVAL_CONFIG.weatherTypes.clear;
     this.setTimeOfDay(gameHour);

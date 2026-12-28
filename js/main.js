@@ -1,6 +1,7 @@
 // js/main.js
 // ゲームメインループ・昆虫選択画面3Dプレビュー・カメラ制御・HUD更新・入力管理
 
+import { SunGlow, dawnWeight } from './v11light.js';
 import { Zukan } from './v8zukan.js';
 import { COASTLINES, RAILWAYS } from './japanGeo.js';
 import { FirstEatCinema } from './v8firsteat.js';
@@ -199,6 +200,7 @@ class InsectWorldGame {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
+    this.sunGlow = new SunGlow(this.renderer);
     // シェーダーのエラー確認は同期待ちで画面を数秒固めるため、?debug の時だけ行う
     this.renderer.debug.checkShaderErrors = SHADER_DEBUG;
     this.canvasContainer.appendChild(this.renderer.domElement);
@@ -411,6 +413,8 @@ class InsectWorldGame {
 
     this.selectedSpeciesId = speciesId;
     selection.speciesId = speciesId;
+    // V11: 朝日から始める
+    this.gameHour = 6.3;
     this.player = new PlayerInsect(this.scene, speciesId);
     this.worldManager.primeChunksAt(
       this.player.position.x,
@@ -2544,7 +2548,15 @@ class InsectWorldGame {
       this._updateHUD();
     }
 
+    const night = !!this.worldManager.isNight;
+    this.sunGlow.followSun(this.worldManager, this.player, this.gameHour);
+    this.sunGlow.dressShadows(this.scene, this.player, dt);
+    this.sunGlow.placeSun(this.scene, this.camera, this.gameHour, !this.player?.isUnderground && this.weatherId === 'clear' && this.worldManager.skyDome?.visible !== false);
     this.renderer.render(this.scene, this.camera);
+    this.sunGlow.render(this.camera, this.gameHour, dt, {
+      night,
+      smoky: !!this.player?.isUnderground || this.worldManager.skyDome?.visible === false || this.weatherId !== 'clear'
+    });
     this._updateStreamingDebugUI(now, dt);
   }
 
@@ -2556,7 +2568,9 @@ class InsectWorldGame {
     // 夜フェーズ（19.5h〜6.0h）は進行速度を2.0倍にし、夜の長さを現行の50%に短縮（§1-1）
     const isNight = this.gameHour >= 19.5 || this.gameHour < 6.0;
     const nightSpeedMult = isNight ? 2.0 : 1.0;
-    this.gameHour = (this.gameHour + (effectiveDt / 15.0) * nightSpeedMult) % 24.0;
+    // 朝日の時間はゆっくり進める
+    const dawnSlow = 1 - 0.6 * dawnWeight(this.gameHour);
+    this.gameHour = (this.gameHour + (effectiveDt / 15.0) * nightSpeedMult * dawnSlow) % 24.0;
 
     // §5-2 天候サイクルの進行（晴天 clear -> 雨天 rain -> 濃霧 fog）
     this.weatherTimer -= effectiveDt;
