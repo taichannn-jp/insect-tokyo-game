@@ -1,5 +1,5 @@
 // V10 追記3: ニュース番組。ポリゴンのアナウンサーのスタジオ → 現場の記者 → SNS の反応。
-// 音声は tools/build_voices.py で作った mp3。鳴らせない時は字幕で出し、鳴らせなかったと表示する。
+// 音声は tools/build_voices.mjs(VOICEVOX)で作った mp3。鳴らせない時は字幕で出し、鳴らせなかったと表示する。
 import * as THREE from 'three';
 import { buildVoxelHuman, voxelMesh } from './v8voxel.js';
 import { audioObjectUrl } from './audiodata.js';

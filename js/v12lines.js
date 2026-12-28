@@ -1,4 +1,4 @@
-// 全画面の速報と映画で読み上げる台詞。tools/build_voices_mac.mjs が js/audio/full/<id>.js を作る。
+// 全画面の速報と映画で読み上げる台詞。tools/build_voices.mjs が js/audio/full/<id>.js を作る。
 export const REGION_JA = { hokkaido: '北海道', tohoku: '東北', kanto: '関東', chubu: '中部', kansai: '関西', chugoku: '中国地方', shikoku: '四国', kyushu: '九州', okinawa: '沖縄' };
 export const LANDMARK_JA = ['東京タワー', '東京スカイツリー', '札幌時計台', '名古屋城', '大阪城', '福岡タワー', '首里城'];
 const STATION_JA = { st_tokyo: '関東中央放送', st_sapporo: '北の大地テレビ', st_sendai: '杜の都放送', st_nagoya: '中部しゃちテレビ', st_osaka: '浪花テレビ', st_hiroshima: '瀬戸内放送局', st_takamatsu: '四国うみテレビ', st_fukuoka: '九州ひかり放送', st_naha: '南風テレビ' };

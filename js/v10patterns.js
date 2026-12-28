@@ -1,5 +1,5 @@
 // V10 追記3: 行動 → 報道の一対一対応。1つの key に報道が1本だけある。
-// 一覧は NEWS_PATTERNS.md(node tools/list_news.mjs で作り直す)、音声は tools/build_voices.py で事前生成する。
+// 一覧は NEWS_PATTERNS.md(node tools/list_news.mjs で作り直す)、音声は tools/build_voices.mjs で事前生成する。
 
 /* 単発の行動。[key, 見出し, アナウンサー, 現場記者, SNS, 感情(c=平静 s=驚き x=衝撃)] */
 const SINGLE = `

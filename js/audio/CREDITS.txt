@@ -1,0 +1,4 @@
+js/audio/news と js/audio/full の読み上げ音声は VOICEVOX で作成した。
+VOICEVOX:冥鳴ひまり / VOICEVOX:玄野武宏 / VOICEVOX:麒ヶ島宗麟 / VOICEVOX:雀松朱司
+この音声を使う場合は、クレジットを表記し、VOICEVOX と各音声の利用規約に従うこと。
+https://voicevox.hiroshiba.jp/term/
