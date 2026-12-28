@@ -15,7 +15,7 @@ import { Overseas } from './v10overseas.js';
 import { orbit } from './v9cine.js';
 import { Desk } from './v12desk.js';
 import { Films } from './v12films.js';
-import { JapanWorld } from './v12japan.js';
+import { MapScreen } from './v14map.js';
 
 export class V9 {
   constructor(game) {
@@ -25,7 +25,7 @@ export class V9 {
     this.director = new Director(this);
     this.desk = new Desk(this);
     this.films = new Films(this);
-    this.japan = new JapanWorld(this);
+    this.map = new MapScreen(this);
     this.war = new War(this);
     this.audio = new GameAudio(this);
     this.overseas = new Overseas(this);
@@ -61,8 +61,8 @@ export class V9 {
   }
 
   stop() {
-    this.japan.leave();
-    this.japan.openBtn.classList.add('hidden');
+    this.map.leave();
+    this.map.openBtn.classList.add('hidden');
     this.cine.reset();
     this.voice.reset();
     this.photo.close();
@@ -79,7 +79,7 @@ export class V9 {
   /** ゲームを止める画面を出している間は true */
   frame(now) {
     this.audio.frame(now);
-    return this.japan.frame(now) || this.cine.frame(now) || this.photo.active || Boolean(this.game.savePanel?.active);
+    return this.map.frame(now) || this.cine.frame(now) || this.photo.active || Boolean(this.game.savePanel?.active);
   }
 
   update(dt) {

@@ -102,7 +102,8 @@ export class Director {
   }
 
   regionAt(x, z) {
-    return getJapanRegionAt(x, z).id;
+    const world = this.game.worldManager;
+    return (world.isGeo ? world.getJapanRegionAt(x, z) : getJapanRegionAt(x, z)).id;
   }
 
   _removeGoneBosses() {
@@ -204,6 +205,13 @@ export class Director {
   /* ── 放送局 ── */
   _buildStations() {
     const w = this.game.worldManager;
+    // 実寸の地図: 放送局は本当の街の位置に置く。鉄塔は建てないので倒れない
+    if (w.isGeo) {
+      this.stations = [];
+      const at = { st_tokyo: [35.6654, 139.6959], st_sapporo: [43.0618, 141.3545], st_sendai: [38.2682, 140.8694], st_nagoya: [35.1709, 136.8815], st_osaka: [34.6937, 135.5023], st_hiroshima: [34.3853, 132.4553], st_takamatsu: [34.3428, 134.0466], st_fukuoka: [33.5902, 130.4017], st_naha: [26.2124, 127.6809] };
+      for (const def of STATIONS) Object.assign(def, w.frame.toWorld(...at[def.id]));
+      return;
+    }
     if (!this.stations) {
       this.stations = STATIONS.map((s) => {
         const at = this.v9.life._site({ x: s.x, z: s.z });
@@ -280,8 +288,8 @@ export class Director {
     const name = REGION_NAMES[region];
     const c = JAPAN_REGIONS.find((r) => r.id === region).center;
     const p = this.game.player.position;
-    const at = this.regionAt(p.x, p.z) === region ? p.clone() : new THREE.Vector3(c.x, 0, c.z);
-    at.y = 0;
+    const at = this.game.worldManager.isGeo || this.regionAt(p.x, p.z) === region ? p.clone() : new THREE.Vector3(c.x, 0, c.z);
+    if (!this.game.worldManager.isGeo) at.y = 0;
     const tokyo = region === 'kanto';
     const heads = [`${name}で自主避難が始まる`, `${name}に避難指示`, tokyo ? '東京から人が消えた' : `${name}から人が消えた`];
     const caps = [['駅へ急ぐ人、屋上へ上る人。', '「子どもだけでも、先に逃がします」'], ['「走って！ 荷物はいいから！」', `人口の${Math.round((1 - POPULATION[level]) * 100)}%が、街を離れた。`], [tokyo ? '渋谷にも、丸の内にも、誰もいない。' : '通りに残ったのは、脱げた靴だけ。', '人の声が、しなくなった。']];

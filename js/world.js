@@ -151,6 +151,11 @@ export class WorldManager {
     this._initChunkGrid();
     this._initAtmosphereAndLights();
 
+    this._buildContent();
+  }
+
+  /** 地形と建物を用意する。実寸の地球(v14world.js)はここを差し替える */
+  _buildContent() {
     // 1. 広域下地（地面・川・海・幹線道路下地）と常時表示の遠景スカイライン低LODを構築
     this._buildTokyoBaseTerrainWatersAndRoads();
     this._buildPermanentSkylineAndLandmarkLowLOD();

@@ -96,7 +96,7 @@ export function apply(game, s) {
   if (game.firstEat) Object.assign(game.firstEat.seen, s.firstEat || {});
   Object.assign(v9.life.seen ||= {}, s.areas || {});
   if (s.geo && game.worldManager.geo) game.worldManager.geo.travel(s.geo.lat, s.geo.lon);
-  else if (s.pos) {
+  else if (s.pos && !game.worldManager.isGeo) {
     p.position.set(s.pos[0], 0, s.pos[1]);
     game.worldManager.primeChunksAt(p.position.x, p.position.z, p.worldScale, p.stageObj.stage);
   }

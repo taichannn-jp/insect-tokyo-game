@@ -237,6 +237,19 @@ export class Crisis {
       if (kind !== 'heli') {
         // 地上の車両は道路からしか来ない。近くに道が無ければ出さない
         const traffic = g.worldManager.traffic;
+        if (traffic.spotNear) {
+          const spot = traffic.spotNear(x, z);
+          if (!spot) return;
+          mesh.position.set(spot.x, spot.y, spot.z);
+          this.unitRoot.add(mesh);
+          unit.v = traffic.addVehicle(mesh, {
+            max: 9,
+            goal: () => g.player.position,
+            stopFor: () => Math.hypot(g.player.position.x - mesh.position.x, g.player.position.z - mesh.position.z) < 22 + g.player.worldScale
+          });
+          this.units.push(unit);
+          return;
+        }
         const near = traffic.net.nearest(x, z);
         if (near.d > 260) return;
         const span = near.road.a1 - near.road.a0;
@@ -280,7 +293,8 @@ export class Crisis {
       } else {
         // 走行は道路網(roads.js)。ここでは高さと距離だけ見る
         const d = Math.hypot(p.position.x - m.position.x, p.position.z - m.position.z) || 1;
-        m.position.y = Math.max(0, g.worldManager.v8.heightAt(m.position.x, m.position.z));
+        const h = g.worldManager.v8.heightAt(m.position.x, m.position.z);
+        m.position.y = g.worldManager.isGeo ? h : Math.max(0, h);
         // 大きな虫は踏み潰せる
         if (d < p.worldScale * 0.9 && p.stageObj.stage >= 5) {
           u.dead = true;
@@ -335,7 +349,7 @@ export class Crisis {
     this.buildings = count;
     if (!fresh || !this.last) return;
     const b = this.last;
-    const at = new THREE.Vector3(b.x, 0, b.z);
+    const at = new THREE.Vector3(b.x, b.base || 0, b.z);
     if (!this.seen.firstBuilding) {
       this.seen.firstBuilding = true;
       this._fallClip('firstBuilding', at, b.height, `${b.name}が倒壊`, '「ビルが、ビルが倒れます！」', 'fall');
@@ -362,7 +376,7 @@ export class Crisis {
 
   _landmarkFall(name, b) {
     this.lost.add(name);
-    const at = new THREE.Vector3(b.x, 0, b.z);
+    const at = new THREE.Vector3(b.x, b.base || 0, b.z);
     if (name === FINAL) {
       this._fallClip('final-fall', at, b.height, `${FINAL}、陥落`, '「……この放送も、ここまでかもしれません」', 'diet', true);
       this._ending();
@@ -378,11 +392,13 @@ export class Crisis {
 
   _revealFortress() {
     const w = this.game.worldManager;
-    const p = { x: -40, z: -34 };
+    // 実寸の地図では、今いる場所の少し北に砦を構える
+    const here = this.game.player.position;
+    const p = w.isGeo ? { x: Math.round(here.x) - 20, z: Math.round(here.z) - 70 } : { x: -40, z: -34 };
     let item = w.destructibleBuildings.find((b) => b.v9Fortress);
     if (!item) {
       const g = new THREE.Group();
-      g.position.set(p.x, 0, p.z);
+      g.position.set(p.x, w.isGeo ? w.height(p.x, p.z) : 0, p.z);
       const boxes = [[0, 0, 0, 30, 7, 12, 0xd6d3c4, 1.5], [-10, 7, 0, 8, 4, 10, 0xc9c5b4, 1.2], [10, 7, 0, 8, 4, 10, 0xc9c5b4, 1.2], [0, 7, 0, 9, 12, 9, 0xd6d3c4, 1.2], [0, 19, 0, 6, 3, 6, 0xbfbaa8, 1], [0, 22, 0, 3.5, 3, 3.5, 0xbfbaa8, 0.8], [0, 25, 0, 1, 2, 1, 0x8b8674, 0.5]];
       for (let x = -13; x <= 13; x += 2.6) boxes.push([x, 1.5, 6.1, 1, 3.6, 0.2, 0x4a4636, 0.5]);
       g.add(voxelMesh('v9diet', boxes, 1));
@@ -396,7 +412,7 @@ export class Crisis {
     item.hp = item.maxHp;
     item.mesh.visible = true;
     this.fortress = item;
-    const at = new THREE.Vector3(p.x, 0, p.z);
+    const at = new THREE.Vector3(p.x, w.isGeo ? w.height(p.x, p.z) : 0, p.z);
     this.v9.cine.play({
       id: 'fortress', style: 'news', tag: 'LIVE', ticker: '全部隊、国会議事堂へ集結',
       shots: [

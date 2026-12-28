@@ -30,7 +30,8 @@ export class Life {
   constructor(v9) {
     this.v9 = v9;
     this.game = v9.game;
-    this.towns = TOWNS.map((t) => ({ ...t, built: null }));
+    // 実寸の地図には、作り物の町は置かない
+    this.towns = this.game.worldManager.isGeo ? [] : TOWNS.map((t) => ({ ...t, built: null }));
     try {
       this.seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {};
     } catch {
@@ -55,6 +56,7 @@ export class Life {
 
   /* ── 夕凪通りの住人と車を捕食対象にする ── */
   _bindStreetTown() {
+    if (this.game.worldManager.isGeo) return;
     const town = this.game.worldManager.town;
     const pm = this.game.preyManager;
     town.feed = (text) => {
@@ -362,7 +364,7 @@ export class Life {
       const d = Math.hypot(ent.position.x - player.position.x, ent.position.z - player.position.z);
       if (d > 140 || ent.v10Leaving || ent.v10Roof) continue;
       // 町の外にいる人(観光客など)にも、初めて近づいた時に人生を持たせる
-      ent.life ||= { p: uniquePersona((s) => makePersona(getJapanRegionAt(ent.position.x, ent.position.z).shortName || 'この町', PASSERBY_JOBS, s), (this.walkIn = (this.walkIn || 5000) + 1), this.names, this.v9.director.memory), driven: false, hidden: false, active: false, react: null, tier: 0, until: 0, phase: 0 };
+      ent.life ||= { p: uniquePersona((s) => makePersona((g.worldManager.isGeo ? g.worldManager.getJapanRegionAt(ent.position.x, ent.position.z) : getJapanRegionAt(ent.position.x, ent.position.z)).shortName || 'この町', PASSERBY_JOBS, s), (this.walkIn = (this.walkIn || 5000) + 1), this.names, this.v9.director.memory), driven: false, hidden: false, active: false, react: null, tier: 0, until: 0, phase: 0 };
       const L = ent.life;
       const busy = this._busy(ent);
       if (tier > 0 && d < sight && !L.hidden && !player.isUnderground && (tier > L.tier || this.time > L.until)) {
@@ -412,7 +414,7 @@ export class Life {
             this._walk(ent, ent.position.x, ent.position.z, 0, dt);
           }
         }
-        ent.position.y = L.townRef ? L.townRef.built.y : Math.max(0, g.worldManager.v8.heightAt(ent.position.x, ent.position.z));
+        ent.position.y = L.townRef ? L.townRef.built.y : g.worldManager.isGeo ? g.worldManager.height(ent.position.x, ent.position.z) : Math.max(0, g.worldManager.v8.heightAt(ent.position.x, ent.position.z));
       } else if (L.townRef) {
         const b = L.townRef.built;
         const r = this._routine(ent, g.gameHour);
@@ -580,7 +582,7 @@ export class Life {
     this.zoneId = zone.id;
     if (first || zone.id.startsWith('micro_') || !this._markSeen(`z-${zone.id}`)) return;
     this.areaAt = this.time + 60;
-    this.areaClip(zone.id, zone.name, { x: pos.x, y: 0, z: pos.z }, (this.near || []).filter((n) => n.d < 40).map((n) => n.ent), zone.description || '');
+    this.areaClip(zone.id, zone.name, { x: pos.x, y: g.worldManager.isGeo ? g.worldManager.height(pos.x, pos.z) : 0, z: pos.z }, (this.near || []).filter((n) => n.d < 40).map((n) => n.ent), zone.description || '');
   }
 
   /* ── 町の壁と屋内 ── */

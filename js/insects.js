@@ -23,6 +23,7 @@ import {
   SURVIVAL_CONFIG
 } from './constants.js';
 import { WORLD_BOUNDS } from './world.js';
+import { inRing, nearestOnLine } from './v14geo.js';
 import { getInsectPhotoTextures } from './textures.js';
 
 // Blender GLTF/GLB アセットレジストリ（ロード完了後は全10種でリアル造形GLBを使用）
@@ -756,6 +757,7 @@ export class PlayerInsect {
   /** V7: 建物の壁面に張り付き、左右入力で壁沿いを歩く */
   _stickToWall(b, lateral, cameraYaw, step) {
     const pos = this.position;
+    if (b.poly) return this._stickToEdge(b, lateral, cameraYaw, step);
     const hw = b.width * 0.5;
     const hd = b.depth * 0.5;
     const offset = Math.min(1.2, this.worldScale * 0.3);
@@ -783,6 +785,41 @@ export class PlayerInsect {
       pos.x = Math.min(b.x + hw, Math.max(b.x - hw, pos.x));
     }
     this.yaw = Math.atan2(-nx, -nz);
+  }
+
+  /** 実寸の地図の建物は多角形。一番近い辺の外側に張り付く */
+  _stickToEdge(b, lateral, cameraYaw, step) {
+    const pos = this.position;
+    const offset = Math.min(1.2, this.worldScale * 0.3);
+    const face = () => {
+      const n = nearestOnLine(pos.x, pos.z, b.poly, true);
+      const l = Math.hypot(n.bx - n.ax, n.bz - n.az) || 1;
+      let nx = (n.bz - n.az) / l;
+      let nz = -(n.bx - n.ax) / l;
+      if (inRing(n.x + nx * 0.2, n.z + nz * 0.2, b.poly)) {
+        nx = -nx;
+        nz = -nz;
+      }
+      return { x: n.x, z: n.z, nx, nz };
+    };
+    let f = face();
+    let tx = -f.nz;
+    let tz = f.nx;
+    if (Math.cos(cameraYaw) * tx - Math.sin(cameraYaw) * tz < 0) {
+      tx = -tx;
+      tz = -tz;
+    }
+    pos.x = f.x + f.nx * offset;
+    pos.z = f.z + f.nz * offset;
+    if (Math.abs(lateral) > 0.2) {
+      pos.x += tx * lateral * step;
+      pos.z += tz * lateral * step;
+      f = face();
+      pos.x = f.x + f.nx * offset;
+      pos.z = f.z + f.nz * offset;
+    }
+    this.wallNormal = { x: f.nx, z: f.nz };
+    this.yaw = Math.atan2(-f.nx, -f.nz);
   }
 
   addGp(amount) {
@@ -1675,6 +1712,10 @@ export class PlayerInsect {
       (this.speciesId === 'spider' && (updraft || this.stageObj.stage >= 2));
 
     if (!canWingCruise) {
+      if (worldManager?.isGeo) {
+        onEventText?.(this.spec.hasWings ? '⚠️ 高空巡航飛行は【Stage 2: 大型昆虫級】から解禁されます！' : '⚠️ 翅のない種族は飛べません。遠くへは「地図で移動」で行けます');
+        return false;
+      }
       onEventText?.(
         this.spec.hasWings
           ? '⚠️ 高空巡航飛行は【Stage 2: 大型昆虫級】から解禁されます！（海流ライドや海峡連絡橋は現在も利用可能）'
@@ -1717,7 +1758,7 @@ export class PlayerInsect {
       zoneId === 'drainage_network_zone' ||
       zoneId === 'underground_tunnel' ||
       zoneId === 'subway_tunnel_zone' ||
-      pos.y < -0.5
+      pos.y - (this.floorY || 0) < -0.5
     ) {
       isStealthed = true;
       stealthFactor = 1.0;
@@ -1737,7 +1778,7 @@ export class PlayerInsect {
     // 3. 木の幹・葉の上（樹上登攀・地上階層のみ）
     else if (
       !this.isUnderground &&
-      (this.isClimbingTree || (pos.y > 1.8 && !this.isFlying())) &&
+      (this.isClimbingTree || (pos.y - (this.floorY || 0) > 1.8 && !this.isFlying())) &&
       worldManager?.getClimbableAt &&
       worldManager.getClimbableAt(pos.x, pos.z, pos.y, this.worldScale, false)?.type === 'tree'
     ) {
@@ -1780,7 +1821,7 @@ export class PlayerInsect {
     } else if (this.speciesId === 'beetle' && (reason.includes('樹') || zoneId === 'park_grass' || zoneId === 'inokashira')) {
       mimicryBonus = true;
       stealthFactor = Math.min(1.2, stealthFactor + 0.2);
-    } else if (this.speciesId === 'ant' && (reason.includes('排水') || pos.y <= 0.12)) {
+    } else if (this.speciesId === 'ant' && (reason.includes('排水') || pos.y - (this.floorY || 0) <= 0.12)) {
       mimicryBonus = true;
       stealthFactor = Math.min(1.2, stealthFactor + 0.2);
     }
@@ -2249,11 +2290,13 @@ export class PlayerInsect {
       const b = on?.type === 'building' ? on.building : null;
       if (
         b &&
-        b.roofY > Math.max(2, this.worldScale * 1.2) &&
+        b.roofY - (b.base || 0) > Math.max(2, this.worldScale * 1.2) &&
         Math.abs(this.position.y - b.roofY) < 0.3 &&
-        Math.abs(prevX - b.x) <= b.width * 0.5 &&
-        Math.abs(prevZ - b.z) <= b.depth * 0.5 &&
-        (Math.abs(nextX - b.x) > b.width * 0.5 || Math.abs(nextZ - b.z) > b.depth * 0.5)
+        (b.poly
+          ? inRing(prevX, prevZ, b.poly) && !inRing(nextX, nextZ, b.poly)
+          : Math.abs(prevX - b.x) <= b.width * 0.5 &&
+            Math.abs(prevZ - b.z) <= b.depth * 0.5 &&
+            (Math.abs(nextX - b.x) > b.width * 0.5 || Math.abs(nextZ - b.z) > b.depth * 0.5))
       ) {
         wrapRoof = b;
       }
@@ -2268,6 +2311,9 @@ export class PlayerInsect {
     }
     // スティックを一度戻すまでは「前＝下り」。戻せば通常の「前＝上り」
     if (!this.isClimbingWall || moveForward < 0.15) this.wallDescend = false;
+
+    // 足元の地面の高さ(実寸の地図には坂がある)
+    this.floorY = worldManager?.isGeo ? worldManager.height(this.position.x, this.position.z) : 0;
 
     // 建物・樹木の壁面登攀判定 (§2-2 / UPDATE_1122 §3: 地下階層にいる間は地上ビル・木の登攀判定を完全に無効化)
     // Stage 7 の突進・跳躍・固有能力・疾走体当たり中は壁面へ吸着せず建物・樹木を粉砕突破する
@@ -2290,7 +2336,7 @@ export class PlayerInsect {
     // R2 移動の手触り改善: 地上逃走中のパウンス跳躍中、または地上(y<0.45)で前進せずに横/後ろへ回避中は壁面へ意図せず吸着しない
     if (
       climbable &&
-      this.position.y < 0.45 &&
+      this.position.y - this.floorY < 0.45 &&
       (this.isPouncing || (hasInput && moveForward < 0.35))
     ) {
       climbable = null;
@@ -2298,9 +2344,11 @@ export class PlayerInsect {
 
     // 壁から離れる向き（屋上の縁から降りる等）では吸い付かない。壁の下端で後ろに引くと離れる
     if (climbable && !this.isClimbingWall && !this.isClimbingTree) {
-      const c = climbable.type === 'building' ? climbable.building : climbable.tree;
+      let c = climbable.type === 'building' ? climbable.building : climbable.tree;
+      // 多角形の建物は、外にいる時は一番近い壁の点を向いているかで見る
+      if (c.poly && !inRing(this.position.x, this.position.z, c.poly)) c = nearestOnLine(this.position.x, this.position.z, c.poly, true);
       if (Math.sin(this.yaw) * (c.x - this.position.x) + Math.cos(this.yaw) * (c.z - this.position.z) <= 0) climbable = null;
-    } else if (climbable && this.position.y < 0.5 && moveForward < -0.3) {
+    } else if (climbable && this.position.y - this.floorY < 0.5 && moveForward < -0.3) {
       climbable = null;
     }
 
@@ -2329,7 +2377,7 @@ export class PlayerInsect {
         // 壁面を這う姿勢（上りは頭が上、下りは頭が下で背中は外向き）
         if (this.wallDescend) this.yaw += Math.PI;
         this.climbPitch = THREE.MathUtils.lerp(this.climbPitch, (this.wallDescend ? 1 : -1) * Math.PI * 0.5, 12 * dt);
-        if (this.wallDescend && this.position.y < 0.7) {
+        if (this.wallDescend && this.position.y - this.floorY < 0.7) {
           this.isClimbingWall = false;
           this.wallDescend = false;
           this.holdAfterDescend = true;
@@ -2340,8 +2388,13 @@ export class PlayerInsect {
         // 登ってきた直後だけ屋上の内側へ乗せる（屋上を歩いている間は縛らない）
         if (climbable.type === 'building' && this.isClimbingWall) {
           const b = climbable.building;
-          this.position.x = Math.min(b.x + b.width * 0.5 - 0.6, Math.max(b.x - b.width * 0.5 + 0.6, this.position.x));
-          this.position.z = Math.min(b.z + b.depth * 0.5 - 0.6, Math.max(b.z - b.depth * 0.5 + 0.6, this.position.z));
+          if (b.poly) {
+            const n = this.wallNormal || { x: 0, z: 0 };
+            const inset = Math.min(1.2, this.worldScale * 0.3) + 0.6;
+            this.position.x -= n.x * inset;
+            this.position.z -= n.z * inset;
+          } else this.position.x = Math.min(b.x + b.width * 0.5 - 0.6, Math.max(b.x - b.width * 0.5 + 0.6, this.position.x));
+          if (!b.poly) this.position.z = Math.min(b.z + b.depth * 0.5 - 0.6, Math.max(b.z - b.depth * 0.5 + 0.6, this.position.z));
           this.position.y = b.roofY;
           this.pendingRoof = b;
         }
@@ -2367,7 +2420,7 @@ export class PlayerInsect {
       : 0;
 
     // Stage 3+: 水面浅瀬走破（地上階層のみ。地下階層では負の高度をそのまま維持！）
-    if (!this.isUnderground && this.stageObj.stage >= 3 && groundY < 0.05 && groundY > -0.8 &&
+    if (!worldManager?.isGeo && !this.isUnderground && this.stageObj.stage >= 3 && groundY < 0.05 && groundY > -0.8 &&
       !worldManager?.getUndergroundPortalAt?.(this.position.x, this.position.z, 0)) {
       groundY = Math.max(groundY, 0.02);
     }

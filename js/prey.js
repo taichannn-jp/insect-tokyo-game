@@ -1060,6 +1060,8 @@ export class PreyManager {
     if (ent.subType === 'exterminator' || ent.isNamedBoss) return true;
     if (!ent.isAggressivePredator) return false;
     if (ent.isUnderground) return true;
+    // 実寸の地図では、置いた時に決めた気性を使う
+    if (this.worldManager?.isGeo) return Boolean(ent.danger);
     return isInDangerZone(ent.homeX, ent.homeZ);
   }
 
@@ -1737,10 +1739,10 @@ export class PreyManager {
       ent.mesh.rotation.z = Math.sin(nowSec * 18) * 0.12;
     } else if (ent.restraintType === 'air_snatched') {
       // トンボ：空中で捕捉し、着地して仕留める
-      if (player.isFlying() || player.position.y > 0.6) {
+      if (player.isFlying() || player.position.y - (player.floorY || 0) > 0.6) {
         ent.position.x = THREE.MathUtils.lerp(ent.position.x, player.position.x, 15 * dt);
         ent.position.z = THREE.MathUtils.lerp(ent.position.z, player.position.z, 15 * dt);
-        ent.position.y = Math.max(0, player.position.y - player.worldScale * 0.35);
+        ent.position.y = Math.max(player.floorY || 0, player.position.y - player.worldScale * 0.35);
       }
       ent.mesh.rotation.z = Math.sin(nowSec * 30) * 0.25;
     } else if (ent.restraintType === 'bitten_drag') {
@@ -2656,7 +2658,7 @@ export class PreyManager {
           this._engagePreyCombat(player, ent, dt, onEventText, onPlayerDead, camera);
         } else if (
           isThreat && !protectFromThisEnemy && player.invincibleTimer <= 0 && !player.isFlying() &&
-          !player.isClimbingWall && !(player.position.y > 3 && ent.position.y < 1.5)
+          !player.isClimbingWall && !(player.position.y - (player.floorY || 0) > 3 && ent.position.y - (player.floorY || 0) < 1.5)
         ) {
           // プレイヤーが格上からダメージを受ける（即死廃止・ノックバック・無敵・部位負傷連携）
           const baseDmg = 20 + Math.min(26, ent.bodyLength * 8.5);

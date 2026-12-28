@@ -494,7 +494,7 @@ export class HumanSocietyManager {
     if (!player || !preyManager) return { witnessed: false, witnessCount: 0 };
 
     // 地下空間での行動は地上の人間から絶対に目撃されない
-    if (player.isUnderground || (pos && pos.y < -1.1)) {
+    if (player.isUnderground || (pos && pos.y - (player.floorY || 0) < -1.1)) {
       this.stats.unwitnessedCrimesIgnored++;
       return { witnessed: false, witnessCount: 0, reason: 'underground' };
     }
@@ -861,7 +861,7 @@ export class HumanSocietyManager {
     // 7.5 連携包囲の捕獲拘束圧（captureProgress: 0..100）更新
     //    地上露出で包囲・粘着減速されると急上昇、飛行・地下・潜伏・離脱で即座に解除！
     // ------------------------------------------------------------------
-    const playerAirborneNow = Boolean((player.isFlying && player.isFlying()) || player.isPouncing || pPos.y > 2.2);
+    const playerAirborneNow = Boolean((player.isFlying && player.isFlying()) || player.isPouncing || pPos.y - (player.floorY || 0) > 2.2);
     const isImmuneToCapture = Boolean(
       safeStartProtected || player.isUnderground || playerAirborneNow || stealth.isStealthed
     );
@@ -1071,7 +1071,7 @@ export class HumanSocietyManager {
 
     // 攻撃・捕獲ネット（飛行中・地下・高所は回避可能＝明確な抜け道！）
     if (knowsLivePos && !player.isUnderground) {
-      const playerAirborne = Boolean((player.isFlying && player.isFlying()) || player.isPouncing || player.position.y > 2.4);
+      const playerAirborne = Boolean((player.isFlying && player.isFlying()) || player.isPouncing || player.position.y - (player.floorY || 0) > 2.4);
 
       if (playerAirborne) {
         if (distXZ < 12 && this.squadCalloutTimer <= 0) {

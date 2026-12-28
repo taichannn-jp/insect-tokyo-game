@@ -80,7 +80,7 @@ export class War {
   buildingAt(q) {
     const w = this.game.worldManager;
     for (const b of w._queryChunkBuckets(w.destructibleBuckets, q.x, q.z, 3)) {
-      if (b.state !== 'collapsed' && (b.category || 'building') === 'building' && q.x > b.minX && q.x < b.maxX && q.z > b.minZ && q.z < b.maxZ && q.y < b.height) return b;
+      if (b.state !== 'collapsed' && (b.category || 'building') === 'building' && q.x > b.minX && q.x < b.maxX && q.z > b.minZ && q.z < b.maxZ && q.y < (b.roofY ?? b.height)) return b;
     }
     return null;
   }

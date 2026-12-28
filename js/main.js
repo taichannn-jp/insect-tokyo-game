@@ -34,6 +34,8 @@ import {
 } from './constants.js';
 import { createInsectModel, preloadInsectModels, setMainInsectEnvMap, PlayerInsect } from './insects.js';
 import { WorldManager } from './world.js';
+import { GeoWorld } from './v14world.js';
+import { drawGeoMap } from './v14map.js';
 import { PreyManager } from './prey.js';
 import { HumanSocietyManager } from './society.js';
 import { SoundManager } from './sound.js';
@@ -212,7 +214,10 @@ class InsectWorldGame {
     this._scheduleMainEnvMap();
 
     // 3Dワールドを初期生成（背景としても機能）
-    this.worldManager = new WorldManager(this.scene);
+    // ふだんは実寸の地球。?map=classic で以前の作り物の街
+    const classic = new URLSearchParams(location.search).get('map') === 'classic';
+    this.worldManager = classic ? new WorldManager(this.scene) : new GeoWorld(this.scene);
+    if (this.worldManager.isGeo) this.worldManager.onTravel = (lat, lon) => this.travel(lat, lon);
     this.juiceManager = new JuiceManager(this.scene);
 
     // ミニマップCanvas
@@ -455,6 +460,7 @@ class InsectWorldGame {
     // V11: 朝日から始める
     this.gameHour = 6.3;
     this.player = new PlayerInsect(this.scene, speciesId);
+    if (this.worldManager.isGeo) this._spawnAt(0, 0);
     this.worldManager.primeChunksAt(
       this.player.position.x,
       this.player.position.z,
@@ -547,6 +553,53 @@ class InsectWorldGame {
     this._updateHUD();
   }
 
+  /** 実寸の地図での出発地点 */
+  _spawnAt(x, z) {
+    const world = this.worldManager;
+    const p = this.player;
+    const y = world.height(x, z);
+    p.spec = { ...p.spec, spawnPos: { x, y, z } };
+    p.position.set(x, y, z);
+    p.velocity.set(0, 0, 0);
+    p.flightOffset = 0;
+    p.floorY = y;
+    p.isClimbingWall = p.isClimbingTree = false;
+    p.climbWall = null;
+    world.wantSnap = true;
+  }
+
+  /** 地図で選んだ場所へ移る */
+  travel(lat, lon, name) {
+    const world = this.worldManager;
+    if (!world.isGeo) return;
+    const v9 = this.v9;
+    if (v9 && this.player) {
+      v9.war.reset();
+      v9.cine.reset();
+      // 出動中の部隊は、元の場所に置いていく
+      for (const u of v9.crisis.units) {
+        u.mesh.removeFromParent();
+        if (u.v) world.traffic.removeVehicle(u.v);
+      }
+      for (const s of v9.crisis.shells) s.mesh.removeFromParent();
+      v9.crisis.units = [];
+      v9.crisis.shells = [];
+      v9.crisis.fortress = null;
+    }
+    world.travel(lat, lon);
+    if (!this.player) return;
+    v9?.director._buildStations();
+    this._spawnAt(0, 0);
+    this.societyManager?.reset();
+    this.preyManager?.resetSafeStart?.(SAFE_START_CONFIG.graceDurationSec);
+    this.cameraYaw = Math.PI;
+    this._lastMinimapDrawTime = 0;
+    this._updateCamera(1);
+    this.camera.position.set(0, this.player.position.y + 3, -6);
+    this.showEventBanner(`${name || '選んだ場所'} へ移動しました`);
+    this._updateHUD();
+  }
+
   _cleanupActiveSession() {
     this._endDispatchCutin();
     this.v9?.stop();
@@ -587,7 +640,8 @@ class InsectWorldGame {
     this.player.trapSlowMult = 1.0;
     this.societyManager?.reset();
     this.preyManager?.resetSafeStart?.(SAFE_START_CONFIG.graceDurationSec);
-    this.player.position.set(
+    if (this.worldManager.isGeo) this._spawnAt(this.player.position.x, this.player.position.z);
+    else this.player.position.set(
       this.player.spec.spawnPos.x,
       this.player.spec.spawnPos.y,
       this.player.spec.spawnPos.z
@@ -601,7 +655,7 @@ class InsectWorldGame {
     );
     this.isGameOver = false;
     document.getElementById('gameover-modal').classList.add('hidden');
-    this.showEventBanner('現在の成長段階を維持したまま公園に復活しました！');
+    this.showEventBanner(this.worldManager.isGeo ? '現在の成長段階を維持したまま、その場に復活しました！' : '現在の成長段階を維持したまま公園に復活しました！');
   }
 
   returnToTitle() {
@@ -633,6 +687,7 @@ class InsectWorldGame {
     };
     this._toggleFieldMenu = toggleFieldMenu;
     const toggleMap = () => {
+      if (this.worldManager?.isGeo) return this.v9?.map.open();
       this.mapLocal = this.mapLocal === false;
       this._lastMinimapDrawTime = 0;
       if (this.isPlaying) this._renderMinimap();
@@ -1228,7 +1283,8 @@ class InsectWorldGame {
       const dx = this.player.position.x - wall.x;
       const dz = this.player.position.z - wall.z;
       const onX = Math.abs(dx) - wall.width * 0.5 > Math.abs(dz) - wall.depth * 0.5;
-      let diff = Math.atan2(onX ? Math.sign(dx) : 0, onX ? 0 : Math.sign(dz)) + 0.6 - this.cameraYaw;
+      const n = wall.poly ? this.player.wallNormal : null;
+      let diff = (n ? Math.atan2(n.x, n.z) : Math.atan2(onX ? Math.sign(dx) : 0, onX ? 0 : Math.sign(dz))) + 0.6 - this.cameraYaw;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       this.cameraYaw += diff * Math.min(1, 5 * dt);
       dist = Math.max(4.6, dist * 1.5);
@@ -1428,8 +1484,9 @@ class InsectWorldGame {
         zoneDescEl.textContent = `${exitHint}（地上から完全隠蔽）`;
       }
     } else {
-      const reg = getJapanRegionAt(this.player.position.x, this.player.position.z);
-      const nearestLm = getNearestJapanLandmark(this.player.position.x, this.player.position.z);
+      const geo = this.worldManager.isGeo;
+      const reg = geo ? null : getJapanRegionAt(this.player.position.x, this.player.position.z);
+      const nearestLm = geo ? null : getNearestJapanLandmark(this.player.position.x, this.player.position.z);
       const lmHint = nearestLm
         ? `最寄り目印: ${nearestLm.dirLabel} ${Math.round(nearestLm.distance)}m「${nearestLm.landmark.name}」`
         : '';
@@ -1991,6 +2048,11 @@ class InsectWorldGame {
       return;
     }
 
+    if (this.worldManager.isGeo) {
+      if (mapHeaderEl) mapHeaderEl.textContent = '周辺（押すと地図）';
+      drawGeoMap(ctx, w, h, this);
+      return;
+    }
     if (mapHeaderEl) {
       mapHeaderEl.textContent = '東京・日本';
     }
