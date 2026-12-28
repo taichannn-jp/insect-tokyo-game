@@ -117,7 +117,7 @@ export function makeHuman({ seed = 1, female = false, elder = false, child = fal
   return h;
 }
 
-/** 体の形を作る。name: stand walk run sit type talk wave lookUp cower despair work salute down */
+/** 体の形を作る。name: stand walk run sit type talk sittalk wave lookUp cower despair work salute crouch cheer bow read hold ride */
 export function pose(h, name, t = 0) {
   const { hips, spine, head, armL, armR, legL, legR, mouth, brows } = h;
   const breath = Math.sin(t * 2.1 + h.seed) * 0.012;
@@ -214,6 +214,57 @@ export function pose(h, name, t = 0) {
   } else if (name === 'salute') {
     armR.sh.rotation.set(-0.2, 0, 1.55);
     armR.el.rotation.set(0, 0, 2.2);
+  } else if (name === 'crouch') {
+    hips.position.y = 0.5;
+    for (const l of [legL, legR]) {
+      l.hip.rotation.x = -1.35;
+      l.knee.rotation.x = 2.2;
+    }
+    spine.rotation.x = 0.45 + breath;
+    head.rotation.x = 0.2;
+    armR.sh.rotation.x = -0.9 - Math.sin(t * 2.6) * 0.2;
+    armR.el.rotation.x = -0.45;
+    armL.sh.rotation.x = -0.7;
+    armL.el.rotation.x = -0.9;
+  } else if (name === 'cheer') {
+    for (const a of [armL, armR]) {
+      a.sh.rotation.set(0, 0, a.s * (2.55 + Math.sin(t * 6 + a.s) * 0.18));
+      a.el.rotation.set(-0.25, 0, 0);
+    }
+    hips.position.y = 0.92 + Math.abs(Math.sin(t * 4)) * 0.07;
+    head.rotation.x = -0.22;
+    mouth.scale.set(1.3, 2.4, 1);
+  } else if (name === 'bow') {
+    spine.rotation.x = 0.75 * Math.max(0, Math.sin(Math.min(t * 1.5, Math.PI)));
+    head.rotation.x = 0.2;
+  } else if (name === 'read') {
+    sitting();
+    for (const a of [armL, armR]) {
+      a.sh.rotation.set(-0.55, 0, -a.s * 0.1);
+      a.el.rotation.set(-1.35, 0, -a.s * 0.25);
+    }
+    spine.rotation.x = 0.1 + breath;
+    head.rotation.set(0.35, Math.sin(t * 0.8) * 0.07, 0);
+  } else if (name === 'hold') {
+    for (const a of [armL, armR]) {
+      a.sh.rotation.set(-0.5 + breath, 0, -a.s * 0.05);
+      a.el.rotation.set(-1.2, 0, -a.s * 0.3);
+    }
+    head.rotation.x = 0.18;
+    mouth.scale.set(1.2, 1.3, 1);
+  } else if (name === 'ride') {
+    hips.position.y = 0.86;
+    const w = t * 6;
+    legL.hip.rotation.x = -0.75 + Math.sin(w) * 0.4;
+    legR.hip.rotation.x = -0.75 - Math.sin(w) * 0.4;
+    legL.knee.rotation.x = 0.9 + Math.cos(w) * 0.45;
+    legR.knee.rotation.x = 0.9 - Math.cos(w) * 0.45;
+    for (const a of [armL, armR]) {
+      a.sh.rotation.x = -0.95;
+      a.el.rotation.x = -0.35;
+    }
+    spine.rotation.x = 0.35;
+    head.rotation.x = -0.2;
   }
 }
 

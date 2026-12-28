@@ -5,7 +5,8 @@ import { orbit } from './v9cine.js';
 import { SPECIALS } from './v8zukan.js';
 import { getJapanRegionAt, JAPAN_REGIONS, formatBodyLength } from './constants.js';
 import { PATTERNS, JOBS, MARK_IDS, REGION_NAMES } from './v10patterns.js';
-import { Memory, Nation, lifeStory, specialStory, pickStation, STATIONS, POPULATION } from './v10story.js';
+import { lifeStory } from './v13life.js';
+import { Memory, Nation, specialStory, pickStation, STATIONS, POPULATION } from './v10story.js';
 import { Broadcast } from './v10broadcast.js';
 
 const SITES = { 東京タワー: [10, 50], 東京スカイツリー: [142, -88], 札幌時計台: [760, -1560], 名古屋城: [-980, 260], 大阪城: [-1520, 380], 福岡タワー: [-2780, 720], 首里城: [-2760, 2060] };

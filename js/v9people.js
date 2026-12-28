@@ -1,4 +1,6 @@
 // V9: 住人の人生データと、全国14の町。
+import { introduce } from './v13life.js';
+
 export const TOWNS = [
   { id: 'sapporo', name: '札幌 狸小路のはずれ', x: 760, z: -1540, shops: ['味噌ラーメン 雪灯', '牛乳屋 しらかば'], jobs: ['除雪車の運転手', '牛乳配達', 'ラーメン店主', '大学の研究員'], lines: ['なまら寒いっしょ。', '雪の下の地面は、意外とあったかいんだわ。', '時計台、また思ったより小さいって言われてた。'], accent: 0x3b82f6, prop: 'clock' },
   { id: 'sendai', name: '仙台 杜の辻', x: 620, z: -828, shops: ['牛たん 一番丁', '笹かま本舗'], jobs: ['笹かま職人', '市バスの運転手', '塾の講師', '造園業'], lines: ['ケヤキの葉っぱ、今年は早いっちゃね。', '七夕の飾り、まだ倉庫さある。', '牛たんは厚いのに限る。'], accent: 0x16a34a, prop: 'tree' },
@@ -35,7 +37,7 @@ export function makePersona(town, jobs, seed = ++serial) {
     id: `p${seed}`, seed, name, job, town,
     age: 19 + Math.floor(hash(seed + 3) * 58),
     past,
-    story: `${job}。${past}。`,
+    story: introduce(seed, job, past),
     bugLover: hash(seed + 11) < 0.32,
     relation: '', friend: null, dead: false, doing: ''
   };

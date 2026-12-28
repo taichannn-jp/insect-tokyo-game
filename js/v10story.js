@@ -64,28 +64,6 @@ export function uniquePersona(make, seed, used, memory) {
   return p;
 }
 
-export const CHILD = ['近所の川でザリガニを追いかけて育った', '祖母の畑を手伝うのが好きだった', '引っ越しが多く、転校を三度経験した', '合唱部でソロを任されたことがある', '泳げるようになるまで毎日プールに通った', '図書室の図鑑を端から端まで読んだ', '弟の世話をしながら大きくなった', '運動会のリレーで一度だけ一番になった'];
-export const WORK = ['先輩の背中を見て、この道を選んだ', '最初の三年は失敗ばかりだった', '一度は辞めようと思ったが、客の一言で残った', '家業を継ぐかどうかで父と大げんかした', '遠回りして、ようやくこの仕事にたどり着いた', '初めての給料で母に靴を贈った'];
-export const LAST_PLAN = ['帰りに豆腐を買う約束をしていた', '週末に旧友と会う予定だった', '来月の旅行の切符を、もう買っていた', '返事を書きかけた手紙が机に残った', '夕飯は好物のはずだった', '明日こそ早く寝ると言っていた'];
-
-/** 「〜するところで」と「〜の途中で」を使い分ける */
-export const during = (doing) => (/[るう]$/.test(doing) ? `${doing}ところで、` : `${doing}の途中で、`);
-
-/** 名前のある人の人生。最後の章が「この昆虫に食べられた日」 */
-export function lifeStory(p, { year = 2026, hour = 12, place = '', insect = '虫', size = '' } = {}) {
-  const born = year - p.age;
-  const seed = p.seed || p.age * 31;
-  const when = hour < 5 ? '真夜中' : hour < 11 ? '朝' : hour < 16 ? '昼' : hour < 19 ? '夕方' : '夜';
-  const out = [{ scene: 'child', year: born, title: `${born}年　${p.town}の近くで生まれる`, text: p.bugLover ? '虫かごを手放さない子どもだった。' : `${pick(CHILD, seed + 5)}。` }];
-  if (p.age >= 18) out.push({ scene: 'work', year: born + 18, title: `${born + Math.min(p.age, 19 + (seed % 6))}年　${p.job.replace('避難してきた', '')}になる`, text: `${pick(WORK, seed + 9)}。` });
-  else out.push({ scene: 'school', year: born + 7, title: `${born + 7}年　学校に通い始める`, text: '新しいランドセルを、なかなか下ろそうとしなかった。' });
-  if (p.friend) out.push({ scene: 'friend', title: `${p.relation}の${p.friend.name}`, text: `長い時間を一緒に過ごした。${p.name.split('（')[0]}の癖を、いちばん知っている人。`, say: '長い時間を一緒に過ごした。その人の癖を、いちばん知っている人。' });
-  out.push({ scene: 'recent', title: 'このごろ', text: `${p.past}。${pick(LAST_PLAN, seed + 13)}。` });
-  out.push({ scene: 'last', title: `その日の${when}`, text: `${during(p.doing || 'いつもの道を歩いていた')}${size}の${insect}に出会った。`, say: `${during(p.doing || 'いつもの道を歩いていた')}${insect}に出会った。` });
-  out.push({ scene: 'end', title: `${p.name}　享年${p.age}`, text: `${place || p.town}にて。同じ人は、もう現れない。` });
-  return out;
-}
-
 /** 特殊個体の生涯(v8zukan の SPECIALS を章にする) */
 export function specialStory(s, name, { insect = '虫', size = '' } = {}) {
   const sentences = (t) => t.split('。').filter(Boolean).map((x) => `${x}。`);

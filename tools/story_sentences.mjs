@@ -1,7 +1,8 @@
 // ゲーム内の語りに出てくる文を、組み合わせ元のデータからすべて書き出す。build_voices.mjs が使う。
 import { readFileSync } from 'node:fs';
 import { sentences } from '../js/v12narration.js';
-import { CHILD, WORK, LAST_PLAN, lifeStory, specialStory, during } from '../js/v10story.js';
+import { specialStory } from '../js/v10story.js';
+import { lifeLines, during } from '../js/v13life.js';
 import { TOWNS, SUR, GIVEN, PASTS } from '../js/v9people.js';
 import { INSECT_SPECIES } from '../js/constants.js';
 
@@ -22,14 +23,12 @@ export function storySentences() {
   const jobs = new Set([...TOWNS.flatMap((t) => t.jobs), ...literal('js/v9life.js', 'PASSERBY_JOBS'), ...Object.values(literal('js/v9life.js', 'STREET_JOBS')), ...evacuees]);
   const pasts = [...PASTS, ...literal(abroad, 'PASTS')];
 
-  // 人生の章(文の形は lifeStory から取る)
-  const base = { name: '佐藤健', age: 40, job: '会社員', town: 'この町', past: PASTS[0], seed: 1, friend: { name: '鈴木翔' }, relation: '同僚', doing: '' };
-  for (const c of lifeStory({ ...base, bugLover: true })) if (c.scene !== 'end' && c.scene !== 'last' && c.scene !== 'recent') add(c.say || c.text);
-  add(lifeStory({ ...base, age: 10 }).find((c) => c.scene === 'school').text);
-  CHILD.concat(WORK, LAST_PLAN, pasts).forEach((t) => add(`${t}。`));
+  // 人生の章
+  lifeLines().forEach(add);
+  pasts.forEach((t) => add(`${t}。`));
 
   // その日していたこと
-  const doings = ['いつもの道を歩いていた', '夜勤の合間に自販機の前にいる', '家で眠っている', 'ベンチで一息ついている', '夕飯の買い物', '家路についている', '夕方の通りを歩いていた'];
+  const doings = ['いつもの道を歩いている', '夜勤の合間に自販機の前にいる', '家で眠っている', 'ベンチで一息ついている', '夕飯の買い物', '家路についている', '夕方の通りを歩いていた'];
   for (const job of jobs) doings.push(`${job}の仕事へ向かう`, `${job}として外を回っている`, `${job}の午後の仕事`);
   for (const shop of TOWNS.flatMap((t) => t.shops)) doings.push(`${shop}で仕込みと接客`, `${shop}で昼食`);
   doings.forEach((d) => add(during(d)));
@@ -40,7 +39,7 @@ export function storySentences() {
   for (let age = 6; age <= 95; age++) add(`享年${age}。`);
 
   // 町の住人の紹介(仕事と近況)
-  jobs.forEach((j) => add(`${j}。`));
+  jobs.forEach((j) => [`${j}。`, `仕事は${j}。`, `${j}をしている。`, `この町の${j}。`, `本業は${j}。`].forEach(add));
 
   for (const insect of insects) {
     add(`${insect}に出会った。`);
