@@ -33,6 +33,7 @@ export class War {
     this.missiles = [];
     this.puffs = [];
     this.losses = 0;
+    this.shown = {};
     this.time = 0;
     this.reinforceAt = 40;
     this.root.clear();
@@ -92,7 +93,10 @@ export class War {
     this._boom(at, 5);
     this.hitCount = (this.hitCount || 0) + 1;
     this.v9.desk._toast(`${label}がビルに着弾`, 2);
-    this.onBuildingHit?.(at, hits);
+    if (!this.shown.hit && this.v9.crisis.units.some((u) => u.kind === 'tank' && !u.dead)) {
+      this.shown.hit = true;
+      this.v9.films.highlight('hit');
+    }
   }
 
   _boom(at, scale) {
@@ -114,6 +118,10 @@ export class War {
         u.dead = true;
         if (u.v) g.worldManager.traffic.removeVehicle(u.v);
         director.retire(u.ent);
+        if (u.kind === 'tank' && !this.shown.killed) {
+          this.shown.killed = true;
+          this.v9.films.highlight('killed');
+        }
         if (u.kind === 'tank' || u.kind === 'heli') {
           this.losses++;
           if (this.losses >= 5) director.trigger('war.retreat');

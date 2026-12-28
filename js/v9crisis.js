@@ -202,6 +202,12 @@ export class Crisis {
     );
     const topic = level === 2 ? 'victim' : level === 3 ? 'car' : level === 4 ? 'army' : null;
     this.v9.desk.full(topic, { id: `news${level}`, style: 'news', tag: 'LIVE', ticker: n.ticker, shots, onEnd: () => this.v9.voice.push('', n.resp, 2) }, { official: true });
+    // 自衛隊が動く場面だけ、官邸の様子をはさむ
+    if (level === 3) this.v9.films.kantei(3);
+    if (level === 4) {
+      this.v9.films.kantei(4);
+      this.v9.films.sortie();
+    }
     if (level >= 2) this._deploy(level);
   }
 

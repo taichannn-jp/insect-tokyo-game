@@ -7,7 +7,6 @@ import { getJapanRegionAt, JAPAN_REGIONS, formatBodyLength } from './constants.j
 import { PATTERNS, JOBS, MARK_IDS, REGION_NAMES } from './v10patterns.js';
 import { Memory, Nation, lifeStory, specialStory, pickStation, STATIONS, POPULATION } from './v10story.js';
 import { Broadcast } from './v10broadcast.js';
-import { drawScene } from './v10scenes.js';
 
 const SITES = { 東京タワー: [10, 50], 東京スカイツリー: [142, -88], 札幌時計台: [760, -1560], 名古屋城: [-980, 260], 大阪城: [-1520, 380], 福岡タワー: [-2780, 720], 首里城: [-2760, 2060] };
 const SIZES = [[0.01, '1cm'], [0.03, '3cm'], [0.07, '7cm'], [0.15, '15cm'], [0.3, '30cm'], [0.6, '60cm'], [1, '1m'], [2, '2m'], [4, '4m'], [8, '8m'], [15, '15m'], [30, '30m']];
@@ -193,38 +192,23 @@ export class Director {
     this.v9.voice.meet(persona);
     this.lives.push({
       id: `life-${persona.id}-${base}`,
-      at: ent.position.clone(),
-      tag: 'ある人生',
-      chapters: lifeStory(persona, { hour, place, insect: g.player.spec.name, size: formatBodyLength(g.player.bodyLength) }),
-      seed: persona.seed || 1,
-      elder: persona.age >= 66
+      persona,
+      hour,
+      chapters: lifeStory(persona, { hour, place, insect: g.player.spec.name, size: formatBodyLength(g.player.bodyLength) })
     });
   }
 
   _special(ent) {
     const s = SPECIALS[ent.bossId];
     if (!s) return;
-    this.lives.push({ id: `life-${ent.bossId}`, at: ent.position.clone(), tag: 'ある生涯', chapters: specialStory(s, ent.displayName, { insect: this.game.player.spec.name, size: formatBodyLength(this.game.player.bodyLength) }), creature: ent.subType, seed: 3 });
+    this.lives.push({ id: `life-${ent.bossId}`, bossId: ent.bossId, chapters: specialStory(s, ent.displayName, { insect: this.game.player.spec.name, size: formatBodyLength(this.game.player.bodyLength) }) });
   }
 
-  /* ── 人生の振り返りPV ── */
+  /* ── 人生の振り返り(3Dのムービー) ── */
   _playLife(item) {
-    const at = item.at;
-    const card = this.card;
-    const canvas = card.querySelector('canvas');
-    const h = Math.max(1.2, this.game.player.worldScale);
-    const shots = item.chapters.map((c, i) => ({
-      dur: c.scene === 'end' ? 3.2 : 2.7,
-      cam: orbit(at, [h * 4 + 7, h * 1.5 + 3, i * 0.7], [h * 3 + 6, h + 2.5, i * 0.7 + 0.45], 46),
-      enter: () => {
-        drawScene(canvas.getContext('2d'), c.scene, { seed: item.seed, elder: item.elder, creature: item.creature });
-        card.querySelector('h3').textContent = c.title;
-        card.querySelector('p').textContent = c.text;
-        card.className = `scene-${c.scene}`;
-        this.v9.audio?.memory(i);
-      }
-    }));
-    this.v9.cine.play({ id: item.id, style: 'memory', tag: item.tag, shots, onEnd: () => (card.className = 'hidden') });
+    const films = this.v9.films;
+    if (item.bossId) films.special(item);
+    else films.life(item);
   }
 
   /* ── 放送局 ── */

@@ -46,7 +46,7 @@ export class Cinema {
   play(clip) {
     if (this.cur?.id === clip.id || this.queue.some((c) => c.id === clip.id)) return;
     this.queue.push(clip);
-    if (this.queue.length > 6) this.queue.splice(0, this.queue.length - 6);
+    if (this.queue.length > 10) this.queue.splice(0, this.queue.length - 10);
   }
 
   /** 毎フレーム。再生中は true(ゲームを止める) */
@@ -83,7 +83,7 @@ export class Cinema {
         g.scene.updateMatrixWorld();
         c.swing = this._clearAngle(s.cam);
       }
-      this._say(s.voice);
+      this._say(s.voice, s.narrate);
       this.ui.head.textContent = s.head || '';
       this.ui.cap.textContent = s.cap || '';
       this.ui.inset.classList.toggle('hidden', !s.inset);
@@ -130,14 +130,18 @@ export class Cinema {
     el.getContext('2d').drawImage(studio.renderer.domElement, 0, 0, el.width, el.height);
   }
 
-  _say(id) {
+  _say(id, narrate) {
     const news = this.game.v9.director.news;
     const audio = news.audio;
     audio.pause();
     this.speaking = false;
-    if (!id || this.game.soundManager?.isMuted) return;
-    this.speaking = true;
     const token = (this.voiceToken = (this.voiceToken || 0) + 1);
+    globalThis.speechSynthesis?.cancel();
+    if (this.game.soundManager?.isMuted) return;
+    // 名前や土地が入る語りは、端末の読み上げを使う
+    if (!id && narrate) return this._narrate(narrate, token);
+    if (!id) return;
+    this.speaking = true;
     const done = () => token === this.voiceToken && (this.speaking = false);
     audio.onended = done;
     audio.onerror = done;
@@ -147,6 +151,23 @@ export class Cinema {
       audio.src = url;
       return audio.play();
     }).catch(done);
+  }
+
+  _narrate(text, token) {
+    const synth = globalThis.speechSynthesis;
+    const voice = synth?.getVoices().find((v) => v.lang?.startsWith('ja'));
+    if (!voice) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ja-JP';
+    u.voice = voice;
+    u.rate = 1.05;
+    this.speaking = true;
+    const done = () => token === this.voiceToken && (this.speaking = false);
+    u.onend = done;
+    u.onerror = done;
+    // 終了が通知されない端末があるので、長さから見積もった時間でも先へ進む
+    setTimeout(done, 1500 + text.length * 190);
+    synth.speak(u);
   }
 
   /** 注視点を中心にカメラを回し、高さを足す */
@@ -257,6 +278,7 @@ export class Cinema {
     this.cur = null;
     this.voiceToken = (this.voiceToken || 0) + 1;
     this.speaking = false;
+    globalThis.speechSynthesis?.cancel();
     g.v9?.director.news.audio.pause();
     this.el.className = 'hidden';
     this.ui.roll.classList.add('hidden');

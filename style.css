@@ -3065,3 +3065,7 @@ body.v10-onair #hud-news-ticker { display: none; }
 @media (orientation: portrait) { #v9-cine .c-caster { bottom: 210px; width: 46vw; } #v9-cine .c-caster.full { width: 100%; object-fit: contain; background: #0b2447; } }
 .minimap-wrap, #minimap-canvas { pointer-events: auto; cursor: pointer; }
 @media (min-width: 900px) { body:not(.is-mobile-ui) .minimap-wrap { width: 210px; } }
+
+/* V12: 3Dのムービー。上下の帯で映画の画面にする */
+#v9-cine.style-film { background: linear-gradient(to bottom, #000 0, #000 5.5vh, transparent 5.5vh, transparent calc(100% - 5.5vh), #000 calc(100% - 5.5vh)); }
+#v9-cine.style-film .c-head { background: rgba(0, 0, 0, .55); }

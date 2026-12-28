@@ -14,6 +14,7 @@ import { GameAudio } from './v10audio.js';
 import { Overseas } from './v10overseas.js';
 import { orbit } from './v9cine.js';
 import { Desk } from './v12desk.js';
+import { Films } from './v12films.js';
 
 export class V9 {
   constructor(game) {
@@ -22,6 +23,7 @@ export class V9 {
     this.cine = new Cinema(game);
     this.director = new Director(this);
     this.desk = new Desk(this);
+    this.films = new Films(this);
     this.war = new War(this);
     this.audio = new GameAudio(this);
     this.overseas = new Overseas(this);

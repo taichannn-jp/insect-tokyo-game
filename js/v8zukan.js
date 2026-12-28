@@ -1,6 +1,7 @@
 // V8: 特殊個体7体の物語・図鑑・PV(ゲーム内カメラのカットシーン)。
 import * as THREE from 'three';
 import { NAMED_DISTRICT_BOSSES } from './constants.js';
+import { specialStory } from './v10story.js';
 
 const STORE_KEY = 'insectWorldZukanV1';
 const SHOT_SEC = 3.4;
@@ -284,6 +285,13 @@ export class Zukan {
     const ent = this._entity(id);
     if (!ent || this.level(id) < 1) return false;
     const s = SPECIALS[id];
+    // 住みかのセットで撮った3Dのムービーを流す
+    if (g.v9?.films) {
+      this.close();
+      const chapters = specialStory(s, ent.displayName, { insect: g.player.spec.name, size: '' }).slice(0, 4);
+      g.v9.films.special({ id: `pv-${id}`, bossId: id, chapters });
+      return true;
+    }
     this.pv = {
       id, ent, s, t: 0, startedAt: performance.now(), shot: -1,
       visible: ent.mesh.visible, scale: ent.mesh.scale.clone(), hour: g.gameHour, fov: g.camera.fov, player: g.player.mesh.visible

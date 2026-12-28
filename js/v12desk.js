@@ -51,7 +51,7 @@ export class Desk {
     const g = this.game;
     const p = g.player;
     const under = Boolean(p.isUnderground);
-    let range = loud ? 130 : THREE.MathUtils.clamp(34 + p.worldScale * 10, 34, 150);
+    let range = Math.max(loud ? 130 : 34, Math.min(400, 34 + p.worldScale * 10));
     // 物陰に隠れていても、すぐそばの人には見える
     if (!loud && p.stealthState?.isStealthed) range = 14 + p.worldScale * 3;
     const near = [];
@@ -83,12 +83,15 @@ export class Desk {
       open.jobs.push({ run, cancel });
       return true;
     }
-    const army = !this.game.player.isUnderground && this.v9.crisis.units.some((u) => !u.dead && u.mesh.position.distanceTo(at) < 200);
+    const p = this.game.player;
+    const army = !p.isUnderground && this.v9.crisis.units.some((u) => !u.dead && u.mesh.position.distanceTo(at) < 200);
     const who = army ? [] : this.witnesses(at, loud);
-    if (!army && !who.length) return false;
-    const call = army ? null : this._call(who, at);
+    // 車より大きくなった虫は、近くに人がいなくても遠くの窓から見える
+    const giant = !p.isUnderground && p.stageObj.stage >= 6;
+    if (!army && !who.length && !giant) return false;
+    const call = army || !who.length ? null : this._call(who, at);
     this.pending.push({ at, loud, since: this.time, call, timer: call ? 0 : 2.5, jobs: [{ run, cancel }] });
-    this._toast(army ? '部隊が無線で報告中' : '目撃された。通報中（目撃者を食べれば阻止できる）');
+    this._toast(army ? '部隊が無線で報告中' : who.length ? '目撃された。通報中（目撃者を食べれば阻止できる）' : '遠くの窓から目撃された。通報中');
     return true;
   }
 
