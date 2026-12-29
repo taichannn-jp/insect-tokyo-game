@@ -1,0 +1,481 @@
+{
+ "cols": 4,
+ "rows": 4,
+ "model": "mflux-community/z-image-turbo-mflux-q4",
+ "pages": [
+  "page0",
+  "page1",
+  "page2",
+  "page3"
+ ],
+ "shop": [
+  {
+   "id": "shop_flower",
+   "page": 0,
+   "slot": 0,
+   "name": "花のあかね",
+   "bg": "#1f5c49",
+   "fg": "#f4f1e6"
+  },
+  {
+   "id": "shop_pharmacy",
+   "page": 0,
+   "slot": 1,
+   "name": "ほりうち薬局",
+   "bg": "#f4f4f0",
+   "fg": "#c0262c"
+  },
+  {
+   "id": "shop_ramen",
+   "page": 0,
+   "slot": 2,
+   "name": "麺屋 北斗",
+   "bg": "#8f1d18",
+   "fg": "#ffe9a8"
+  },
+  {
+   "id": "shop_izakaya",
+   "page": 0,
+   "slot": 3,
+   "name": "酒処 ひょうたん",
+   "bg": "#2a1d14",
+   "fg": "#f3d9a0"
+  },
+  {
+   "id": "shop_bakery",
+   "page": 0,
+   "slot": 4,
+   "name": "こむぎパン工房",
+   "bg": "#7a4a22",
+   "fg": "#fff3da"
+  },
+  {
+   "id": "shop_cafe",
+   "page": 0,
+   "slot": 5,
+   "name": "喫茶 ルパン",
+   "bg": "#3b2a20",
+   "fg": "#e8c98a"
+  },
+  {
+   "id": "shop_books",
+   "page": 0,
+   "slot": 6,
+   "name": "文栄堂書店",
+   "bg": "#1c3b6e",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_hyakuen",
+   "page": 0,
+   "slot": 7,
+   "name": "百円ひろば",
+   "bg": "#d92b2b",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_konbini",
+   "page": 0,
+   "slot": 8,
+   "name": "コンビニ まいど",
+   "bg": "#ffffff",
+   "fg": "#1a7f4b"
+  },
+  {
+   "id": "shop_tobacco",
+   "page": 0,
+   "slot": 9,
+   "name": "たばこ 中村",
+   "bg": "#2f6b3a",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_barber",
+   "page": 0,
+   "slot": 10,
+   "name": "理容サトウ",
+   "bg": "#20407a",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_salon",
+   "page": 0,
+   "slot": 11,
+   "name": "hair salon MORI",
+   "bg": "#e9e2d8",
+   "fg": "#3a3a3a"
+  },
+  {
+   "id": "shop_laundry",
+   "page": 0,
+   "slot": 12,
+   "name": "白洋クリーニング",
+   "bg": "#2b6fb5",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_greengrocer",
+   "page": 0,
+   "slot": 13,
+   "name": "八百辰",
+   "bg": "#2c5e2e",
+   "fg": "#fff6c9"
+  },
+  {
+   "id": "shop_fish",
+   "page": 0,
+   "slot": 14,
+   "name": "魚政",
+   "bg": "#123a5c",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_meat",
+   "page": 0,
+   "slot": 15,
+   "name": "肉のたかはし",
+   "bg": "#9c2420",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_wagashi",
+   "page": 1,
+   "slot": 0,
+   "name": "和菓子 松月",
+   "bg": "#efe6d2",
+   "fg": "#3c2a1a"
+  },
+  {
+   "id": "shop_tofu",
+   "page": 1,
+   "slot": 1,
+   "name": "豆腐の山口屋",
+   "bg": "#3f6f62",
+   "fg": "#f7f3e8"
+  },
+  {
+   "id": "shop_liquor",
+   "page": 1,
+   "slot": 2,
+   "name": "酒の丸正",
+   "bg": "#5a3b1e",
+   "fg": "#f7e3b0"
+  },
+  {
+   "id": "shop_bicycle",
+   "page": 1,
+   "slot": 3,
+   "name": "サイクル吉田",
+   "bg": "#e0a81c",
+   "fg": "#1d1d1d"
+  },
+  {
+   "id": "shop_denki",
+   "page": 1,
+   "slot": 4,
+   "name": "でんきのオオタ",
+   "bg": "#1f7a8c",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_fashion",
+   "page": 1,
+   "slot": 5,
+   "name": "洋装 ミドリ",
+   "bg": "#6d2c5a",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_shoes",
+   "page": 1,
+   "slot": 6,
+   "name": "靴のアベ",
+   "bg": "#414a58",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_glasses",
+   "page": 1,
+   "slot": 7,
+   "name": "メガネの林",
+   "bg": "#e8eef2",
+   "fg": "#1d4e89"
+  },
+  {
+   "id": "shop_toys",
+   "page": 1,
+   "slot": 8,
+   "name": "おもちゃのくま",
+   "bg": "#f2b705",
+   "fg": "#b3201b"
+  },
+  {
+   "id": "shop_souvenir",
+   "page": 1,
+   "slot": 9,
+   "name": "福招き堂",
+   "bg": "#8a1c1c",
+   "fg": "#ffd86b"
+  },
+  {
+   "id": "shop_soba",
+   "page": 1,
+   "slot": 10,
+   "name": "手打そば 藪下",
+   "bg": "#20201c",
+   "fg": "#efe7d0"
+  },
+  {
+   "id": "shop_sushi",
+   "page": 1,
+   "slot": 11,
+   "name": "鮨 はま田",
+   "bg": "#e9dfc8",
+   "fg": "#1d1d1d"
+  },
+  {
+   "id": "shop_curry",
+   "page": 1,
+   "slot": 12,
+   "name": "カレーの象",
+   "bg": "#c8641e",
+   "fg": "#fff7e0"
+  },
+  {
+   "id": "shop_yakiniku",
+   "page": 1,
+   "slot": 13,
+   "name": "炭火焼肉 牛若",
+   "bg": "#1a1a1a",
+   "fg": "#ff8a3d"
+  },
+  {
+   "id": "shop_dental",
+   "page": 1,
+   "slot": 14,
+   "name": "いとう歯科",
+   "bg": "#ffffff",
+   "fg": "#2a8f9e"
+  },
+  {
+   "id": "shop_estate",
+   "page": 1,
+   "slot": 15,
+   "name": "駅前不動産",
+   "bg": "#1e5631",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_juku",
+   "page": 2,
+   "slot": 0,
+   "name": "進学塾 明光台",
+   "bg": "#0f4c81",
+   "fg": "#ffd94a"
+  },
+  {
+   "id": "shop_arcade",
+   "page": 2,
+   "slot": 1,
+   "name": "GAME 流星",
+   "bg": "#2b1055",
+   "fg": "#7df9ff"
+  },
+  {
+   "id": "shop_karaoke",
+   "page": 2,
+   "slot": 2,
+   "name": "カラオケ歌丸",
+   "bg": "#d81b60",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_vintage",
+   "page": 2,
+   "slot": 3,
+   "name": "古着屋 RETRO",
+   "bg": "#40513b",
+   "fg": "#e9dcc3"
+  },
+  {
+   "id": "shop_stationery",
+   "page": 2,
+   "slot": 4,
+   "name": "文具 こばやし",
+   "bg": "#2f5597",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_shutter1",
+   "page": 2,
+   "slot": 5,
+   "name": "",
+   "bg": "#7d8288",
+   "fg": "#ffffff"
+  },
+  {
+   "id": "shop_shutter2",
+   "page": 2,
+   "slot": 6,
+   "name": "山本商店",
+   "bg": "#9a8f80",
+   "fg": "#4a3c2c"
+  },
+  {
+   "id": "shop_vacant",
+   "page": 2,
+   "slot": 7,
+   "name": "テナント募集 03-0000-0000",
+   "bg": "#e8e4da",
+   "fg": "#c0262c"
+  }
+ ],
+ "upper": [
+  {
+   "id": "upper_00",
+   "page": 2,
+   "slot": 8,
+   "name": ""
+  },
+  {
+   "id": "upper_01",
+   "page": 2,
+   "slot": 9,
+   "name": ""
+  },
+  {
+   "id": "upper_02",
+   "page": 2,
+   "slot": 10,
+   "name": ""
+  },
+  {
+   "id": "upper_03",
+   "page": 2,
+   "slot": 11,
+   "name": ""
+  },
+  {
+   "id": "upper_04",
+   "page": 2,
+   "slot": 12,
+   "name": ""
+  },
+  {
+   "id": "upper_05",
+   "page": 2,
+   "slot": 13,
+   "name": ""
+  },
+  {
+   "id": "upper_06",
+   "page": 2,
+   "slot": 14,
+   "name": ""
+  },
+  {
+   "id": "upper_07",
+   "page": 2,
+   "slot": 15,
+   "name": ""
+  },
+  {
+   "id": "upper_08",
+   "page": 3,
+   "slot": 0,
+   "name": ""
+  },
+  {
+   "id": "upper_09",
+   "page": 3,
+   "slot": 1,
+   "name": ""
+  },
+  {
+   "id": "upper_10",
+   "page": 3,
+   "slot": 2,
+   "name": ""
+  },
+  {
+   "id": "upper_11",
+   "page": 3,
+   "slot": 3,
+   "name": ""
+  },
+  {
+   "id": "upper_12",
+   "page": 3,
+   "slot": 4,
+   "name": ""
+  },
+  {
+   "id": "upper_13",
+   "page": 3,
+   "slot": 5,
+   "name": ""
+  },
+  {
+   "id": "upper_14",
+   "page": 3,
+   "slot": 6,
+   "name": ""
+  },
+  {
+   "id": "upper_15",
+   "page": 3,
+   "slot": 7,
+   "name": ""
+  }
+ ],
+ "house": [
+  {
+   "id": "house_00",
+   "page": 3,
+   "slot": 8,
+   "name": ""
+  },
+  {
+   "id": "house_01",
+   "page": 3,
+   "slot": 9,
+   "name": ""
+  },
+  {
+   "id": "house_02",
+   "page": 3,
+   "slot": 10,
+   "name": ""
+  },
+  {
+   "id": "house_03",
+   "page": 3,
+   "slot": 11,
+   "name": ""
+  },
+  {
+   "id": "house_04",
+   "page": 3,
+   "slot": 12,
+   "name": ""
+  },
+  {
+   "id": "house_05",
+   "page": 3,
+   "slot": 13,
+   "name": ""
+  },
+  {
+   "id": "house_06",
+   "page": 3,
+   "slot": 14,
+   "name": ""
+  },
+  {
+   "id": "house_07",
+   "page": 3,
+   "slot": 15,
+   "name": ""
+  }
+ ]
+}

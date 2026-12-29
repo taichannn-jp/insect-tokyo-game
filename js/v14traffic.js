@@ -38,6 +38,8 @@ export class GeoTraffic {
     this.world = world;
     this.group = new THREE.Group();
     this.group.name = 'v14-traffic';
+    // 道と車は実寸(m)で計算し、K 倍で描く。外とのやりとりはゲーム内の座標(m × K)
+    this.group.scale.setScalar(world.K || 1);
     world.rootGroup.add(this.group);
     this.routes = [];
     this.rails = [];
@@ -63,16 +65,30 @@ export class GeoTraffic {
   }
   removeVehicle(v) { this.units = this.units.filter((u) => u !== v); }
 
-  /** (x, z) に一番近い道の上の点。max より遠ければ null */
+  /** 世界の倍率が変わった。出動中の車両は座標ごと移す */
+  rescale(r) {
+    this.group.scale.setScalar(this.world.K);
+    for (const u of this.units) {
+      u.mesh.position.multiplyScalar(r);
+      u.mesh.scale.multiplyScalar(r);
+      u.path = null;
+    }
+    this.adopted.clear();
+  }
+
+  /** (x, z) に一番近い道の上の点。max(m) より遠ければ null */
   spotNear(x, z, max = 260) {
     if (this.stale) this.collect();
+    const K = this.world.K;
+    x /= K;
+    z /= K;
     let best = null;
     for (const route of this.routes) {
       route.flat ||= route.pts.map((p) => [p[0], p[2]]);
       const n = nearestOnLine(x, z, route.flat);
       if (n.d <= max && (!best || n.d < best.d)) best = { route, d: n.d, s: route.at[n.i] + Math.hypot(n.x - n.ax, n.z - n.az), x: n.x, z: n.z };
     }
-    return best && { ...best, y: place(best.route, best.s, 1, 0).y };
+    return best && { ...best, x: best.x * K, z: best.z * K, y: place(best.route, best.s, 1, 0).y * K };
   }
 
   /** 読み込まれているマスの道を集め直す */
@@ -171,36 +187,41 @@ export class GeoTraffic {
   /** 出動した車両を走らせる。道が尽きたら、まっすぐ踏み込んでいく */
   _drive(v, dt) {
     if (v.stopFor?.()) return;
-    const goal = v.goal();
+    const K = this.world.K;
+    const target = v.goal();
+    const goal = { x: target.x / K, z: target.z / K };
     const m = v.mesh.position;
+    const here = { x: m.x / K, z: m.z / K };
     if (!v.path || this.time - v.pathAt > 4) {
-      v.path = this.pathTo(m, goal);
+      v.path = this.pathTo(here, goal);
       v.pathAt = this.time;
       // 道を行っても近づけないなら、道には戻らない
       const end = v.path[v.path.length - 1];
-      if (!end || Math.hypot(end.x - goal.x, end.z - goal.z) > Math.hypot(m.x - goal.x, m.z - goal.z) - 8) v.path = [];
+      if (!end || Math.hypot(end.x - goal.x, end.z - goal.z) > Math.hypot(here.x - goal.x, here.z - goal.z) - 8) v.path = [];
       // すぐ後ろの頂点へは戻らない
-      if (v.path.length > 1 && Math.hypot(v.path[1].x - m.x, v.path[1].z - m.z) < Math.hypot(v.path[1].x - v.path[0].x, v.path[1].z - v.path[0].z)) v.path.shift();
+      if (v.path.length > 1 && Math.hypot(v.path[1].x - here.x, v.path[1].z - here.z) < Math.hypot(v.path[1].x - v.path[0].x, v.path[1].z - v.path[0].z)) v.path.shift();
     }
     let step = v.speed * dt;
+    let y = m.y / K;
     while (step > 0) {
       const t = v.path[0] || goal;
-      const dx = t.x - m.x;
-      const dz = t.z - m.z;
+      const dx = t.x - here.x;
+      const dz = t.z - here.z;
       const d = Math.hypot(dx, dz);
       if (d > 0.01) v.mesh.rotation.y = Math.atan2(dx, dz);
       if (d > step) {
-        m.x += (dx / d) * step;
-        m.z += (dz / d) * step;
-        m.y = v.path[0] ? m.y + (t.y - m.y) * (step / d) : this.world.height(m.x, m.z);
-        return;
+        here.x += (dx / d) * step;
+        here.z += (dz / d) * step;
+        y = v.path[0] ? y + (t.y - y) * (step / d) : this.world.heightM(here.x, here.z);
+        break;
       }
-      m.x = t.x;
-      m.z = t.z;
-      if (v.path[0]) m.y = t.y;
+      here.x = t.x;
+      here.z = t.z;
+      if (v.path[0]) y = t.y;
       step -= d;
-      if (!v.path.shift()) return;
+      if (!v.path.shift()) break;
     }
+    m.set(here.x * K, y * K, here.z * K);
   }
 
   sideOf(route, dir) {
@@ -290,8 +311,9 @@ export class GeoTraffic {
     this.time += dt;
     this.net.time = this.time;
     if (this.stale) this.collect();
-    const player = game.player?.position;
-    if (!player) return;
+    if (!game.player) return;
+    const K = this.world.K;
+    const player = { x: game.player.position.x / K, z: game.player.position.z / K };
     // 出動した車両
     for (const v of this.units) this._drive(v, dt);
     if (!this.routes.length) return;
@@ -326,7 +348,7 @@ export class GeoTraffic {
       if (!e.alive || (e.category !== 'cars' && e.category !== 'trucks') || e.isNamedBoss) continue;
       let v = this.adopted.get(e);
       if (!v || !this.routes.includes(v.route)) {
-        const near = this.spot(player.x, player.z, 20, 200, e.homeX * 3.3 + this.adopted.size);
+        const near = this.spot(player.x, player.z, 20, 200, (e.homeX / K) * 3.3 + this.adopted.size);
         if (!near) continue;
         v = { route: near.route, s: near.s, dir: this.adopted.size % 2 ? 1 : -1, speed: e.category === 'trucks' ? 5 : 6.5 };
         this.adopted.set(e, v);
@@ -338,10 +360,10 @@ export class GeoTraffic {
         this.adopted.delete(e);
         continue;
       }
-      e.position.set(p.x, p.y, p.z);
+      e.position.set(p.x * K, p.y * K, p.z * K);
       e.mesh.rotation.y = e.yaw = p.yaw;
-      e.homeX = p.x;
-      e.homeZ = p.z;
+      e.homeX = p.x * K;
+      e.homeZ = p.z * K;
       for (const w of e.mesh.wheels || []) w.rotation.x += (v.speed * dt) / 0.9;
     }
 

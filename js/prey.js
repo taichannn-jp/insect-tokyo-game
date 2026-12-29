@@ -18,8 +18,7 @@ import {
   SAFE_START_CONFIG,
   SURVIVAL_CONFIG,
   mealQuality, gpForGrowth, MEAL_GROWTH_STEP,
-  digestStep
-} from './constants.js';
+  digestStep, GEO_SCALE } from './constants.js';
 import { isInDangerZone } from './v7zones.js';
 
 // 将来BlenderのGLTFアセットに差し替えるためのレジストリ
@@ -260,6 +259,9 @@ export function createCreaturePrimitiveModel(subType, variantColor = null) {
 /**
  * ワールド内の全獲物・捕食者を管理するクラス
  */
+/** 本物の速さ(m/秒) */
+const REAL_SPEED = { human: 1.2, exterminator: 1.7, cat: 1.1, dog: 1.4, mouse: 0.45, frog: 0.12, crab: 0.08, bird: 1.6 };
+
 export class PreyManager {
   constructor(scene, worldManager, playerSpeciesId, juiceManager = null, soundManager = null) {
     this.scene = scene;
@@ -1057,6 +1059,8 @@ export class PreyManager {
   }
 
   isHostile(ent) {
+    // 実寸の地図では、猫や犬は自分の体の4%にも満たない虫を相手にしない
+    if (this.worldManager?.isGeo && ent.subType !== 'exterminator' && this._playerLength < ent.bodyLength * 0.04) return false;
     if (ent.subType === 'exterminator' || ent.isNamedBoss) return true;
     if (!ent.isAggressivePredator) return false;
     if (ent.isUnderground) return true;
@@ -1077,7 +1081,7 @@ export class PreyManager {
       meshRoot = createCreaturePrimitiveModel(cfg.subType, cfg.variantColor);
     }
 
-    const worldScale = bodyLengthToWorldScale(cfg.bodyLength);
+    const worldScale = bodyLengthToWorldScale(cfg.bodyLength, cfg.subType);
     meshRoot.scale.setScalar(worldScale);
 
     // 足元の状態リング（緑＝捕食可能、黄＝スタン／足止め、赤＝危険格上）
@@ -2011,6 +2015,7 @@ export class PreyManager {
     }
 
     // プレイヤーの隠蔽・擬態状態（§3 捕食者クラス分離）
+    this._playerLength = player.bodyLength;
     const stealth = player.getStealthState
       ? player.getStealthState(this.worldManager)
       : { isStealthed: false, stealthFactor: 0, isExposed: true };
@@ -2038,7 +2043,8 @@ export class PreyManager {
       if (this.exterminatorSpawnTimer <= 0 && activeExterminators.length < 4) {
         this.exterminatorSpawnTimer = 12.0;
         const angle = Math.random() * Math.PI * 2;
-        const spawnDist = 48 + Math.random() * 16;
+        // 実寸の地図では隊員が身長ぶん大きいので、数m先から歩いて来る
+        const spawnDist = GEO_SCALE.K ? GEO_SCALE.K * (3 + Math.random()) : 48 + Math.random() * 16;
         const exX = pPos.x + Math.sin(angle) * spawnDist;
         const exZ = pPos.z + Math.cos(angle) * spawnDist;
 
@@ -2132,17 +2138,19 @@ export class PreyManager {
       const dz = pPos.z - ent.position.z;
       const dy = pPos.y - ent.position.y;
       const distXZ = Math.hypot(dx, dz);
+      // 実寸の地図では大きい生き物ほど、距離のしきい値と見える範囲を体の大きさに合わせる
+      const reach = GEO_SCALE.K ? Math.max(1, ent.worldScale / 5) : 1;
 
       // R1: 破壊済み車両残骸の寿命・遠距離掃除（130m カリング前に処理し遠距離放置残骸を確実に回収）
       if ((ent.category === 'cars' || ent.category === 'trucks') && ent.vehicleState === 'collapsed') {
         ent.vehicleWreckTimer -= dt;
-        if (ent.vehicleWreckTimer <= 0 || distXZ > 185) {
+        if (ent.vehicleWreckTimer <= 0 || distXZ > 185 * reach) {
           ent.alive = false;
           ent.respawnTimer = 2.0;
           ent.mesh.visible = false;
           continue;
         }
-        ent.mesh.visible = distXZ <= 130;
+        ent.mesh.visible = distXZ <= 130 * reach;
         if (ent.statusRing) ent.statusRing.visible = false;
         continue;
       }
@@ -2152,13 +2160,13 @@ export class PreyManager {
         ent.category === 'same_species' || ent.category === 'other_insects'
           ? Math.min(130, Math.max(42, player.worldScale * 48))
           : 130;
-      if (distXZ > cullDist) {
+      if (distXZ > (GEO_SCALE.K ? Math.max(cullDist, ent.worldScale * 45) : cullDist)) {
         ent.mesh.visible = false;
         continue;
       }
 
       // 近傍（距離55以内）のみ足元ステータスリングを表示してドローコール最適化
-      const isVeryClose = distXZ < 55;
+      const isVeryClose = distXZ < 55 * reach;
       ent.mesh.visible = !ent.life?.hidden;
       ent.statusRing.visible = isVeryClose;
       if (ent.bossRing) ent.bossRing.visible = isVeryClose;
@@ -2238,7 +2246,7 @@ export class PreyManager {
         for (const rem of this.worldRemains) {
           if (rem.isUnderground) continue;
           const rDist = Math.hypot(ent.position.x - rem.x, ent.position.z - rem.z);
-          if (rDist < 16) {
+          if (rDist < 16 * reach) {
             ent.alertness = Math.max(ent.alertness || 0, 75);
             if (!this.societyManager) {
               this.humanAlertHeat = Math.min(100, this.humanAlertHeat + 8 * dt);
@@ -2269,7 +2277,7 @@ export class PreyManager {
           if (det.detectedByScent) alertGain = 85;
           ent.alertness = Math.min(100, (ent.alertness || 0) + alertGain * dt);
 
-          if (distXZ < 35) {
+          if (distXZ < 35 * reach) {
             if (det.detectedByVision) activeTriggers.vision = true;
             if (det.detectedBySound) activeTriggers.sound = true;
             if (det.detectedByScent) activeTriggers.scent = true;
@@ -2277,7 +2285,7 @@ export class PreyManager {
           }
         } else if (!ent.inCombatWithPlayer) {
           ent.alertness = Math.max(0, (ent.alertness || 0) - 22 * dt);
-          if (distXZ < 28 && ent.alertness > 0) {
+          if (distXZ < 28 * reach && ent.alertness > 0) {
             maxAlertAroundPlayer = Math.max(maxAlertAroundPlayer, ent.alertness);
           }
         }
@@ -2298,7 +2306,7 @@ export class PreyManager {
             if (ent.huntState !== 'fleeing' && ent.huntState !== 'cornered') {
               ent.huntState = 'fleeing';
               if (!ent.huntStartedAt) ent.huntStartedAt = performance.now();
-              if (edibleNow && distXZ < 22) {
+              if (edibleNow && distXZ < 22 * reach) {
                 onEventText?.(
                   `💨【逃走開始】${ent.displayName} が気配に気づいて逃げ出した！痕跡リングを追跡せよ！`
                 );
@@ -2315,7 +2323,7 @@ export class PreyManager {
         }
 
         // 逃走中または負傷中は地面に追跡用の痕跡（匂い・足跡リング）を残す（§5-1）
-        if ((ent.huntState === 'fleeing' || ent.huntState === 'wounded') && distXZ < 45) {
+        if ((ent.huntState === 'fleeing' || ent.huntState === 'wounded') && distXZ < 45 * reach) {
           ent.trailDropTimer = (ent.trailDropTimer || 0) - dt;
           if (ent.trailDropTimer <= 0) {
             ent.trailDropTimer = 0.48;
@@ -2330,11 +2338,11 @@ export class PreyManager {
         player.isFeeding &&
         (isThreat || (isHostile && ent.isAggressivePredator)) &&
         !ent.isUnderground === !player.isUnderground &&
-        (det.detectedByScent || det.detectedBySound || distXZ < 26);
+        (det.detectedByScent || det.detectedBySound || distXZ < 26 * reach);
 
       // 天敵接近検出（距離30以内、かつ活動中でプレイヤーを検知している格上天敵）
       if (
-        (!protectFromThisEnemy && isThreat && !ent.isSleeping && canDetect && distXZ < 30 && Math.abs(dy) < 5.5) ||
+        (!protectFromThisEnemy && isThreat && !ent.isSleeping && canDetect && distXZ < 30 * reach && Math.abs(dy) < 5.5 * reach) ||
         isAttractedToMeal
       ) {
         dangerClose = true;
@@ -2362,7 +2370,7 @@ export class PreyManager {
           ent.statusRing.material.color.setHex(0x22ff66); // 緑色：無警戒の獲物
         } else {
           // 危険な格上：接近時は警告パルス発光（開始安全圏・猶予中は脅威警告パルスを抑止）
-          if (distXZ < 30 && !protectFromThisEnemy) {
+          if (distXZ < 30 * reach && !protectFromThisEnemy) {
             const pulse = (Math.sin(performance.now() * 0.02) + 1) * 0.5;
             ent.statusRing.material.color.setRGB(1.0, pulse * 0.25, pulse * 0.25);
           } else {
@@ -2373,6 +2381,8 @@ export class PreyManager {
 
       // AI移動速度（負傷時・拘束時は大幅低下）
       let baseSpeed = 3.2 * Math.pow(ent.worldScale / 0.46, 0.52);
+      // 実寸の地図では、人や動物は本物の速さ(m/秒)で動く
+      if (GEO_SCALE.K && REAL_SPEED[ent.subType]) baseSpeed = REAL_SPEED[ent.subType] * GEO_SCALE.K;
       if (ent.trappedTimer > 0 || ent.restraintTimer > 0) baseSpeed *= 0.12;
       else if (ent.huntState === 'wounded') baseSpeed *= 0.48;
 
@@ -2431,7 +2441,7 @@ export class PreyManager {
 
         if (ent.subType === 'human' && ent.isWitnessCalling) {
           // 通報中：立ち止まり少し後ずさりしつつ通報を継続（プレイヤーに阻止・逃走の余地を作る）
-          if (distXZ < 12 && distXZ > 0.5) {
+          if (distXZ < 12 * reach && distXZ > 0.5) {
             ent.position.x -= (dx / distXZ) * baseSpeed * 0.22 * dt;
             ent.position.z -= (dz / distXZ) * baseSpeed * 0.22 * dt;
           }
@@ -2460,11 +2470,11 @@ export class PreyManager {
             escapeMult = 0;
 
             // 距離16m以内で高圧薬剤噴霧攻撃
-            if (distXZ < 16 && Math.abs(dy) < 5) {
+            if (distXZ < 16 * reach && Math.abs(dy) < 5 * reach) {
               ent.sprayTimer = (ent.sprayTimer || 0) + dt;
               if (ent.sprayTimer > 2.2) {
                 ent.sprayTimer = 0;
-                this.juiceManager?.spawnPredationBurst(ent.position, 1.6, 14, [0xf8fafc, 0xfef08a, 0x0284c7]);
+                this.juiceManager?.spawnPredationBurst(ent.position, 1.6 * reach, 14, [0xf8fafc, 0xfef08a, 0x0284c7]);
                 this.soundManager?.playHitDamage();
                 player.takeDamage(16, new THREE.Vector3(-dx, 0, -dz).normalize(), { onEventText });
                 onEventText?.('⚠️【化学殺虫噴霧！】害虫駆除特殊班の高圧薬剤攻撃！');
@@ -2475,7 +2485,7 @@ export class PreyManager {
             if (pStage === 4) {
               escapeMult = 1.15;
             } else if (pStage === 5) {
-              if (distXZ > 20) {
+              if (distXZ > 20 * reach) {
                 ent.yaw = Math.atan2(dx, dz);
                 escapeMult = 0.0;
               } else {

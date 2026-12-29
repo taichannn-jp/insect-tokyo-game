@@ -1,4 +1,4 @@
-const C = 'app-v20-mac';
+const C = 'app-v21-mushi';
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(C)

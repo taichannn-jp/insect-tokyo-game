@@ -60,17 +60,21 @@ export function clearSites(frame, data) {
 
 /** 近くまで来たら建て、遠ざかったら片づける */
 export function updateMarks(world, pos) {
+  const K = world.K;
   for (const site of SITES) {
     const at = world.frame.toWorld(site.lat, site.lon);
-    const d = Math.hypot(at.x - pos.x, at.z - pos.z);
+    const d = Math.hypot(at.x - pos.x / K, at.z - pos.z / K);
     let item = world.marks.get(site.name);
     if (!item && d < 1100) {
-      const y = world.height(at.x, at.z);
       const group = new THREE.Group();
-      group.position.set(at.x, y, at.z);
+      group.position.set(at.x, world.heightM(at.x, at.z), at.z);
       group.add(voxelMesh(`v14mark-${site.name}`, site.boxes(), 1));
-      world.rootGroup.add(group);
-      item = world.registerDestructibleBuilding(group, at.x, at.z, site.w, site.d, site.h, site.name, site.hp, { isLandmark: true });
+      world.geoGroup.add(group);
+      item = world.registerDestructibleBuilding(group, at.x * K, at.z * K, site.w * K, site.d * K, site.h * K, site.name, site.hp, { isLandmark: true });
+      // 倍率が変わった時のための実寸の控え
+      item.m = { poly: item.poly.map(([x, z]) => [x / K, z / K]), x: at.x, z: at.z, minX: at.x - site.w / 2, maxX: at.x + site.w / 2, minZ: at.z - site.d / 2, maxZ: at.z + site.d / 2, width: site.w, depth: site.d, base: group.position.y, roofY: group.position.y + site.h, height: site.h };
+      world.extras = world.extras.filter((b) => b !== item);
+      world.extras.push(item);
       world.marks.set(site.name, item);
     } else if (item && d > 1500) {
       item.mesh.removeFromParent();

@@ -616,7 +616,7 @@ export class MobileUIController {
 
     const v7 = this.game.worldManager?.v7;
     if (evoListEl && v7) {
-      evoListEl.insertAdjacentHTML('beforeend', `<li class="ok"><span>発見 ${v7.foundCount()} / ${v7.total}</span><span>屋上 ${v7.state.roofs.size}</span></li>`);
+      evoListEl.insertAdjacentHTML('beforeend', `<li class="ok"><span>発見 ${v7.foundCount()} / ${v7.total}</span><span>屋上 ${v7.state.roofs.size}</span></li>` + (v7.remaining?.() || []).map((p) => `<li><span>未発見: ${p.hint}</span><span>+${p.gp}GP</span></li>`).join(''));
     }
 
     const bossListEl = document.getElementById('mob-boss-list');

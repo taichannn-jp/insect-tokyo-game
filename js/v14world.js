@@ -2,11 +2,14 @@
 // これまでの世界(WorldManager)と同じ呼び方に応えるので、虫・人・車・破壊・ニュースの仕組みはそのまま動く。
 import * as THREE from 'three';
 import { WorldManager } from './world.js';
-import { WORLD_BOUNDS, JAPAN_REGIONS, SURFACE_MATERIALS, getJapanRegionAt as classicRegion } from './constants.js';
+import { WORLD_BOUNDS, JAPAN_REGIONS, SURFACE_MATERIALS, getJapanRegionAt as classicRegion, GEO_SCALE, GEO_TIERS, bodyLengthToWorldScale } from './constants.js';
 import { Frame, CELL_Z, inJapan, fromGSI, fromOSM, decodeTile, OSM_LAYERS, inRing, nearestOnLine, lonToU, latToV } from './v14geo.js';
 import { buildCell, setNight } from './v14city.js';
+import { facadesReady, GoodsPool } from './v15facades.js';
+import { Discovery } from './v15discover.js';
 import { GeoTraffic } from './v14traffic.js';
 import { updateMarks, clearSites } from './v14marks.js';
+import { MicroWorld, LIFT } from './v15micro.js';
 
 const GSI = 'https://cyberjapandata.gsi.go.jp/xyz';
 const PLACE_KEY = 'insectWorldPlaceV14';
@@ -142,7 +145,12 @@ export class GeoWorld extends WorldManager {
     this.geoGroup = new THREE.Group();
     this.geoGroup.name = 'v14-geo';
     this.rootGroup.add(this.geoGroup);
+    // 地図の形はすべて実寸(m)で作り、この K 倍で描く。ゲーム内の座標は「m × K」
+    this.K = GEO_SCALE.K = GEO_TIERS[1];
+    this.geoGroup.scale.setScalar(this.K);
     this.collapsing = [];
+    this.micro = new MicroWorld(this);
+    this.goods = new GoodsPool(this.geoGroup);
     this.place = { name: '', muni: '', town: '' };
     this.addressCache = new Map();
     this.attribution = '';
@@ -152,7 +160,7 @@ export class GeoWorld extends WorldManager {
 
     // これまでの世界にあった追加の仕組みは、ここでは何もしない
     const idle = { active: false };
-    this.v7 = { reset() {}, update() {}, spawnRareCreatures() {}, clipCamera: (target, cam) => this.clipCamera(target, cam), state: { roofs: new Set() }, foundList: () => [], foundCount: () => 0, total: 0 };
+    this.v7 = new Discovery(this); // 虫の発見帖(役割は昔の v7 と同じ)
     this.v8 = { heightAt: (x, z) => this.height(x, z), isLand: (x, z) => !this.isWater(x, z), update() {}, reset() {}, setScatterVisible() {} };
     this.extras = [];
     this.marks = new Map();
@@ -172,6 +180,8 @@ export class GeoWorld extends WorldManager {
     for (const cell of this.cells.values()) this._drop(cell);
     this.cells.clear();
     this._dropExtras();
+    this.micro?.clear();
+    if (this.goods) this.goods.key = '';
     this.wantSnap = true;
     this.pending = [];
     this.collapsing = [];
@@ -189,6 +199,8 @@ export class GeoWorld extends WorldManager {
   /** 出発地点の標高を 0 にそろえてから、周りを読み始める */
   async _prime() {
     const gen = this.generation;
+    // 外壁の写真を読んでから建てる
+    await facadesReady;
     const n = 2 ** this.elevation.zoom;
     const u = lonToU(this.frame.lon);
     const v = latToV(this.frame.lat);
@@ -199,7 +211,47 @@ export class GeoWorld extends WorldManager {
   }
 
   where(pos) {
-    return this.frame.toLatLon(pos.x, pos.z);
+    return this.frame.toLatLon(pos.x / this.K, pos.z / this.K);
+  }
+
+  /** 緯度経度をゲーム内の座標へ */
+  toGame(lat, lon) {
+    const w = this.frame.toWorld(lat, lon);
+    return { x: w.x * this.K, z: w.z * this.K };
+  }
+
+  /** 世界の描く倍率を変える。返り値は、座標に掛ける比 */
+  setK(k) {
+    const r = k / this.K;
+    if (r === 1) return 1;
+    this.K = GEO_SCALE.K = k;
+    this.geoGroup.scale.setScalar(k);
+    for (const cell of this.cells.values()) for (const b of cell.built?.buildings || []) this._scaleRecord(b);
+    const marks = new Set(this.marks.values());
+    for (const b of this.extras) {
+      if (marks.has(b)) continue;
+      for (const key of ['x', 'z', 'minX', 'maxX', 'minZ', 'maxZ', 'width', 'depth', 'base', 'roofY', 'height']) if (typeof b[key] === 'number') b[key] *= r;
+      b.poly = b.poly.map(([x, z]) => [x * r, z * r]);
+      if (b.mesh && b.mesh.parent !== this.geoGroup) {
+        b.mesh.position.multiplyScalar(r);
+        b.mesh.scale.multiplyScalar(r);
+      }
+    }
+    for (const item of this.marks.values()) this._scaleRecord(item);
+    this.collapsing = [];
+    this.traffic.rescale(r);
+    this.popAt = 0;
+    this.focus = null;
+    return r;
+  }
+
+  /** 実寸の控え(m)から、ゲーム内の寸法を作り直す */
+  _scaleRecord(b) {
+    const m = (b.m ||= { poly: b.poly, x: b.x, z: b.z, minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, width: b.width, depth: b.depth, base: b.base, roofY: b.roofY, height: b.height });
+    const k = this.K;
+    b.poly = m.poly.map(([x, z]) => [x * k, z * k]);
+    for (const key of ['x', 'z', 'minX', 'maxX', 'minZ', 'maxZ', 'width', 'depth', 'base', 'roofY', 'height']) b[key] = m[key] * k;
+    return b;
   }
 
   travel(lat, lon) {
@@ -216,25 +268,42 @@ export class GeoWorld extends WorldManager {
     return { where: (pos) => this.where(pos), travel: (lat, lon) => (this.onTravel ? this.onTravel(lat, lon) : this.travel(lat, lon)) };
   }
 
+  /** 側溝を掘る前の地面の高さ(ゲーム内の座標) */
+  surface(x, z) {
+    return (this.heightTerrain(x / this.K, z / this.K)) * this.K;
+  }
+
+  /** 歩ける地面の高さ(ゲーム内の座標)。側溝の中は底になる */
   height(x, z) {
+    const mx = x / this.K;
+    const mz = z / this.K;
+    return (this.heightTerrain(mx, mz) + LIFT - this.micro.dig(mx, mz)) * this.K;
+  }
+
+  /** 実寸(m)の地面の高さ */
+  heightTerrain(x, z) {
+    return this.heightM(x, z);
+  }
+
+  heightM(x, z) {
     const f = this.frame;
     const h = this.elevation.sample(f.u0 + x / f.m, f.v0 + z / f.m);
     return h === null || this.baseAlt === null ? 0 : h - this.baseAlt;
   }
 
   cellAt(x, z) {
-    const { cx, cy } = this.frame.cellAt(x, z);
+    const { cx, cy } = this.frame.cellAt(x / this.K, z / this.K);
     return this.cells.get(`${cx}/${cy}`);
   }
 
   isWater(x, z) {
-    return Boolean(this.cellAt(x, z)?.built?.water.some((ring) => inRing(x, z, ring)));
+    return Boolean(this.cellAt(x, z)?.built?.water.some((ring) => inRing(x / this.K, z / this.K, ring)));
   }
 
   /* ── 読み込み ── */
   stream(pos) {
     if (this.baseAlt === null) return;
-    const { cx, cy } = this.frame.cellAt(pos.x, pos.z);
+    const { cx, cy } = this.frame.cellAt(pos.x / this.K, pos.z / this.K);
     const R = this.lite ? 1 : 2;
     const key = `${cx}/${cy}`;
     if (this.center !== key) {
@@ -324,7 +393,7 @@ export class GeoWorld extends WorldManager {
     let bd = Infinity;
     for (const cell of this.cells.values()) {
       if (cell.built || !cell.data) continue;
-      const d = Math.hypot((cell.bounds.minX + cell.bounds.maxX) / 2 - pos.x, (cell.bounds.minZ + cell.bounds.maxZ) / 2 - pos.z);
+      const d = Math.hypot((cell.bounds.minX + cell.bounds.maxX) / 2 - pos.x / this.K, (cell.bounds.minZ + cell.bounds.maxZ) / 2 - pos.z / this.K);
       if (d < bd) {
         best = cell;
         bd = d;
@@ -332,10 +401,11 @@ export class GeoWorld extends WorldManager {
     }
     if (!best) return;
     clearSites(this.frame, best.data);
-    best.built = buildCell(best.data, { bounds: best.bounds, height: (x, z) => this.height(x, z), photo: best.photo, japan: this.japan, lite: this.lite });
+    best.built = buildCell(best.data, { bounds: best.bounds, height: (x, z) => this.heightM(x, z), photo: best.photo, japan: this.japan, lite: this.lite });
     best.photo = null;
     best.data = null;
     for (const b of best.built.buildings) {
+      this._scaleRecord(b);
       b.id = this._nextDestructibleId++;
       this.destructibleBuildings.push(b);
       this.climbableBuildings.push(b);
@@ -389,12 +459,15 @@ export class GeoWorld extends WorldManager {
     if (this.failedAt && performance.now() - this.failedAt > 4000) this.failedAt = 0;
     // ムービーの中ではカメラの注視点が渡ってくる。主人公から遠い点では地図を読み替えない
     const player = Boolean(velocity);
+    const K = this.K;
     if (player) this.focus = playerPos;
-    else if (this.focus && Math.hypot(playerPos.x - this.focus.x, playerPos.z - this.focus.z) > 250) playerPos = this.focus;
+    else if (this.focus && Math.hypot(playerPos.x - this.focus.x, playerPos.z - this.focus.z) > 250 * K) playerPos = this.focus;
     if (!this.failedAt) this.stream(playerPos);
     this._buildNext(playerPos);
     if (player && this.baseAlt !== null) updateMarks(this, playerPos);
-    this.horizon.position.set(playerPos.x, this.height(playerPos.x, playerPos.z) - 6, playerPos.z);
+    if (player && this.baseAlt !== null) this.micro.update(playerPos, Math.min(0.05, (performance.now() - (this.lastTick || performance.now())) / 1000));
+    if (this.baseAlt !== null) this.goods.update(this.cells, playerPos.x / this.K, playerPos.z / this.K);
+    this.horizon.position.set(playerPos.x / K, this.heightM(playerPos.x / K, playerPos.z / K) - 6, playerPos.z / K);
     this.skyDome?.position.set(playerPos.x, 0, playerPos.z);
     const now = performance.now();
     const dt = Math.min(0.05, (now - (this.lastTick || now)) / 1000);
@@ -432,7 +505,7 @@ export class GeoWorld extends WorldManager {
       let bd = 1500;
       for (const cell of this.cells.values()) {
         for (const l of cell.built?.labels || []) {
-          const d = Math.hypot(l.x - pos.x, l.z - pos.z);
+          const d = Math.hypot(l.x - pos.x / this.K, l.z - pos.z / this.K);
           if (d < bd) {
             bd = d;
             best = l.text;
@@ -470,17 +543,19 @@ export class GeoWorld extends WorldManager {
     const cell = this.cellAt(pos.x, pos.z)?.built;
     if (!cell) return;
     this.wantSnap = false;
-    if (!cell.solid.at(pos.x, pos.z).some((b) => inRing(pos.x, pos.z, b.poly))) return;
+    const K = this.K;
+    const solidAt = (x, z) => cell.solid.at(x / K, z / K).some((b) => inRing(x, z, b.poly));
+    if (!solidAt(pos.x, pos.z)) return;
     let best = null;
     let bd = Infinity;
     for (const p of cell.walk) {
-      const d = Math.hypot(p[0] - pos.x, p[2] - pos.z);
-      if (d < bd && !cell.solid.at(p[0], p[2]).some((b) => inRing(p[0], p[2], b.poly))) {
+      const d = Math.hypot(p[0] * K - pos.x, p[2] * K - pos.z);
+      if (d < bd && !solidAt(p[0] * K, p[2] * K)) {
         best = p;
         bd = d;
       }
     }
-    if (best) pos.set(best[0], best[1], best[2]);
+    if (best) pos.set(best[0] * K, best[1] * K, best[2] * K);
   }
 
   /* ── 生き物 ── */
@@ -510,7 +585,18 @@ export class GeoWorld extends WorldManager {
     if (e.subType === 'human' && e.life && !e.life.driven) delete e.life;
   }
 
-  /** 最初の世界の生き物を、今いる場所の周りへ配り直し続ける */
+  /** 最初の世界の生き物を、今いる場所の周りへ配り直し続ける。距離は体の大きさごとに実寸で決める */
+  _ring(e) {
+    const K = this.K;
+    // 虫は足元の世界に、大きな生き物は街の中に。単位はゲーム内の座標
+    if (e.bodyLength < 0.15) {
+      const max = Math.min(230, Math.max(3.2, 460 / K)) * K;
+      return { max, min: Math.min(max * 0.4, 45) };
+    }
+    if (e.bodyLength < 0.8) return { max: 45 * K, min: Math.max(2.5 * K, 30) };
+    return { max: 90 * K, min: Math.max(5 * K, 30) };
+  }
+
   _populate(pos) {
     const pm = this.preyManager;
     const now = performance.now();
@@ -536,6 +622,7 @@ export class GeoWorld extends WorldManager {
         this._park(e);
       }
     }
+    const K = this.K;
     const at = this.where(pos);
     const region = this.japan ? regionOf(at.lat, at.lon) || 'kanto' : 'kanto';
     let near = 0;
@@ -545,12 +632,12 @@ export class GeoWorld extends WorldManager {
       const d = e.geoParked ? Infinity : Math.hypot(e.position.x - pos.x, e.position.z - pos.z);
       if (e.isNamedBoss) {
         const site = BOSS_SITES[e.bossId];
-        const w = site && this.frame.toWorld(...site);
-        if (w && e.geoParked && Math.hypot(w.x - pos.x, w.z - pos.z) < 220) this._place(e, w.x, w.z);
-        else if (!e.geoParked && d > 300) this._park(e);
+        const w = site && this.toGame(...site);
+        if (w && e.geoParked && Math.hypot(w.x - pos.x, w.z - pos.z) < 220 * K) this._place(e, w.x, w.z);
+        else if (!e.geoParked && d > 300 * K) this._park(e);
         continue;
       }
-      if (d < 230) {
+      if (d < this._ring(e).max * 1.35) {
         near++;
         continue;
       }
@@ -568,28 +655,19 @@ export class GeoWorld extends WorldManager {
       });
     }
     let need = Math.min(50, (this.lite ? 90 : 160) - near);
-    if (need <= 0) return;
-    const walk = [];
-    const green = [];
-    for (const cell of this.cells.values()) {
-      const b = cell.built;
-      if (!b || Math.abs((cell.bounds.minX + cell.bounds.maxX) / 2 - pos.x) > 420 || Math.abs((cell.bounds.minZ + cell.bounds.maxZ) / 2 - pos.z) > 420) continue;
-      walk.push(...b.walk);
-      green.push(...b.greens);
-    }
-    if (!walk.length && !green.length) return;
-    // 最初の配置は近くから。あとは見えない遠さに足す
-    const min = near < 30 ? 8 : 70;
     while (need > 0 && pool.length) {
       const e = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-      const wild = e.subType !== 'human' && e.subType !== 'exterminator';
-      const list = (wild && green.length && Math.random() < 0.65) || !walk.length ? green : walk;
-      if (!list.length) continue;
+      const ring = this._ring(e);
       for (let i = 0; i < 16; i++) {
-        const p = list[Math.floor(Math.random() * list.length)];
-        const d = Math.hypot(p[0] - pos.x, p[2] - pos.z);
-        if (d < min || d > 210) continue;
-        this._place(e, p[0] + Math.random() * 1.6 - 0.8, p[2] + Math.random() * 1.6 - 0.8);
+        const a = Math.random() * Math.PI * 2;
+        // 近いほど密に
+        const d = ring.min + (ring.max - ring.min) * Math.random() ** 1.4;
+        const x = pos.x + Math.sin(a) * d;
+        const z = pos.z + Math.cos(a) * d;
+        const cell = this.cellAt(x, z)?.built;
+        if (!cell) continue;
+        if (cell.solid.at(x / K, z / K).some((b) => inRing(x, z, b.poly)) || this.isWater(x, z)) continue;
+        this._place(e, x, z);
         need--;
         break;
       }
@@ -605,6 +683,11 @@ export class GeoWorld extends WorldManager {
     const out = this.extras.filter((b) => x > b.minX - radius && x < b.maxX + radius && z > b.minZ - radius && z < b.maxZ + radius);
     const seen = new Set();
     const half = this.frame.cell / 2;
+    const K = this.K;
+    // 升目の索引は実寸(m)
+    x /= K;
+    z /= K;
+    radius /= K;
     for (const cell of this.cells.values()) {
       if (!cell.built) continue;
       const b = cell.bounds;
@@ -621,7 +704,7 @@ export class GeoWorld extends WorldManager {
         }
       }
     }
-    return out;
+    return this.micro.solids(x, z, radius, out);
   }
 
   /** 建物までの距離(中にいれば 0) */
@@ -634,17 +717,35 @@ export class GeoWorld extends WorldManager {
     const margin = 0.6 + playerWorldScale * 0.65;
     let best = null;
     for (const b of this.buildingsNear(x, z, margin)) {
-      if (b.state === 'collapsed' || y >= b.roofY + 0.3 || y < b.base - 1.5) continue;
+      if (b.state === 'collapsed' || b.flat || y >= b.roofY + 0.3 || y < b.base - 1.5) continue;
+      // くぼんだ店の天井の下では、上の階の壁には吸い付かない
+      if (b.floating && y < b.base && inRing(x, z, b.poly)) continue;
       if (x < b.minX - margin || x > b.maxX + margin || z < b.minZ - margin || z > b.maxZ + margin) continue;
       const dist = this.distanceTo(b, x, z);
-      if (dist <= margin && (!best || dist < best.dist)) best = { type: 'building', building: b, roofY: b.roofY, height: b.height, dist };
+      // 同じ壁が上下に分かれている時は、高い方を登る
+      if (dist <= margin && (!best || dist < best.dist - 0.01 || (dist < best.dist + 0.01 && b.roofY > best.roofY))) best = { type: 'building', building: b, roofY: b.roofY, height: b.height, dist };
     }
     if (best) return best;
-    for (const t of this.cellAt(x, z)?.built?.trees || []) {
+    for (const tree of this._trees(x, z)) {
+      const t = this._tree(tree);
       const dist = Math.hypot(x - t.x, z - t.z);
       if (Math.abs(dist - t.trunkRadius) <= margin && y < t.canopyY + 0.5) return { type: 'tree', tree: t, roofY: t.canopyY, height: t.height, canopyY: t.canopyY, dist };
     }
     return null;
+  }
+
+  /** 近くの木と、足元の茎(草や雨どい) */
+  _trees(x, z) {
+    const trees = this.cellAt(x, z)?.built?.trees || [];
+    const stems = this.micro.stems(x / this.K, z / this.K);
+    return stems.length ? stems.concat(trees) : trees;
+  }
+
+  /** 木の寸法をゲーム内の座標で(倍率が変わるまで使い回す) */
+  _tree(t) {
+    const K = this.K;
+    if (t.g?.K !== K) t.g = { K, x: t.x * K, z: t.z * K, trunkRadius: t.trunkRadius * K, height: t.height * K, canopyY: t.canopyY * K, canopyRadius: t.canopyRadius * K };
+    return t.g;
   }
 
   getGroundHeightAt(x, z, currentY = 0, playerWorldScale = 0.5) {
@@ -653,16 +754,23 @@ export class GeoWorld extends WorldManager {
     if (!cell) return ground;
     let y = ground;
     for (const b of this.extras) if (b.state !== 'collapsed' && currentY >= b.roofY - 1.8 && inRing(x, z, b.poly)) y = Math.max(y, b.roofY);
-    for (const b of cell.solid.at(x, z)) {
-      if (b.state !== 'collapsed' && currentY >= b.roofY - 1.8 && inRing(x, z, b.poly)) y = Math.max(y, b.roofY);
+    const K = this.K;
+    for (const b of cell.solid.at(x / K, z / K)) {
+      // 店の床は、坂で数cm高くなっても乗れる(下へもぐらせない)
+      if (b.state !== 'collapsed' && !b.ceiling && currentY >= (b.flat ? b.base : b.roofY - 1.8) && inRing(x, z, b.poly)) y = Math.max(y, b.roofY);
     }
-    for (const t of cell.trees) {
+    for (const b of this.micro.solids(x / K, z / K, 0, [])) {
+      if (currentY >= b.roofY - 1.8 && inRing(x, z, b.poly)) y = Math.max(y, b.roofY);
+    }
+    for (const tree of this._trees(x, z)) {
+      const t = this._tree(tree);
       if (currentY >= t.canopyY - 2 && Math.hypot(x - t.x, z - t.z) <= t.canopyRadius) y = Math.max(y, t.canopyY);
     }
     for (const r of cell.roads) {
       if (!r.motorway) continue;
-      const near = nearestOnLine(x, z, r.pts.map((p) => [p[0], p[2]]));
-      if (near.d <= r.w / 2 && currentY >= r.pts[near.i][1] - 1.5) y = Math.max(y, r.pts[near.i][1]);
+      const near = nearestOnLine(x / K, z / K, r.pts.map((p) => [p[0], p[2]]));
+      const top = r.pts[near.i][1] * K;
+      if (near.d <= r.w / 2 && currentY >= top - 1.5) y = Math.max(y, top);
     }
     return y;
   }
@@ -670,7 +778,8 @@ export class GeoWorld extends WorldManager {
   clipCamera(target, cam) {
     // カメラが建物の中に入る時は、虫の側へ寄せる
     for (let i = 0; i < 8; i++) {
-      const hit = this.buildingsNear(cam.x, cam.z, 1).some((b) => b.state !== 'collapsed' && cam.y < b.roofY && inRing(cam.x, cam.z, b.poly));
+      // 側溝のフタのような薄い物は、下にもぐったカメラまで「中」と数えない
+      const hit = this.buildingsNear(cam.x, cam.z, 1).some((b) => b.state !== 'collapsed' && cam.y < b.roofY && (!(b.micro || b.floating) || cam.y > b.base) && inRing(cam.x, cam.z, b.poly));
       if (!hit) break;
       cam.x += (target.x - cam.x) * 0.22;
       cam.z += (target.z - cam.z) * 0.22;
@@ -687,7 +796,7 @@ export class GeoWorld extends WorldManager {
       const x = fromX + (toX - fromX) * t;
       const z = fromZ + (toZ - fromZ) * t;
       const y = fromY + (toY - fromY) * t + 1.4;
-      if (this.cellAt(x, z)?.built?.solid.at(x, z).some((b) => b.state !== 'collapsed' && y < b.roofY && inRing(x, z, b.poly))) return true;
+      if (this.cellAt(x, z)?.built?.solid.at(x / this.K, z / this.K).some((b) => b.state !== 'collapsed' && y < b.roofY && inRing(x, z, b.poly))) return true;
     }
     return false;
   }
@@ -752,11 +861,12 @@ export class GeoWorld extends WorldManager {
       const e = c.t * c.t;
       for (const { attr, start, pos } of c.from) {
         for (let k = 0; k < pos.length; k += 3) {
-          const hy = pos[k + 1] - c.b.base;
+          const floor = c.b.ground ?? c.b.m?.base ?? c.b.base;
+          const hy = pos[k + 1] - floor;
           const j = Math.sin(pos[k] * 7.1 + pos[k + 2] * 3.7 + hy);
           const o = start * 3 + k;
           attr.array[o] = pos[k] + (c.fx * hy * 0.22 + j * 1.6) * e;
-          attr.array[o + 1] = c.b.base + hy * (1 - e * 0.9) + Math.abs(j) * 0.8 * e;
+          attr.array[o + 1] = floor + hy * (1 - e * 0.9) + Math.abs(j) * 0.8 * e;
           attr.array[o + 2] = pos[k + 2] + (c.fz * hy * 0.22 + Math.cos(j * 9) * 1.6) * e;
         }
         attr.needsUpdate = true;
@@ -815,7 +925,8 @@ export class GeoWorld extends WorldManager {
     const cell = this.cellAt(x, z)?.built;
     if (!cell) return false;
     let n = 0;
-    for (const g of cell.greens) if (Math.abs(g[0] - x) < 8 + pad && Math.abs(g[2] - z) < 8 + pad && ++n >= 3) return true;
+    const K = this.K;
+    for (const g of cell.greens) if (Math.abs(g[0] - x / K) < 8 + pad && Math.abs(g[2] - z / K) < 8 + pad && ++n >= 3) return true;
     return false;
   }
 
@@ -839,7 +950,10 @@ export class GeoWorld extends WorldManager {
   }
 
   isUnderTreeCanopy(x, z, y = 0) {
-    return Boolean(this.cellAt(x, z)?.built?.trees.some((t) => y < t.canopyY && Math.hypot(x - t.x, z - t.z) <= t.canopyRadius));
+    return Boolean(this.cellAt(x, z)?.built?.trees.some((tree) => {
+      const t = this._tree(tree);
+      return y < t.canopyY && Math.hypot(x - t.x, z - t.z) <= t.canopyRadius;
+    }));
   }
 
   constrainVehicleToRoad(ent, nextX, nextZ) {

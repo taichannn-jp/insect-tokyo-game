@@ -209,7 +209,7 @@ export class Director {
     if (w.isGeo) {
       this.stations = [];
       const at = { st_tokyo: [35.6654, 139.6959], st_sapporo: [43.0618, 141.3545], st_sendai: [38.2682, 140.8694], st_nagoya: [35.1709, 136.8815], st_osaka: [34.6937, 135.5023], st_hiroshima: [34.3853, 132.4553], st_takamatsu: [34.3428, 134.0466], st_fukuoka: [33.5902, 130.4017], st_naha: [26.2124, 127.6809] };
-      for (const def of STATIONS) Object.assign(def, w.frame.toWorld(...at[def.id]));
+      for (const def of STATIONS) Object.assign(def, w.toGame(...at[def.id]));
       return;
     }
     if (!this.stations) {

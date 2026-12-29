@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { voxelMesh, buildVoxelHuman, buildVoxelCar, INDOOR, DAYLIT } from './v8voxel.js';
 import { TOWNS, TALKS, NEWS_TALKS, REACT, makePersona, bond, pick } from './v9people.js';
 import { orbit } from './v9cine.js';
-import { getJapanRegionAt } from './constants.js';
+import { getJapanRegionAt, GEO_SCALE } from './constants.js';
 const PASSERBY_JOBS = ['会社員', 'パート店員', '自営業', '看護師', '配送員', '公務員', '料理人', '整備士'];
 import { uniquePersona } from './v10story.js';
 import { decorateTown, TOWN_AREA } from './v9townstyle.js';
@@ -89,8 +89,10 @@ export class Life {
     const ent = pm.spawnEntity({ category: 'humans', subType: 'human', displayName: persona.name, requiredStage: 4, bodyLength: 1.7, gpValue: 380, x, z, activeSchedule: 'all', isAggressivePredator: false, prebuiltMesh: mesh });
     mesh.children.slice(n).forEach((o) => (o.userData.v9Ring = true));
     if (parent) parent.add(mesh);
-    mesh.scale.setScalar(scale);
-    ent.worldScale = scale;
+    if (!GEO_SCALE.K) {
+      mesh.scale.setScalar(scale);
+      ent.worldScale = scale;
+    }
     ent.life = { p: persona, driven: true, citizen, hidden: false, active: true, react: null, tier: 0, until: 0 };
     return ent;
   }
@@ -103,8 +105,10 @@ export class Life {
     const ent = pm.spawnEntity({ category: 'cars', subType: 'car', displayName: name, requiredStage: 5, bodyLength: 4.4, gpValue: 600, x, z, activeSchedule: 'all', isAggressivePredator: false, prebuiltMesh: mesh });
     mesh.children.slice(n).forEach((o) => (o.userData.v9Ring = true));
     if (parent) parent.add(mesh);
-    mesh.scale.setScalar(scale);
-    ent.worldScale = scale;
+    if (!GEO_SCALE.K) {
+      mesh.scale.setScalar(scale);
+      ent.worldScale = scale;
+    }
     ent.life = { car: true, driven: true, hidden: false, active: true };
     return ent;
   }

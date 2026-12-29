@@ -1900,12 +1900,24 @@ export function computeGrowthFromGp(gp, initialLength = 0.008) {
 }
 
 /**
- * 実寸体長（m）を3Dワールド内のスケール値に変換する
- * 8mm (0.008m) 〜 12m+ (12.0m) の約1500倍のスケール差を、
- * ミクロ探索も巨大怪獣プレイも同一マップで快適に遊べるよう非線形マッピングする
+ * V15: 実寸の地図では、世界と生き物を同じ物差しで描く。
+ * K は「実世界の1mがゲーム内の何単位か」。主人公が小さいうちは世界を大きく描き、
+ * 成長段階が上がるたびに K を下げて、同じ街角が縮んで見えるようにする。0 は以前の作り物の街。
  */
-export function bodyLengthToWorldScale(bodyLengthMeters) {
+export const GEO_SCALE = { K: 0 };
+export const GEO_TIERS = [134, 134, 60, 22, 8, 4, 2.2, 1];
+/** 拡大率1のときの3Dモデルの体長(m相当)。実測した形の大きさ */
+const MODEL_LENGTH = { human: 1.75, exterminator: 1.75, car: 2.29, truck: 2.29, cat: 1.77, dog: 1.98, mouse: 2.46, frog: 1.7, crab: 1.7, bird: 2.4 };
+export const modelLength = (subType) => MODEL_LENGTH[subType] || 2.6;
+
+/**
+ * 実寸体長（m）を3Dワールド内のスケール値に変換する
+ * 実寸の地図では体長と世界の比をそのまま使う。
+ * 以前の作り物の街では 8mm〜12m+ を非線形に詰めて表示する。
+ */
+export function bodyLengthToWorldScale(bodyLengthMeters, subType) {
   const clamped = Math.max(0.006, bodyLengthMeters);
+  if (GEO_SCALE.K) return (clamped * GEO_SCALE.K) / modelLength(subType);
   // 0.01m (1cm) -> 約0.46, 0.1m (10cm) -> 約1.35, 1.0m -> 約4.0, 10.0m -> 約11.8
   return Math.pow(clamped / 0.01, 0.47) * 0.46;
 }

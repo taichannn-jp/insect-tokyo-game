@@ -219,7 +219,9 @@ export class Crisis {
     kinds.forEach((kind) => {
       if (this.units.length >= 10) return;
       const a = (this.units.length / 10) * Math.PI * 2;
-      const r = 40 + g.player.worldScale * 2;
+      // 実寸の地図では、距離と兵器の大きさを m × K で置く
+      const K = g.worldManager.K || 1;
+      const r = g.worldManager.isGeo ? 40 * K + g.player.worldScale * 2 : 40 + g.player.worldScale * 2;
       let mesh;
       if (kind === 'police') {
         mesh = buildVoxelCar('sedan', 0x111827);
@@ -230,6 +232,11 @@ export class Crisis {
           ? [[0, 0, 0, 2.6, 2.4, 6, olive, 0.5], [0, 0.8, -5, 0.8, 0.8, 5, olive, 0.4], [0, 2.6, 0, 11, 0.15, 0.5, 0x1f2430, 0.5], [0, 2.6, 0, 0.5, 0.15, 11, 0x1f2430, 0.5]]
           : [[-2, 0, 0, 1.2, 1.2, 7, 0x26301c, 0.6], [2, 0, 0, 1.2, 1.2, 7, 0x26301c, 0.6], [0, 0.6, 0, 4, 1.6, 6.4, olive, 0.6], [0, 2.2, -0.4, 2.6, 1.2, 3, olive, 0.5], ...(kind === 'tank' ? [[0, 2.5, 3, 0.45, 0.45, 4.4, 0x26301c, 0.4]] : [])];
         mesh = voxelMesh(`v9unit-${kind}`, boxes, 1);
+      }
+      if (g.worldManager.isGeo) {
+        const box = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
+        const real = { police: 4.5, apc: 6.5, tank: 9, heli: 16 }[kind];
+        mesh.scale.multiplyScalar((real * K) / Math.max(box.x, box.z));
       }
       let x = p.x + Math.sin(a) * r;
       let z = p.z + Math.cos(a) * r;
@@ -245,7 +252,7 @@ export class Crisis {
           unit.v = traffic.addVehicle(mesh, {
             max: 9,
             goal: () => g.player.position,
-            stopFor: () => Math.hypot(g.player.position.x - mesh.position.x, g.player.position.z - mesh.position.z) < 22 + g.player.worldScale
+            stopFor: () => Math.hypot(g.player.position.x - mesh.position.x, g.player.position.z - mesh.position.z) < 22 * K + g.player.worldScale
           });
           this.units.push(unit);
           return;
@@ -279,16 +286,17 @@ export class Crisis {
   _updateUnits(dt) {
     const g = this.game;
     const p = g.player;
+    const K = g.worldManager.isGeo ? g.worldManager.K : 1;
     for (const u of this.units) {
       const m = u.mesh;
-      const keep = 26 + p.worldScale * 2.2;
+      const keep = 26 * K + p.worldScale * 2.2;
       if (u.kind === 'heli') {
         u.a += dt * 0.35;
         // 時々、機銃を撃つために降りてくる。そこが食らいつく機会
         const dive = THREE.MathUtils.clamp(Math.sin(u.a * 2.3) * 2 - 0.6, 0, 1);
         const radius = keep * (1 - dive * 0.7);
-        const low = p.position.y + p.worldScale * 0.6 + 2;
-        m.position.set(p.position.x + Math.sin(u.a) * radius, THREE.MathUtils.lerp(p.position.y + p.worldScale * 2 + 16, low, dive), p.position.z + Math.cos(u.a) * radius);
+        const low = p.position.y + p.worldScale * 0.6 + 2 * K;
+        m.position.set(p.position.x + Math.sin(u.a) * radius, THREE.MathUtils.lerp(p.position.y + p.worldScale * 2 + 16 * K, low, dive), p.position.z + Math.cos(u.a) * radius);
         m.rotation.y = u.a + Math.PI / 2;
       } else {
         // 走行は道路網(roads.js)。ここでは高さと距離だけ見る
@@ -306,9 +314,11 @@ export class Crisis {
       u.cool -= dt;
       if (u.cool <= 0 && (u.kind === 'tank' || u.kind === 'heli') && !p.isUnderground) {
         u.cool = 6;
-        const from = m.position.clone().add(new THREE.Vector3(0, 3, 0));
-        const to = p.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 14, p.worldScale * 0.4, (Math.random() - 0.5) * 14));
-        const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.5, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffb03a }));
+        const from = m.position.clone().add(new THREE.Vector3(0, 3 * K, 0));
+        // 小さな虫を狙う砲弾は、虫から見ると遠くに落ちる
+        const spread = g.worldManager.isGeo ? 3 * K : 14;
+        const to = p.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread, p.worldScale * 0.4, (Math.random() - 0.5) * spread));
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(g.worldManager.isGeo ? 0.15 * K : 0.5, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffb03a }));
         this.unitRoot.add(mesh);
         this.shells.push({ mesh, from, to, t: 0 });
       }
@@ -317,12 +327,12 @@ export class Crisis {
     for (const s of this.shells) {
       s.t += dt / 1.1;
       s.mesh.position.lerpVectors(s.from, s.to, Math.min(1, s.t));
-      s.mesh.position.y += Math.sin(Math.min(1, s.t) * Math.PI) * 6;
+      s.mesh.position.y += Math.sin(Math.min(1, s.t) * Math.PI) * 6 * K;
       if (s.t >= 1) {
         s.done = true;
         s.mesh.removeFromParent();
-        g.juiceManager?.spawnPredationBurst(s.to, 2, 10, [0xfbbf24, 0x57534e]);
-        this.v9.war.blast(s.to, 3, 45, '砲弾');
+        g.juiceManager?.spawnPredationBurst(s.to, 2 * Math.max(1, K / 8), 10, [0xfbbf24, 0x57534e]);
+        this.v9.war.blast(s.to, 3 * K, 45, '砲弾');
         // 着弾点から動いていれば避けられる。当たっても体力は1割未満にはしない
         if (p.position.distanceTo(s.to) < p.worldScale * 1.2 + 1) p.hp = Math.max(p.maxHp * 0.1, p.hp - p.maxHp * 0.04);
       }
@@ -394,7 +404,8 @@ export class Crisis {
     const w = this.game.worldManager;
     // 実寸の地図では、今いる場所の少し北に砦を構える
     const here = this.game.player.position;
-    const p = w.isGeo ? { x: Math.round(here.x) - 20, z: Math.round(here.z) - 70 } : { x: -40, z: -34 };
+    const K = w.isGeo ? w.K : 1;
+    const p = w.isGeo ? { x: Math.round(here.x - 20 * K), z: Math.round(here.z - 70 * K) } : { x: -40, z: -34 };
     let item = w.destructibleBuildings.find((b) => b.v9Fortress);
     if (!item) {
       const g = new THREE.Group();
@@ -403,7 +414,8 @@ export class Crisis {
       for (let x = -13; x <= 13; x += 2.6) boxes.push([x, 1.5, 6.1, 1, 3.6, 0.2, 0x4a4636, 0.5]);
       g.add(voxelMesh('v9diet', boxes, 1));
       w.rootGroup.add(g);
-      item = w.registerDestructibleBuilding(g, p.x, p.z, 30, 12, 27, FINAL, 1400, { isLandmark: true });
+      g.scale.setScalar(K);
+      item = w.registerDestructibleBuilding(g, p.x, p.z, 30 * K, 12 * K, 27 * K, FINAL, 1400, { isLandmark: true });
       item.v9Fortress = true;
       (this.items ||= []).push(item);
     }

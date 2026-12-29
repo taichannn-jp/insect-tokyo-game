@@ -1750,8 +1750,12 @@ export class PlayerInsect {
     let reason = '';
     let mimicryBonus = false;
 
+    // 実寸の地図の側溝: 地面より下にもぐれば、人から見えない
+    this.inDrain = Boolean(worldManager?.isGeo && pos.y - worldManager.surface(pos.x, pos.z) < -0.5);
+
     // 1. 地下空間（排水路ネットワーク・地下鉄トンネル・巣穴・土中空間：最深隠蔽 §1-4, §2）
     if (
+      this.inDrain ||
       this.isUnderground ||
       zone?.isUnderground ||
       zoneId === 'drainage_pipe' ||
@@ -1762,7 +1766,7 @@ export class PlayerInsect {
     ) {
       isStealthed = true;
       stealthFactor = 1.0;
-      reason = '排水溝・地下';
+      reason = this.inDrain ? '側溝の中' : '排水溝・地下';
     }
     // 2. ビル壁面への張り付き（登攀中・地上階層のみ）
     else if (
@@ -2357,7 +2361,10 @@ export class PlayerInsect {
       // V7: 壁を登る手応えが出る速さ（配管を伝うと2.4倍）
       const climbSpeed = this.spec.moveSpeed * 0.7 * Math.pow(this.worldScale, 0.45);
 
-      if (this.position.y < topY - 0.2) {
+      // くぼんだ店の壁は、天井で行き止まり
+      const ceiling = climbable.type === 'building' && climbable.building.ceiling;
+      if (ceiling) this.position.y = Math.min(this.position.y, topY - 0.25);
+      if (ceiling || this.position.y < topY - 0.2) {
         // 壁面・樹幹登攀中
         this.isClimbingWall = climbable.type === 'building';
         this.isClimbingTree = climbable.type === 'tree';

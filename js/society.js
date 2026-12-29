@@ -6,7 +6,7 @@
 // - 3D報道ヘリ（ライト追加なし・サーチライト円錐メッシュ）＆緊急ニュース速報テロップ＆指名度増減理由ログ
 
 import * as THREE from 'three';
-import { HUMAN_SOCIETY_CONFIG, INSECT_THREAT_LEVELS } from './constants.js';
+import { HUMAN_SOCIETY_CONFIG, INSECT_THREAT_LEVELS, GEO_SCALE } from './constants.js';
 
 export class HumanSocietyManager {
   constructor(scene, worldManager, juiceManager = null, soundManager = null) {
@@ -999,6 +999,8 @@ export class HumanSocietyManager {
     const dz = pPos.z - ent.position.z;
     const dy = pPos.y - ent.position.y;
     const distXZ = Math.hypot(dx, dz);
+    // 実寸の地図では隊員が大きいので、包囲や噴霧の届く距離も体に合わせる
+    const reach = GEO_SCALE.K ? Math.max(1, ent.worldScale / 5) : 1;
 
     // 地下にいるプレイヤーへは地上から攻撃できない → 入口付近の最終目撃地点を捜索
     const knowsLivePos = Boolean(ent._societyCanSeePlayer || this.heliTracking);
@@ -1010,9 +1012,9 @@ export class HumanSocietyManager {
       const pSpeed = Math.hypot(player.velocity.x, player.velocity.z);
       const leadHeading = pSpeed > 1.2 ? Math.atan2(player.velocity.x, player.velocity.z) : player.yaw;
       const flankRad =
-        distXZ < 14
-          ? HUMAN_SOCIETY_CONFIG.squad.tightenRadius
-          : HUMAN_SOCIETY_CONFIG.squad.flankRadius;
+        distXZ < 14 * reach
+          ? HUMAN_SOCIETY_CONFIG.squad.tightenRadius * reach
+          : HUMAN_SOCIETY_CONFIG.squad.flankRadius * reach;
 
       const role = ent.squadRole || 'point_chaser';
       if (role === 'flanker_left') {
@@ -1033,7 +1035,7 @@ export class HumanSocietyManager {
       }
 
       // 十分近づいたら包囲を収縮して直接詰め寄る
-      if (distXZ < 8.5) {
+      if (distXZ < 8.5 * reach) {
         targetX = pPos.x;
         targetZ = pPos.z;
       }
@@ -1070,11 +1072,11 @@ export class HumanSocietyManager {
     }
 
     // 攻撃・捕獲ネット（飛行中・地下・高所は回避可能＝明確な抜け道！）
-    if (knowsLivePos && !player.isUnderground) {
+    if (knowsLivePos && !player.isUnderground && !player.inDrain) {
       const playerAirborne = Boolean((player.isFlying && player.isFlying()) || player.isPouncing || player.position.y - (player.floorY || 0) > 2.4);
 
       if (playerAirborne) {
-        if (distXZ < 12 && this.squadCalloutTimer <= 0) {
+        if (distXZ < 12 * reach && this.squadCalloutTimer <= 0) {
           this.squadCalloutTimer = 4.5;
           this.stats.encirclementBreaks++;
           onEventText?.('🦅【包囲突破！】飛行・跳躍で地上駆除チームの包囲網を飛び越えた！');
@@ -1085,8 +1087,8 @@ export class HumanSocietyManager {
       // 1. 近距離捕獲ネット（スロー＋捕獲拘束ゲージ上昇、隊員間の同時連打を防止）
       ent.netTimer = (ent.netTimer || 0) + dt;
       if (
-        distXZ < HUMAN_SOCIETY_CONFIG.squad.netCaptureRange &&
-        Math.abs(dy) < 3.5 &&
+        distXZ < HUMAN_SOCIETY_CONFIG.squad.netCaptureRange * reach &&
+        Math.abs(dy) < 3.5 * reach &&
         ent.netTimer >= HUMAN_SOCIETY_CONFIG.squad.netCooldown &&
         this.squadSharedNetCooldown <= 0
       ) {
@@ -1113,7 +1115,7 @@ export class HumanSocietyManager {
 
       // 2. 中距離高圧殺虫剤噴霧
       ent.sprayTimer = (ent.sprayTimer || 0) + dt;
-      if (distXZ < HUMAN_SOCIETY_CONFIG.squad.sprayRange && Math.abs(dy) < 4.5 && ent.sprayTimer >= HUMAN_SOCIETY_CONFIG.squad.sprayCooldown) {
+      if (distXZ < HUMAN_SOCIETY_CONFIG.squad.sprayRange * reach && Math.abs(dy) < 4.5 * reach && ent.sprayTimer >= HUMAN_SOCIETY_CONFIG.squad.sprayCooldown) {
         ent.sprayTimer = 0;
         this.juiceManager?.spawnPredationBurst(ent.position, 1.5, 12, [0xf8fafc, 0xfef08a, 0x0284c7]);
         this.soundManager?.playHitDamage();

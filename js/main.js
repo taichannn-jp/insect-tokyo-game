@@ -30,8 +30,11 @@ import {
   SAFE_START_CONFIG,
   getJapanRegionAt,
   getNearestJapanLandmark,
-  formatBodyLength
+  formatBodyLength,
+  GEO_TIERS
 } from './constants.js';
+import { syncScale, syncView } from './v15scale.js';
+import { MicroAmbient } from './v15ambient.js';
 import { createInsectModel, preloadInsectModels, setMainInsectEnvMap, PlayerInsect } from './insects.js';
 import { WorldManager } from './world.js';
 import { GeoWorld } from './v14world.js';
@@ -95,6 +98,7 @@ class InsectWorldGame {
 
     // サウンド＆ジュースシステム
     this.soundManager = new SoundManager();
+    this.ambient = new MicroAmbient();
     this.juiceManager = null;
 
     // スマホ実機で選択画面だけ先に描画され、出発ボタンが無反応になる問題への対策。
@@ -197,7 +201,8 @@ class InsectWorldGame {
       2800
     );
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    // 実寸の地図は足元の数ミリから遠くの街まで一度に描くので、奥行きの精度を対数で持つ
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: !location.search.includes('map=classic') });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, document.body.classList.contains('is-mobile-ui') ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
@@ -459,6 +464,7 @@ class InsectWorldGame {
     selection.speciesId = speciesId;
     // V11: 朝日から始める
     this.gameHour = 6.3;
+    if (this.worldManager.isGeo) this.worldManager.setK(GEO_TIERS[1]);
     this.player = new PlayerInsect(this.scene, speciesId);
     if (this.worldManager.isGeo) this._spawnAt(0, 0);
     this.worldManager.primeChunksAt(
@@ -680,10 +686,14 @@ class InsectWorldGame {
       } else if (act.dataset.v13 === 'view') this.setFirstPerson(!this.firstPerson);
     });
     const fieldMenu = document.getElementById('field-menu');
+    // 記録画面は HUD の外に出す。HUD はクリックを背後の3D画面へ通すので、中に置くと押せなくなる
+    if (fieldMenu) document.body.appendChild(fieldMenu);
     const toggleFieldMenu = (force) => {
       if (!fieldMenu) return;
       const show = force !== undefined ? force : fieldMenu.classList.contains('hidden');
       fieldMenu.classList.toggle('hidden', !show);
+      document.body.classList.toggle('field-menu-open', show);
+      if (show) this._resetMovementInput();
     };
     this._toggleFieldMenu = toggleFieldMenu;
     const toggleMap = () => {
@@ -1798,7 +1808,8 @@ class InsectWorldGame {
       evoListEl.insertAdjacentHTML(
         'beforeend',
         `<li class="prey-item unlocked"><span class="prey-label">発見 ${v7.foundCount()} / ${v7.total}</span> <span class="prey-tag ok">屋上 ${v7.state.roofs.size}</span></li>` +
-          v7.foundList().map((d) => `<li class="prey-item unlocked"><span class="prey-label">${d.name}</span></li>`).join('')
+          v7.foundList().map((d) => `<li class="prey-item unlocked"><span class="prey-label">${d.name}</span></li>`).join('') +
+          (v7.remaining?.() || []).map((p) => `<li class="prey-item locked"><span class="prey-label">未発見: ${p.hint}</span> <span class="prey-tag">+${p.gp}GP</span></li>`).join('')
       );
     }
 
@@ -2635,6 +2646,7 @@ class InsectWorldGame {
     this._updateGameTime(effectiveDt);
 
     if (!this.isGameOver && this.player && this.preyManager) {
+      if (syncScale(this)) this.showEventBanner('体が大きくなった。同じ街が、小さく見える', true);
       this.player.update(
         effectiveDt,
         this.input,
@@ -2663,7 +2675,8 @@ class InsectWorldGame {
         this.gameHour,
         this.camera
       );
-      this.worldManager.v7.update(effectiveDt, this.player, (msg, stageUp) => this.showEventBanner(msg, stageUp), this.gameHour);
+      this.worldManager.v7.update(effectiveDt, this.player, (msg, stageUp) => this.showEventBanner(msg, stageUp), this.gameHour, this.soundManager);
+      this.ambient.update(effectiveDt, this);
       // V7: レベル（体長1.6倍ごと）の進化3択
       const menuOpen = document.getElementById('mob-settings-modal')?.classList.contains('hidden') === false; // 設定を見ている間は割り込まない
       if (this.player.pendingLevelUps > 0 && !menuOpen && !this.isEvolutionModalOpen()) {
@@ -2686,6 +2699,7 @@ class InsectWorldGame {
     const night = !!this.worldManager.isNight;
     this.sunGlow.followSun(this.worldManager, this.player, this.gameHour);
     this.sunGlow.dressShadows(this.scene, this.player, dt);
+    syncView(this);
     this.sunGlow.placeSun(this.scene, this.camera, this.gameHour, !this.player?.isUnderground && this.weatherId === 'clear' && this.worldManager.skyDome?.visible !== false);
     this.renderer.render(this.scene, this.camera);
     this.sunGlow.render(this.camera, this.gameHour, dt, {

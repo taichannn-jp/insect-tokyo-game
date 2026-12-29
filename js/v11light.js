@@ -126,12 +126,18 @@ export class SunGlow {
     if (!light || !player) return;
     if (!light.target.parent) {
       world.scene.add(light.target);
-      light.shadow.camera.far = 700;
       light.shadow.bias = -0.0004;
       light.shadow.normalBias = 0.04;
       this.shadowSize = 0;
     }
-    const size = Math.round(THREE.MathUtils.clamp(45 + player.worldScale * 14, 50, 190) / 5) * 5;
+    // 実寸の地図では影を実寸の範囲で持ち、高い建物の影も届くよう光を遠くに置く
+    const K = world.isGeo ? world.K : 0;
+    const size = Math.round((K ? THREE.MathUtils.clamp(1.4 * K, 60, 190) : THREE.MathUtils.clamp(45 + player.worldScale * 14, 50, 190)) / 5) * 5;
+    const reach = K ? Math.max(320, 30 * K) : 320;
+    if (light.shadow.camera.far !== Math.max(700, reach * 2.2)) {
+      light.shadow.camera.far = Math.max(700, reach * 2.2);
+      light.shadow.camera.updateProjectionMatrix();
+    }
     if (size !== this.shadowSize) {
       this.shadowSize = size;
       const cam = light.shadow.camera;
@@ -143,7 +149,7 @@ export class SunGlow {
     const snap = (v) => Math.round(v / texel) * texel;
     const p = player.position;
     light.target.position.set(snap(p.x), snap(p.y), snap(p.z));
-    light.position.copy(sunDirection(hour, this.dir)).multiplyScalar(320).add(light.target.position);
+    light.position.copy(sunDirection(hour, this.dir)).multiplyScalar(reach).add(light.target.position);
     light.target.updateMatrixWorld();
   }
 

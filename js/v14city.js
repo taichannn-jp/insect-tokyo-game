@@ -1,6 +1,7 @@
 // 1マス(約500m四方)ぶんの地図データから、地面・道・川・線路・建物・街路の物を作る。
 import * as THREE from 'three';
 import { inRing, ringArea, nearestOnLine, hashAt } from './v14geo.js';
+import { FACADES, facadeMaterials, setFacadeNight, roadIndex, addFacade } from './v15facades.js';
 
 const rnd = (n) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -103,6 +104,25 @@ function signAtlas() {
   return texture(cv, false);
 }
 
+/**
+ * 主人公の足元は v15micro が細かく作る。そこでは遠景用の地面と道を描かない(重なると側溝がふさがる)。
+ * x, y は実寸の位置、z は半径(m)
+ */
+export const HOLE = { value: new THREE.Vector3(0, 0, -1) };
+const holed = (material) => {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uHole = HOLE;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uHole; varying vec2 vGround;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (distance(vGround, uHole.xy) < uHole.z) discard;');
+  };
+  material.customProgramCacheKey = () => 'holed';
+  return material;
+};
+
 let shared = null;
 export function materials() {
   if (shared) return shared;
@@ -159,6 +179,7 @@ export function materials() {
       grass: new THREE.ConeGeometry(0.035, 0.26, 4)
     }
   };
+  for (const key of ['asphalt', 'sidewalk', 'path', 'paint', 'yellow']) holed(shared[key]);
   return shared;
 }
 
@@ -169,6 +190,7 @@ export function setNight(n) {
   shared.sign.emissiveIntensity = 0.1 + n * 0.75;
   shared.lamp.emissiveIntensity = 0.1 + n * 2.2;
   shared.panel.emissiveIntensity = 0.25 + n * 1.1;
+  setFacadeNight(n);
 }
 
 /** 三角形を集めて1つの形にする */
@@ -312,10 +334,15 @@ const WALL_TINTS = {
 const ROOF_TINTS = [[0.28, 0.32, 0.4], [0.45, 0.24, 0.2], [0.36, 0.3, 0.26], [0.22, 0.28, 0.26], [0.5, 0.5, 0.52]];
 const FLAT_TINTS = [[0.62, 0.62, 0.6], [0.5, 0.52, 0.54], [0.7, 0.68, 0.64], [0.42, 0.5, 0.44]];
 
-function addBuildings(list, data, ctx, group, wideRoads) {
+function addBuildings(list, data, ctx, group, wideRoads, shops) {
   const soups = { house: new Soup(), flat: new Soup(), office: new Soup(), shop: new Soup(), roof: new Soup(), sign: new Soup() };
   const units = [];
   const M = materials();
+  // 写真の外壁が読めていれば、店や住まいを写真で貼り分ける
+  const F = FACADES ? facadeMaterials() : null;
+  const out = F ? { soups, shops, solids: [] } : null;
+  const facing = F ? roadIndex(data.roads) : null;
+  if (F) for (const k of [...F.pages.map((_, i) => `p${i}`), 'inside', 'awning', 'side', 'board']) soups[k] = new Soup();
   for (const b of data.buildings) {
     const pts = ringArea(b.pts) > 0 ? b.pts.slice() : b.pts.slice().reverse();
     let minX = Infinity;
@@ -344,11 +371,18 @@ function addBuildings(list, data, ctx, group, wideRoads) {
     const mark = () => Object.fromEntries(Object.entries(soups).map(([k, s]) => [k, s.count]));
     const before = mark();
     // 大きな道に面した建物は、1階を店にする
-    const shop = b.area > 45 && !b.open && wideRoads.some((r) => nearestOnLine(cx, cz, r.pts).d < r.w / 2 + 16);
+    // 写真がある時は、細い道にも個人商店をまばらに置く
+    const shop = b.area > 30 && !b.open && (wideRoads.some((r) => nearestOnLine(cx, cz, r.pts).d < r.w / 2 + 16) || (F && seed % 100 < 16));
     const tint = WALL_TINTS[kind][seed % WALL_TINTS[kind].length];
     const floorH = 3.1;
     let signed = false;
-    for (let i = 0; i < pts.length; i++) {
+    let facade = null;
+    let solidsFrom = 0;
+    if (F && !b.open) {
+      solidsFrom = out.solids.length;
+      facade = addFacade(out, { pts, base, ground: ctx.height(cx, cz), top, kind, shop, seed, open: b.area > 60 && !ctx.lite ? true : b.area > 90, height: ctx.height, facing });
+    }
+    for (let i = 0; !facade && i < pts.length; i++) {
       const [ax, az] = pts[i];
       const [bx, bz] = pts[(i + 1) % pts.length];
       const len = Math.hypot(bx - ax, bz - az);
@@ -408,10 +442,27 @@ function addBuildings(list, data, ctx, group, wideRoads) {
       }
     }
     for (const [k, s] of Object.entries(soups)) if (s.count > before[k]) ranges[k] = [before[k], s.count - before[k]];
+    // くぼんだ店がある建物は、1階(くぼみ入り)と2階から上の2つの当たりに分ける
+    const floating = facade?.notched ? facade.split : null;
+    if (floating !== null) {
+      const solid = (poly, lo, hi, extra) => ({
+        poly, x: cx, z: cz, minX, maxX, minZ, maxZ, width: maxX - minX, depth: maxZ - minZ, base: lo, roofY: hi, height: hi - lo,
+        name: '店', category: 'building', isProp: true, state: 'pristine', hp: 200, maxHp: 200, ranges: null, meshes: null, ...extra
+      });
+      list.push(solid(facade.notched, base, floating, { ceiling: true }));
+      for (const s of out.solids.slice(solidsFrom)) {
+        const xs = s.poly.map((p) => p[0]);
+        const zs = s.poly.map((p) => p[1]);
+        const box = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+        list.push(solid(s.poly, s.base, s.roofY, { ...box, width: box.maxX - box.minX, depth: box.maxZ - box.minZ, micro: true, flat: s.flat, name: '店の中' }));
+      }
+    }
+    const low = floating !== null ? floating : base;
     list.push({
       poly: pts, x: cx, z: cz, minX, maxX, minZ, maxZ,
       width: maxX - minX, depth: maxZ - minZ,
-      base, roofY: top, height: top - base, area: b.area,
+      base: low, roofY: top, height: top - low, area: b.area,
+      floating: floating !== null, ground: base,
       name: b.h >= 60 ? '高層ビル' : b.h >= 20 ? 'ビル' : kind === 'flat' ? 'マンション' : '家',
       category: 'building', isProp: false, state: 'pristine',
       hp: Math.round(70 + b.area * 0.18 + b.h * 4), maxHp: Math.round(70 + b.area * 0.18 + b.h * 4),
@@ -420,11 +471,11 @@ function addBuildings(list, data, ctx, group, wideRoads) {
   }
   const meshes = {};
   for (const [k, soup] of Object.entries(soups)) {
-    const mat = k === 'roof' ? M.roof : k === 'sign' ? M.sign : M.wall[k];
-    const mesh = soup.mesh(mat, { cast: k !== 'sign' });
+    const mat = k === 'roof' ? M.roof : k === 'sign' ? M.sign : F && k[0] === 'p' ? F.pages[+k.slice(1)] : F && F[k] ? F[k] : M.wall[k];
+    const mesh = soup.mesh(mat, { cast: k !== 'sign' && k !== 'inside' && k !== 'board' });
     if (mesh) group.add((meshes[k] = mesh));
   }
-  for (const b of list) b.meshes = meshes;
+  for (const b of list) if (b.ranges) b.meshes = meshes;
   instances(group, M.geo.box, M.unit, units, true);
 }
 
@@ -450,7 +501,8 @@ export function buildCell(data, ctx) {
   for (let i = 0; i < gp.count; i++) {
     const x = gp.getX(i);
     const z = gp.getZ(i);
-    gp.setY(i, ctx.height(x, z) - (data.water.length && waterAt(x, z) ? 1.6 : 0));
+    // 足元の細かい地面(v15micro)や道と重ならないよう、下地は少し下げる
+    gp.setY(i, ctx.height(x, z) - (data.water.length && waterAt(x, z) ? 1.6 : 0.05));
   }
   ground.computeVertexNormals();
   const painted = ctx.photo || canvas(1024, 1024, (c) => {
@@ -473,7 +525,7 @@ export function buildCell(data, ctx) {
     data.water.forEach((ring) => fill(ring, '#2f5f80'));
   });
   const map = texture(painted, false);
-  const groundMesh = new THREE.Mesh(ground, new THREE.MeshStandardMaterial({ map, roughness: 0.96, color: ctx.photo ? 0xd8d8d8 : 0xffffff }));
+  const groundMesh = new THREE.Mesh(ground, holed(new THREE.MeshStandardMaterial({ map, roughness: 0.96, color: ctx.photo ? 0xd8d8d8 : 0xffffff })));
   groundMesh.receiveShadow = true;
   group.add(groundMesh);
 
@@ -544,7 +596,7 @@ export function buildCell(data, ctx) {
     const rise = (i) => lift * Math.min(1, road.motorway ? 1 : Math.min(i, pts.length - 1 - i) / 2);
     const y = (off) => (x, z, i) => ctx.height(x, z) + off + rise(i);
     const soup = road.path ? pathSoup : asphalt;
-    ribbon(soup, pts, ns, road.w, 0, y(0.09));
+    ribbon(soup, pts, ns, road.w, 0, y(0.001));
     if (road.motorway) {
       for (const s of [-1, 1]) {
         for (let i = 1; i < pts.length; i++) {
@@ -558,15 +610,15 @@ export function buildCell(data, ctx) {
       ribbon(deck, pts, ns, road.w, 0, y(-1.3));
       along(pts, 32, 16, (x, z) => pillars.push({ p: [x, ctx.height(x, z) + 3.8, z], s: [2.2, 7.8, 2.2] }));
     } else if (!road.path && road.w >= 6) {
-      for (const s of [-1, 1]) ribbon(sidewalk, pts, ns, 2.4, s * (road.w / 2 + 1.2), y(0.13), 2.4);
+      for (const s of [-1, 1]) ribbon(sidewalk, pts, ns, 2.4, s * (road.w / 2 + 1.2), y(0.002), 2.4);
     }
     if (!road.path && road.w >= 5.5) {
       for (let i = 1; i < pts.length; i += 2) {
         const seg = [pts[i - 1], pts[i]];
         const sn = [ns[i - 1], ns[i]];
-        ribbon(road.w >= 8 ? yellow : paint, seg, sn, 0.16, 0, (x, z, j) => y(0.11)(x, z, i - 1 + j));
+        ribbon(road.w >= 8 ? yellow : paint, seg, sn, 0.16, 0, (x, z, j) => y(0.003)(x, z, i - 1 + j));
       }
-      if (road.w >= 8) for (const s of [-1, 1]) ribbon(paint, pts, ns, 0.14, s * (road.w / 2 - 0.45), y(0.11));
+      if (road.w >= 8) for (const s of [-1, 1]) ribbon(paint, pts, ns, 0.14, s * (road.w / 2 - 0.45), y(0.003));
     }
     if (!road.path && !road.motorway) {
       // 街灯・電柱・自販機
@@ -614,7 +666,7 @@ export function buildCell(data, ctx) {
         }
       });
     }
-    roads.push({ pts: pts.map(([x, z], i) => [x, ctx.height(x, z) + 0.09 + rise(i), z]), w: road.w, path: road.path, motorway: road.motorway });
+    roads.push({ pts: pts.map(([x, z], i) => [x, ctx.height(x, z) + 0.004 + rise(i), z]), w: road.w, path: road.path, motorway: road.motorway });
   }
 
   /* 交差点の横断歩道と信号 */
@@ -638,7 +690,7 @@ export function buildCell(data, ctx) {
         const c = (s, t) => {
           const x = node.p[0] + ux * (at + s) - uz * (o + t);
           const z = node.p[1] + uz * (at + s) + ux * (o + t);
-          return [x, ctx.height(x, z) + 0.115, z];
+          return [x, ctx.height(x, z) + 0.0033, z];
         };
         paint.quad(c(0, -0.26), c(0, 0.26), c(2.6, 0.26), c(2.6, -0.26));
       }
@@ -676,7 +728,8 @@ export function buildCell(data, ctx) {
 
   /* 建物 */
   const buildings = [];
-  addBuildings(buildings, data, ctx, group, data.roads.filter((r) => r.w >= 8 && !r.path && !r.motorway));
+  const shops = [];
+  addBuildings(buildings, data, ctx, group, data.roads.filter((r) => r.w >= 8 && !r.path && !r.motorway), shops);
   const solid = hashGrid(32);
   for (const b of buildings) solid.add(b, b.minX - 1, b.maxX + 1, b.minZ - 1, b.maxZ + 1);
   const occupied = (x, z) => solid.at(x, z).some((b) => inRing(x, z, b.poly) || nearestOnLine(x, z, b.poly, true).d < 1.2);
@@ -741,8 +794,18 @@ export function buildCell(data, ctx) {
     group.add(new THREE.LineSegments(g, M.wire));
   }
 
+  // 足元の地面づくりで使う、緑地かどうかの粗い図(約2m升)
+  const N2 = 256;
+  const mask = new Uint8Array(N2 * N2);
+  for (let j = 0; j < N2; j++) for (let i = 0; i < N2; i++) mask[j * N2 + i] = green(minX + ((i + 0.5) / N2) * w, minZ + ((j + 0.5) / N2) * d) ? 1 : 0;
+  const greenAt = (x, z) => {
+    const i = Math.floor(((x - minX) / w) * N2);
+    const j = Math.floor(((z - minZ) / d) * N2);
+    return i >= 0 && j >= 0 && i < N2 && j < N2 && mask[j * N2 + i] === 1;
+  };
+
   return {
-    group, buildings, roads, rails, trees, greens, walk, solid,
+    group, buildings, roads, rails, trees, greens, walk, solid, green: greenAt, shops,
     water: data.water,
     labels: data.labels,
     dispose() {
